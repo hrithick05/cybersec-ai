@@ -14,7 +14,7 @@ import hashlib
 import json
 import platform
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -94,7 +94,7 @@ def build_manifest(
             _sha256_file(metrics_path) if metrics_path and metrics_path.is_file()
             else None
         ),
-        "trained_at_utc": datetime.now(timezone.utc).isoformat(),
+        "trained_at_utc": datetime.now(UTC).isoformat(),
         "library_versions": library_versions(),
     }
     if extra:

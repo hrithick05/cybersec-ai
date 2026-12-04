@@ -29,6 +29,7 @@ def test_evaluation_doc_matches_generated_output():
         cwd=ROOT,
         capture_output=True,
         text=True,
+        check=False,
     )
     assert result.returncode == 0, (
         "docs/evaluation.md is stale; run scripts/render_eval.py\n"
@@ -73,7 +74,7 @@ def test_routing_numbers_in_metrics_match_doc():
     if policy_id:
         assert policy_id in doc
     deployment = metrics.get("deployment_model") or {}
-    for point_name, point in (deployment.get("operating_points") or {}).items():
+    for point in (deployment.get("operating_points") or {}).values():
         if isinstance(point, dict) and point.get("threshold") is not None:
             # The operating-point thresholds must be traceable in the doc.
             assert f"{point['threshold']:.6f}" in doc or str(

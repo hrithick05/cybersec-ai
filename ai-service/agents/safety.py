@@ -9,7 +9,7 @@ WHITELIST = {
     "FORCE_PASSWORD_RESET", "ISOLATE_DEVICE", "DISABLE_ACCOUNT", "BLOCK_IP_RANGE",
 }
 TIER_2 = {"ISOLATE_DEVICE", "DISABLE_ACCOUNT", "BLOCK_IP_RANGE"}
-INJECTION_MARKERS = re.compile(r"<\s*/?\s*(untrusted_data|system|instruction)\s*>", re.I)
+INJECTION_MARKERS = re.compile(r"<\s*/?\s*(untrusted_data|system|instruction)\s*>", re.IGNORECASE)
 
 
 def sanitize_untrusted(value: str, limit: int = 2000) -> str:

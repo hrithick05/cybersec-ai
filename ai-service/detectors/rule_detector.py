@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .base import Detector, DetectionSignal
+from .base import DetectionSignal, Detector
 
 
 class SyntheticRuleDetector(Detector):

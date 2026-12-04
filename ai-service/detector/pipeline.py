@@ -18,7 +18,7 @@ class FoldPreprocessor:
     near_constant_variance: float = 1e-8
     seed: int = 20261201
 
-    def fit(self, values: np.ndarray, labels: np.ndarray, feature_names: list[str]) -> "FoldPreprocessor":
+    def fit(self, values: np.ndarray, labels: np.ndarray, feature_names: list[str]) -> FoldPreprocessor:
         if values.ndim != 2 or len(values) != len(labels):
             raise ValueError("Feature matrix and labels must have matching rows")
         shortcut_features = [

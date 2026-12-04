@@ -18,7 +18,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ai-service"))
 from detector import train
 from detector.features import WINDOW_FEATURE_NAMES, WINDOW_RATIO_FEATURE_NAMES
 
-
 PERMUTATION_SAMPLE_LIMIT = 20_000
 MODES = ("full", "none", "ratios_only", "log_capped")
 PERMUTATION_AUDIT_VERSION = 2

@@ -16,7 +16,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import joblib
 import matplotlib
 import numpy as np
 from scipy.stats import rankdata
@@ -97,7 +96,7 @@ def _quantiles(
     selected = np.flatnonzero(np.asarray(mask, dtype=bool))
     if sample_indices is not None:
         selected = np.intersect1d(selected, sample_indices, assume_unique=False)
-    count = int(len(selected))
+    count = len(selected)
     return {
         "values_5_50_95": (
             [float(value) for value in np.quantile(scores[selected], [0.05, 0.5, 0.95])]
@@ -537,7 +536,7 @@ def _monday_reference_threshold(
         "policy": "deployment-baseline policy: p99 of Monday benign scores",
         "threshold": threshold,
         "reference_source": source,
-        "reference_rows": int(len(reference_scores)),
+        "reference_rows": len(reference_scores),
         "uses_scored_outer_day_as_reference": used_outer_reference,
     }
 
@@ -637,7 +636,7 @@ def _score_bundle(
                     ),
                     True,
                     0.0,
-                    int(len(cached["raw_scores"])),
+                    len(cached["raw_scores"]),
                 )
     raw_parts = []
     calibrated_parts = []
@@ -1001,23 +1000,7 @@ def _diagnose_day(
         monday_reference = _monday_reference_threshold(
             day, inner, test, candidate, scores
         )
-        if not cache_hit:
-            family_started = time.perf_counter()
-            stage2_predictions = _family_predict_batched(
-                bundle,
-                test["x"],
-                scores,
-                [threshold, quantile_threshold, weighted_rule_threshold],
-            )
-            _write_score_cache(
-                score_path, run_key, raw_scores, scores, stage2_predictions
-            )
-            timers["family_inference"] = time.perf_counter() - family_started
-            _progress(
-                day, "family_inference", "done",
-                timers["family_inference"], len(test["x"])
-            )
-        elif stage2_predictions is None:
+        if not cache_hit or stage2_predictions is None:
             family_started = time.perf_counter()
             stage2_predictions = _family_predict_batched(
                 bundle,
@@ -1419,8 +1402,8 @@ def _diagnose_day(
                 "attack": attack_support,
                 "benign": benign_support,
                 "eligible_for_mean": attack_support >= 500,
-                "quantile_rows_sampled": int(len(outer_quantile_indices)),
-                "total_outer_rows": int(len(test["x"])),
+                "quantile_rows_sampled": len(outer_quantile_indices),
+                "total_outer_rows": len(test["x"]),
             },
             "score_quantiles_5_50_95": score_quantiles,
             "before": {
@@ -1723,8 +1706,8 @@ def _evaluate_a1_direction(
         "name": f"A1 cross-day seen-family: {source_day} -> {target_day}",
         "model": cv["selected_binary_model"],
         "grouped_inner_cv": "GroupKFold by source/day/5-minute flow burst",
-        "training_rows": int(len(training["x"])),
-        "target_rows": int(len(test["x"])),
+        "training_rows": len(training["x"]),
+        "target_rows": len(test["x"]),
         "attack_support": int(np.sum(test["y_binary"] == "attack")),
         "seen_family": "DoS/DDoS",
         "excluded_unseen_target_family_support": excluded_target_family_support,
@@ -1866,8 +1849,8 @@ def _protocol_b_diagnostic(
         "label": "in-distribution detection, not cross-day generalisation",
         "status": "complete",
         "selected_binary_model": cv["selected_binary_model"],
-        "training_rows": int(len(training["x"])),
-        "test_rows": int(len(test["x"])),
+        "training_rows": len(training["x"]),
+        "test_rows": len(test["x"]),
         "group_overlap": 0,
         "score_cache": _array_cache_metadata(score_path),
         "minimum_time_gap_seconds": 300,

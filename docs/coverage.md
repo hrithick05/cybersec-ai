@@ -1,6 +1,6 @@
 # AegisMesh Synthetic Coverage
 
-Generated: 2026-12-03T23:50:36.797950+00:00Z
+Generated: 2026-12-04T11:32:16.153658+00:00Z
 
 All rows below are evaluated against deterministic synthetic events, not production traffic.
 

@@ -21,8 +21,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ai-service"))
 
-from detector.predict import Detector, MODEL_PATH  # noqa: E402
-from benchmark_serving import _synthetic_events  # noqa: E402
+from benchmark_serving import _synthetic_events
+from detector.predict import MODEL_PATH, Detector
 
 
 def _alerts(detector: Detector, events: list[dict]) -> tuple[np.ndarray, np.ndarray]:

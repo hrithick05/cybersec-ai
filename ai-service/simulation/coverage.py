@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
-from datetime import datetime, timezone
 
 from .scenarios import THREAT_CLASSES, generate_events
 
@@ -21,7 +21,7 @@ def run() -> str:
         )
     output = (
         "# AegisMesh Synthetic Coverage\n\n"
-        f"Generated: {datetime.now(timezone.utc).isoformat()}Z\n\n"
+        f"Generated: {datetime.now(UTC).isoformat()}Z\n\n"
         "All rows below are evaluated against deterministic synthetic events, not production traffic.\n\n"
         + "\n".join(rows)
         + "\n"

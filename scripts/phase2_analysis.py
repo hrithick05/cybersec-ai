@@ -87,7 +87,7 @@ def analyze_main_scores() -> dict[str, Any]:
         truth = data["y_binary"].astype(int)
         benign_scores_by_day[day] = scores[truth == 0]
         fold_threshold = _outer_threshold(day)
-        entry: dict[str, Any] = {"n_rows": int(len(scores))}
+        entry: dict[str, Any] = {"n_rows": len(scores)}
         # recall at fixed FPR targets, from raw scores
         for target in (0.01, 0.05):
             benign = scores[truth == 0]
@@ -194,7 +194,7 @@ def analyze_ablation_scores() -> dict[str, Any]:
         truth = data["y_binary"].astype(int) == 1
         benign = scores[~truth]
         attack = scores[truth]
-        row: dict[str, Any] = {"n_rows": int(len(scores))}
+        row: dict[str, Any] = {"n_rows": len(scores)}
         for target in (0.01, 0.05):
             if len(benign) and len(attack):
                 thr = float(np.quantile(benign, 1.0 - target))
@@ -210,15 +210,15 @@ def analyze_ablation_scores() -> dict[str, Any]:
         if full is None or ratios is None:
             continue
         if len(full["scores"]) != len(ratios["scores"]):
-            ensemble[day] = {"status": "row_mismatch", "full": int(len(full["scores"])),
-                             "ratios_only": int(len(ratios["scores"]))}
+            ensemble[day] = {"status": "row_mismatch", "full": len(full["scores"]),
+                             "ratios_only": len(ratios["scores"])}
             continue
         scores = np.maximum(
             full["scores"].astype(float), ratios["scores"].astype(float)
         )
         truth = full["y_binary"].astype(int) == 1
         benign, attack = scores[~truth], scores[truth]
-        row: dict[str, Any] = {"n_rows": int(len(scores)), "combination": "max"}
+        row: dict[str, Any] = {"n_rows": len(scores), "combination": "max"}
         for target in (0.01, 0.05):
             thr = float(np.quantile(benign, 1.0 - target))
             row[f"recall_at_fpr_{target}"] = float(np.mean(attack >= thr))

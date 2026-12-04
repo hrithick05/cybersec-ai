@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import ClassVar
 
 import joblib
 import numpy as np
 import pytest
-
 from detector import artifacts
 from detector.dlq import JsonlDeadLetterQueue
 from detector.features import StreamingSourceWindowFeatures
@@ -69,14 +69,14 @@ def test_window_store_rejects_out_of_order_timestamps():
 
 
 class _IdentityPreprocessor:
-    feature_names_ = ["flow_duration"]
+    feature_names_: ClassVar[list[str]] = ["flow_duration"]
 
     def transform(self, values):
         return values
 
 
 class _BinaryModel:
-    classes_ = ["benign", "attack"]
+    classes_: ClassVar[list[str]] = ["benign", "attack"]
 
     def predict_proba(self, values):
         p = np.clip(values[:, 0], 0, 1)
@@ -90,7 +90,7 @@ class _IdentityCalibrator:
 
 
 class _FamilyModel:
-    classes_ = ["DoS/DDoS"]
+    classes_: ClassVar[list[str]] = ["DoS/DDoS"]
 
     def predict_proba(self, values):
         return np.ones((len(values), 1))

@@ -2,13 +2,12 @@ import joblib
 import numpy as np
 import pandas as pd
 import pytest
-
 from detector.features import feature_columns, map_family
 from detector.pipeline import FoldPreprocessor
 from detector.predict import Detector
 from detector.train import (
-    _aggregate_protocol_a,
     _aggregate_outer_results,
+    _aggregate_protocol_a,
     _cache_key,
     _family_stratified_time_gap_split,
     _load_training_sample,
@@ -228,10 +227,7 @@ def test_training_loader_groups_by_day_and_drops_duplicates(tmp_path):
         "Friday": "2017-07-07",
     }
     for day, date in capture_dates.items():
-        benign = dict(template, **{
-            "Timestamp": f"{date} 08:00:00",
-            "Label": "BENIGN",
-        })
+        benign = dict(template, Timestamp=f"{date} 08:00:00", Label="BENIGN")
         attack = dict(template, **{
             "Flow ID": f"attack-{day}",
             "Source IP": "10.0.0.3",

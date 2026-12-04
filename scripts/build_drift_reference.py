@@ -23,7 +23,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ai-service"))
 
-from detector import artifacts, drift, train  # noqa: E402
+from detector import artifacts, drift, train
 
 DAYS = ["Friday", "Monday", "Thursday", "Tuesday", "Wednesday"]
 ROWS_PER_DAY = 20_000
@@ -130,7 +130,6 @@ def main(argv: list[str] | None = None) -> int:
         name: np.asarray(edges_, dtype=float)
         for name, edges_ in reference["feature_edges"].items()
     }
-    expected = reference["expected_feature_proportions"]
     observed_max = {}
     observed_mean = {}
     observed_score_max = {}
@@ -184,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
     baseline = {
         "schema_version": 1,
         "rows_per_day_cap": args.rows_per_day,
-        "pooled_rows": int(len(pooled)),
+        "pooled_rows": len(pooled),
         "feature_count": len(feature_names),
         "observed_day_vs_rest_max_feature_psi": observed_max,
         "observed_day_vs_rest_mean_feature_psi": observed_mean,

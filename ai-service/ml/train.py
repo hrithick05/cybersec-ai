@@ -7,9 +7,16 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import joblib
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import ExtraTreesClassifier, IsolationForest, RandomForestClassifier
+from lightgbm import LGBMClassifier
+from simulation.scenarios import THREAT_CLASSES, generate_events
+from sklearn.ensemble import (
+    ExtraTreesClassifier,
+    IsolationForest,
+    RandomForestClassifier,
+)
 from sklearn.metrics import (
     accuracy_score,
     balanced_accuracy_score,
@@ -19,10 +26,6 @@ from sklearn.metrics import (
     precision_recall_curve,
 )
 from sklearn.model_selection import train_test_split
-import joblib
-from lightgbm import LGBMClassifier
-
-from simulation.scenarios import THREAT_CLASSES, generate_events
 
 FEATURE_NAMES = ["packet_count", "byte_count", "syn_count", "ack_count"]
 NON_FEATURE_COLUMNS = {
@@ -373,7 +376,7 @@ def train() -> dict[str, Any]:
         )
         candidate_results[candidate_name] = {
             "validation_macro_f1": score,
-            "validation_samples": int(len(y_validation)),
+            "validation_samples": len(y_validation),
         }
         if score > best_score:
             best_score = score
@@ -520,13 +523,13 @@ def train() -> dict[str, Any]:
                 binary_test_labels, binary_predictions, labels=["benign", "attack"]
             ).tolist(),
         },
-        "samples": int(len(x_all)),
+        "samples": len(x_all),
         "classes": classes,
         "feature_names": feature_names,
         "training_data_hash": data_hash,
         "evaluation": "file holdout" if real is not None else "synthetic random split",
-        "holdout_samples": int(len(x_test)),
-        "classifier_fit_samples_before_final_refit": int(len(x_model_train)),
+        "holdout_samples": len(x_test),
+        "classifier_fit_samples_before_final_refit": len(x_model_train),
         "holdout_classes_unseen_in_training": sorted(set(y_test.tolist()) - set(y_train.tolist())),
         "confusion_matrix": confusion_matrix(y_test, predictions, labels=supported_test_classes).tolist(),
         "class_report": report,

@@ -10,7 +10,9 @@ os.environ["PYTHONPATH"] = str(ROOT / "ai-service")
 
 
 def run(command: list[str]) -> None:
-    result = subprocess.run(command, cwd=ROOT, env=os.environ.copy())
+    result = subprocess.run(
+        command, cwd=ROOT, env=os.environ.copy(), check=False
+    )
     if result.returncode:
         raise SystemExit(result.returncode)
 

@@ -28,8 +28,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "ai-service"))
 
-import diagnose_cross_day as diag  # noqa: E402
-from detector import train  # noqa: E402
+import diagnose_cross_day as diag
+from detector import train
 
 DIRECTIONS = (
     ("Wednesday", "Friday", "wednesday_to_friday"),
@@ -75,8 +75,8 @@ def _masked_test_labels(
     seen_family_mask = np.isin(full_test["y_family"], ["Benign", "DoS/DDoS"])
     test = train._dataset_subset(full_test, np.flatnonzero(seen_family_mask))
     return test["y_binary"], test["y_family"], {
-        "full_test_rows": int(len(full_test["y_family"])),
-        "masked_test_rows": int(len(test["y_family"])),
+        "full_test_rows": len(full_test["y_family"]),
+        "masked_test_rows": len(test["y_family"]),
         "unseen_family_support": {
             str(family): int(np.sum(full_test["y_family"] == family))
             for family in sorted(

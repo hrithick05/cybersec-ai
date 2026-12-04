@@ -10,13 +10,18 @@ import sys
 import time
 import traceback
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import ExtraTreesClassifier, IsolationForest, RandomForestClassifier
+from sklearn.ensemble import (
+    ExtraTreesClassifier,
+    IsolationForest,
+    RandomForestClassifier,
+)
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
@@ -35,6 +40,7 @@ try:
 except ImportError as exc:
     raise ImportError("LightGBM is required; install ai-service/requirements.txt") from exc
 
+from detector import artifacts, routing
 from detector.features import (
     FAMILY_LABELS,
     WINDOW_FEATURE_NAMES,
@@ -44,11 +50,9 @@ from detector.features import (
     make_features,
     map_family,
     normalize_name,
-    normalize_raw_label,
     parse_flow_timestamps,
     raw_attack_label,
 )
-from detector import artifacts, routing
 from detector.flow_rules import FlowFeatureRuleDetector
 from detector.model_input import model_input_for_estimator as _model_input
 from detector.pipeline import FoldPreprocessor
@@ -892,9 +896,9 @@ def _load_training_sample(
             )
         },
         "total_clean_rows": int(total_clean),
-        "sampled_rows": int(len(x)),
+        "sampled_rows": len(x),
         "sampled_counts": {
-            day: {family: int(len(part["x"])) for family, part in families.items()}
+            day: {family: len(part["x"]) for family, part in families.items()}
             for day, families in samples.items()
         },
     }
@@ -1170,7 +1174,7 @@ def _grouped_cross_validation(
             ),
             "calibrator": calibrator,
             "oof_raw_scores": scores,
-            "oof_truth": y.copy(),
+            "oof_truth": binary.copy(),
             "oof_calibrated_scores": calibrated,
             "oof_predictions": predicted,
         })
@@ -1604,8 +1608,8 @@ def _evaluate_final_holdout(
         "family_oracle_on_true_attacks": family_oracle,
         "family_end_to_end": family_end_to_end,
         "original_raw_label": raw_report,
-        "samples": int(len(truth_binary)),
-        "distinct_flow_burst_groups": int(len(np.unique(groups))),
+        "samples": len(truth_binary),
+        "distinct_flow_burst_groups": len(np.unique(groups)),
         "unknown_anomaly_count": unknown_count,
         "unseen_family_classes": sorted(
             set(truth_family[attack_mask]) - set(bundle["family_labels"])
@@ -1636,7 +1640,7 @@ def _evaluate_final_holdout(
             "training_family_counts": training["family_counts"],
             "training_family_counts_by_day": training["family_day_counts"],
             "training_raw_label_counts_by_day": training["raw_day_counts"],
-            "holdout_rows": int(len(truth_binary)),
+            "holdout_rows": len(truth_binary),
             "holdout_label_counts": dict(Counter(raw_labels.tolist())),
             "duplicate_policy": "exact duplicate row fingerprints deduplicated across selected training and final-evaluation captures; canonical MachineLearningCVE folder preferred",
             "duplicate_rows_removed": int(training["duplicate_counts"]["removed"]),
@@ -1938,7 +1942,7 @@ def _binary_cv(
     return {
         "binary_candidates": results,
         "selected_binary_model": selected,
-        "validation_groups": int(len(np.unique(groups))),
+        "validation_groups": len(np.unique(groups)),
         "search_budget": {
             "max_hyperparameter_trials": int(config["max_hyperparameter_trials"]),
             "candidate_models": len(candidates),
@@ -2149,7 +2153,7 @@ def _evaluate_fold(
             predictions, dataset, train_families
         ),
         "unknown_anomaly_count": int(predictions["unknown"].sum()),
-        "samples": int(len(truth_binary)),
+        "samples": len(truth_binary),
     }
 
 
@@ -2231,7 +2235,7 @@ def _family_stratified_time_gap_split(
             str(value) for value in set(families[filtered_test_idx])
         ),
         "test_families_without_training_support": unsupported_test_families,
-        "excluded_unsupported_test_groups": int(len(unsupported_groups)),
+        "excluded_unsupported_test_groups": len(unsupported_groups),
         "excluded_unsupported_test_rows": int(len(test_idx) - len(filtered_test_idx)),
     }
     return train_idx, filtered_test_idx, gap_idx, actual_gap, info
@@ -2317,7 +2321,7 @@ def _protocol_b_split(dataset: dict[str, Any]) -> tuple[dict[str, Any], dict[str
             "test_families_without_training_support": [
                 str(value) for value in unsupported_families
             ],
-            "excluded_unsupported_test_groups": int(len(unsupported_groups)),
+            "excluded_unsupported_test_groups": len(unsupported_groups),
             "excluded_unsupported_test_rows": int(
                 len(original_test_idx) - len(test_idx)
             ),
@@ -2329,9 +2333,9 @@ def _protocol_b_split(dataset: dict[str, Any]) -> tuple[dict[str, Any], dict[str
         family_support[day] = family_info
         split_by_day[day] = {
             "minimum_gap_seconds": actual_gap,
-            "training_rows": int(len(train_idx)),
-            "test_rows": int(len(test_idx)),
-            "excluded_gap_rows": int(len(gap_idx)),
+            "training_rows": len(train_idx),
+            "test_rows": len(test_idx),
+            "excluded_gap_rows": len(gap_idx),
             "timestamp_valid_rows": int(np.isfinite(
                 dataset["timestamps"][day_idx]
             ).sum()),
@@ -3097,7 +3101,7 @@ def _train_deployment_model(
         "binary_threshold": float(bundle["binary_threshold"]),
         "unknown_family_confidence": float(bundle["unknown_family_confidence"]),
         "unknown_routing": bundle.get("unknown_routing"),
-        "training_rows": int(len(all_days["x"])),
+        "training_rows": len(all_days["x"]),
         "artifact": str(model_path.relative_to(ROOT)),
         "manifest": str(
             model_path.with_suffix(".manifest.json").relative_to(ROOT)

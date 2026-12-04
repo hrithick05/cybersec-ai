@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ai-service"))
 
-from detector import registry  # noqa: E402
+from detector import registry
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -1,6 +1,5 @@
 import numpy as np
 import pandas as pd
-
 from detector.features import (
     WINDOW_FEATURE_NAMES,
     WINDOW_RATIO_FEATURE_NAMES,

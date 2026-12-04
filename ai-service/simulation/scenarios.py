@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-from typing import Iterator
 import random
 import uuid
+from datetime import UTC, datetime, timedelta
 
 THREAT_CLASSES = [
     ("port_scan", ["T1595", "T1046", "T1018"]),
@@ -34,7 +33,7 @@ THREAT_CLASSES = [
 def generate_events(threat_class: str, seed: int = 42, count: int = 20) -> list[dict]:
     rng = random.Random(seed)
     attack_ids = dict(THREAT_CLASSES)[threat_class]
-    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    start = datetime(2026, 1, 1, tzinfo=UTC)
     events = []
     attacker = f"198.51.{rng.randint(10, 250)}.{rng.randint(10, 250)}"
     for index in range(count):

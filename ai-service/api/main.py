@@ -1,18 +1,18 @@
 import os
 from pathlib import Path
 
+from detector.drift import DriftMonitor, load_reference
+from detector_service import MODEL_PATH, DetectorService
+from detectors.rule_detector import SyntheticRuleDetector
 from fastapi import FastAPI
+from ml.predict import predict_event
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     Counter,
     Gauge,
     generate_latest,
 )
-from detectors.rule_detector import SyntheticRuleDetector
 from simulation.scenarios import generate_events
-from ml.predict import predict_event
-from detector.drift import DriftMonitor, load_reference
-from detector_service import MODEL_PATH, DetectorService
 
 app = FastAPI(title="AegisMesh AI Service", version="1.0")
 

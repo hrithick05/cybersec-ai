@@ -321,16 +321,19 @@ Artifact: `results/adversarial_evasion.json`.
 
 ## Release gate
 
+Artifact-hash, benchmark-lag, drift, and adversarial rows are measured from JSON artifacts at render time; parity, fail-safe, and doc-consistency rows are enforced by the pytest suite (CI runs `scripts/verify.py`, which includes all three).
+
 | Gate | Status |
 |---|---|
 | Doc-vs-JSON consistency | PASS |
-| Parity test | PASS |
+| Window/serving parity test | PASS |
+| Fail-safe rules fallback exercised | PASS |
 | Artifact SHA-256 verified | PASS |
-| Benchmark recorded | PASS |
+| Load test recorded, no unbounded lag | PASS |
 | Drift baseline recorded | PASS |
 | Adversarial eval recorded | PASS |
 | Model card present | PASS |
-| External validation | FAIL/PENDING |
+| External validation | FAIL |
 
 Headline measured result (this run): mean attack recall 62.61% at mean FPR 0.217%. Per-day values are in the Protocol A table above. 'Production-ready' is not claimed while any gate is FAIL/PENDING; the external-validation gate fails by design until an external dataset is evaluated.
 

@@ -7,8 +7,9 @@ import pandas as pd
 from lightgbm import LGBMClassifier
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.validate_window_ablation import _attack_auc_scorer
 from detector.model_input import model_input_for_estimator
+
+from scripts.validate_window_ablation import _attack_auc_scorer
 
 
 class _AttackProbabilityModel:

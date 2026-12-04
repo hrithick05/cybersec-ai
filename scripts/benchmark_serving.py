@@ -24,8 +24,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ai-service"))
 
-from detector.predict import Detector  # noqa: E402
-from detector.features import normalize_name  # noqa: E402
+from detector.features import normalize_name
+from detector.predict import Detector
 
 WINDOW_METADATA = {
     "source_ip": "10.1.2.3",
@@ -58,10 +58,9 @@ def _synthetic_events(detector: Detector, count: int) -> list[dict[str, Any]]:
             "%Y-%m-%d %H:%M:%S",
             time.gmtime(base_time + index % 86_400),
         )
-        # ~200 distinct sources so per-source window state is exercised.
-        features["source_ip"] = (
-            f"10.0.{index % 200}.{(index // 200) % 250}"
-        )
+        # Exactly 200 distinct sources so per-source window state is
+        # exercised without evictions.
+        features["source_ip"] = f"10.0.{index % 200}.1"
         for position, name in enumerate(feature_names):
             key = normalize_name(name)
             if key in {
@@ -120,6 +119,7 @@ def main(argv: list[str] | None = None) -> int:
 
     batch_latencies: list[float] = []
     batch_events = 0
+    batch_start = time.perf_counter()
     offset = 0
     while offset < len(events):
         chunk = events[offset:offset + args.batch]
@@ -128,7 +128,7 @@ def main(argv: list[str] | None = None) -> int:
         batch_latencies.append(time.perf_counter() - start)
         batch_events += len(chunk)
         offset += len(chunk)
-    batch_elapsed = time.perf_counter() - start if batch_latencies else 0.0
+    batch_elapsed = time.perf_counter() - batch_start
 
     result = {
         "model_version": detector.bundle.get("model_version"),

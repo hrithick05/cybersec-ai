@@ -44,6 +44,7 @@ def _git_commit() -> str | None:
         return subprocess.run(
             ["git", "rev-parse", "HEAD"],
             cwd=ROOT, capture_output=True, text=True, timeout=10,
+            check=False,
         ).stdout.strip() or None
     except Exception:  # noqa: BLE001
         return None

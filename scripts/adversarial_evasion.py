@@ -25,6 +25,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -32,7 +33,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ai-service"))
 
-from detector.predict import Detector, MODEL_PATH  # noqa: E402
+from detector.predict import MODEL_PATH, Detector
 
 ATTACK_LABELS_EXCLUDE = {"BENIGN"}
 

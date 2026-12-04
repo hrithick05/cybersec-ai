@@ -86,7 +86,7 @@ class FlowFeatureRuleDetector:
         features: pd.DataFrame,
         binary_labels: np.ndarray,
         target_fpr: float = 0.01,
-    ) -> "FlowFeatureRuleDetector":
+    ) -> FlowFeatureRuleDetector:
         if not 0 < target_fpr < 1:
             raise ValueError("target_fpr must be between zero and one")
         labels = np.asarray(binary_labels)

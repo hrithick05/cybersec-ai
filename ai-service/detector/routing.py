@@ -91,7 +91,6 @@ def lofo_model_cache_path(
     fold: int,
     attack_families: list[str],
 ) -> Path:
-    from detector import train  # deferred: detector.train imports this module
 
     estimators = min(
         int(config["family_estimators"]),
@@ -308,7 +307,7 @@ def calibrate_lofo_unknown_threshold(
         "model_cache_dir": _repo_relative(cache_dir),
         "per_family": {
             family: {
-                "support": int(len(confidence_by_family[family])),
+                "support": len(confidence_by_family[family]),
                 "maximum_confidence_p95": family_p95[family],
                 "calibration_fraction_routed_unknown": float(np.mean(
                     confidence_by_family[family] < confidence_threshold

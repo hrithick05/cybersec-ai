@@ -1,0 +1,8 @@
+# Ruff configuration for AegisMesh.
+# ISC004 (implicit string concatenation in collection literals) is disabled:
+# docs/evaluation.md tables are generated with deliberately line-wrapped
+# adjacent string literals, which is the house style for the renderer.
+extend-exclude = ["backups", "data", "models/versions"]
+
+[lint]
+ignore = ["ISC004"]

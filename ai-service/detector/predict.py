@@ -124,7 +124,7 @@ class Detector:
                         "reason": "; ".join(validation.errors),
                         "event": event,
                     })
-                except Exception:  # noqa: BLE001 - DLQ must never block
+                except Exception:
                     logger.exception("DLQ publish failed")
             logger.warning(
                 "Skipped malformed event correlation_id=%s errors=%s",
@@ -139,7 +139,7 @@ class Detector:
 
         try:
             return self._predict_validated(event, validation.features, base)
-        except Exception as exc:  # noqa: BLE001 - fail-safe to rules
+        except Exception as exc:
             logger.exception(
                 "Inference failed correlation_id=%s", correlation_id
             )
@@ -341,7 +341,7 @@ class Detector:
                 "attack_probability": None,
                 "attack_threshold": None,
             })
-        except Exception as rule_exc:  # noqa: BLE001
+        except Exception as rule_exc:
             logger.exception("Rules fallback failed")
             result.update({
                 "available": False,
@@ -412,7 +412,7 @@ class Detector:
                     values=np.asarray(transformed[0], dtype=np.float64),
                     score=attack_probability,
                 )
-            except Exception:  # noqa: BLE001 - drift must never break serving
+            except Exception:
                 logger.exception("Drift observer failed")
         points = self.bundle.get("operating_points") or {}
         hp = points.get("high_precision") or {}
