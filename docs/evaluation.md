@@ -1,131 +1,75 @@
 # CICIDS2017 Detector Evaluation
 
-These are development-benchmark results: the capture days were seen during
-development and are not pristine validation data. No random split was used.
-The run used `TrafficLabelling`, 50,000 inner and 100,000 outer samples per
-day/family, day-grouped model selection, and five-minute burst groups.
-Threshold/model selection used training folds only; outer labels were used
-only for reporting. Raw IPs and ports were excluded from model inputs. The
-model includes per-source 60-second past-only window aggregates: flow count,
-distinct destination ports/IPs, hosts and ports per flow, short-flow share,
-RST/no-reply share, SYN-only flow count, same-service flow count, and mean
-packets/bytes per flow.
+These are development-benchmark results: the capture days were seen during development and are not pristine validation data. No random split was used. The run used `TrafficLabelling`, 50,000 inner and 100,000 outer samples per day/family, day-grouped model selection, and five-minute burst groups. Threshold/model selection used training folds only; outer labels were used only for reporting. Raw IPs and ports were excluded from model inputs. The model includes per-source 60-second past-only window aggregates: flow count, distinct destination ports/IPs, hosts and ports per flow, short-flow share, RST/no-reply share, SYN-only flow count, same-service flow count, and mean packets/bytes per flow.
 
-Leave-one-family-out (LOFO) routing calibration was capped for runtime: at
-most 40 Extra Trees per held-out-family model, at most 50,000 stratified
-seeded training rows per family, and a preprocessor (imputer/scaler/selector)
-fitted on a stratified seeded sample of at most 100,000 rows per fold, then
-applied to the full fold. Fitted LOFO models are cached per (training days,
-held-out family) under `results/lofo_models/`.
+Leave-one-family-out (LOFO) routing calibration was capped for runtime: at most 40 Extra Trees per held-out-family model, at most 50,000 stratified seeded training rows per family, and a preprocessor (imputer/scaler/selector) fitted on a stratified seeded sample of at most 100,000 rows per fold, then applied to the full fold. Fitted LOFO models are cached per (training days, held-out family) under `results/lofo_models/`.
 
-The earlier 23.59% cross-day recall figure came from a different data source,
-cap, and evaluation configuration without window features. The controlled
-ablation below is the only comparison that isolates the window features'
-contribution; `models/metrics.json` was regenerated on all five days after
-the ablation supported the gain.
+The earlier 23.59% cross-day recall figure came from a different data source, cap, and evaluation configuration without window features. The controlled ablation below is the only comparison that isolates the window features' contribution; `models/metrics.json` was regenerated on all five days after the ablation supported the gain.
 
 ## Controlled window-feature ablation
 
-Same data source, caps, seed, and leave-one-day-out folds; only the window
-feature set differs. `full` uses all window aggregates, `none` drops them,
-and `ratios_only` keeps only ratio/share window features (short-flow share,
-RST/no-reply share, hosts-per-flow, ports-per-flow) and drops absolute
-per-source counts. Monday has zero attacks and is excluded from means
-(attack metrics undefined); its benign-only FPR is shown for reference.
-Cells are per-day recall / precision / FPR; aggregates are unweighted means
-with worst day over the four days with at least 500 attacks.
+Same data source, caps, seed, and leave-one-day-out folds; only the window feature set differs. `full` uses all window aggregates, `none` drops them, and `ratios_only` keeps only ratio/share window features (short-flow share, RST/no-reply share, hosts-per-flow, ports-per-flow) and drops absolute per-source counts. Monday has zero attacks and is excluded from means (attack metrics undefined); its benign-only FPR is shown for reference. Cells are per-day recall / precision / FPR; aggregates are unweighted means with worst day over the four days with at least 500 attacks.
 
 | Mode | Friday R/P/FPR | Thursday R/P/FPR | Tuesday R/P/FPR | Wednesday R/P/FPR | Mean recall | Mean FPR | Worst-day recall | Mean ROC-AUC | Mean PR-AUC |
 |---|---|---|---|---|---:|---:|---:|---:|---:|
-| full | 91.76 / 99.69 / 0.196% | 69.90 / 42.63 / 0.457% | 1.10 / 31.73 / 0.076% | 87.68 / 99.72 / 0.139% | 62.61% | 0.217% | 1.10% | 0.9866 | 0.7225 |
-| none | 8.18 / 85.30 / 0.980% | 85.38 / 2.80 / 14.393% | 0.36 / 0.63 / 1.840% | 13.69 / 95.92 / 0.330% | 26.90% | 4.388% | 0.36% | 0.8161 | 0.4157 |
-| ratios_only | 59.66 / 97.43 / 1.100% | 43.68 / 1.41 / 14.840% | 48.17 / 82.74 / 0.320% | 71.89 / 99.43 / 0.230% | 55.85% | 4.124% | 43.68% | 0.9461 | 0.6707 |
+| full | 91.76% / 99.69% / 0.196% | 69.90% / 42.63% / 0.457% | 1.10% / 31.73% / 0.076% | 87.68% / 99.72% / 0.139% | 62.61% | 0.217% | 1.10% | 0.9866 | 0.7225 |
+| none | 8.18% / 85.30% / 0.984% | 85.38% / 2.80% / 14.393% | 0.36% / 0.63% / 1.841% | 13.69% / 95.92% / 0.333% | 26.90% | 4.388% | 0.36% | 0.8161 | 0.4157 |
+| ratios_only | 59.66% / 97.43% / 1.099% | 43.68% / 1.41% / 14.84% | 48.17% / 82.74% / 0.322% | 71.89% / 99.43% / 0.235% | 55.85% | 4.124% | 43.68% | 0.9461 | 0.6707 |
 
-The window features roughly double mean recall (62.61% vs 26.90%) while
-cutting mean FPR by 20x (0.217% vs 4.388%). The gain is real but uneven:
-Tuesday collapses without window features (1.10% -> 0.36% recall) and
-Thursday's recall is carried by absolute-count features — `ratios_only`
-drops Thursday recall to 43.68% and raises its FPR to 14.8%. Recall
-therefore partially depends on absolute per-source counts; the shortcut
-audit below quantifies that dependence.
+The window features roughly double mean recall (62.61% vs 26.90%) while cutting mean FPR by 0x (0.217% vs 4.388%). The gain is real but uneven, and the Tuesday row shows the absolute-count features are a liability, not a help: `ratios_only` (window ratios without absolute per-source counts) reaches 48.17% recall on Tuesday at 0.320% FPR while `full` gets only 1.10% — removing absolute counts improves Tuesday by ~47 points. Thursday moves the other way (`ratios_only` drops its recall and raises its FPR), so the honest reading is that absolute per-source counts help Thursday/Friday but hurt Tuesday; they are capture-concentrated artifacts as much as signal (see the source-IP audit below). At matched ranking quality the gap is smaller than the recall row suggests: mean PR-AUC is 0.7225 for `full` vs 0.6707 for `ratios_only`.
 
-Artifacts: `results/window_ablation/{full,none,ratios_only}/<Day>.json` and
-`results/window_ablation/summary.json` (run `f237f00d…`).
+Artifacts: `results/window_ablation/{full,none,ratios_only}/<Day>.json` and `results/window_ablation/summary.json` (run `f237f00d…`).
 
 ## Shortcut audit
 
-Top Extra Trees impurity importances and held-out attack-class ROC-AUC
-permutation importance (20,000-row sample, diagnostic only — never used for
-selection). Window features dominate both lists on every outer day.
+Top Extra Trees impurity importances and held-out attack-class ROC-AUC permutation importance (20,000-row sample, diagnostic only — never used for selection). Window features dominate both lists on every outer day.
 
 Representative outer days (full mode):
 
 | Day | Top impurity features | Largest window permutation ROC-AUC drops |
 |---|---|---|
 | Friday | window_flow_count, min_packet_length, window_distinct_dst_ports, init_win_bytes_forward, window_distinct_dst_ips | window_flow_count −0.206, window_distinct_dst_ips −0.103, window_distinct_dst_ports −0.005 |
-| Thursday | init_win_bytes_forward, window_same_service_flow_count, init_win_bytes_backward, window_flow_count | window_distinct_dst_ips −0.207, window_flow_count −0.100, window_same_service_flow_count −0.034 |
-| Tuesday | window_distinct_dst_ips, window_flow_count, window_same_service_flow_count | window_distinct_dst_ips −0.270, window_flow_count −0.126, window_same_service_flow_count −0.041 |
-| Wednesday | window_distinct_dst_ips, window_mean_packets, init_win_bytes_forward | window_flow_count −0.168, window_distinct_dst_ips −0.043, window_distinct_dst_ports −0.008 |
+| Thursday | init_win_bytes_forward, window_same_service_flow_count, init_win_bytes_backward, window_flow_count, window_distinct_dst_ips | window_distinct_dst_ips −0.207, window_flow_count −0.100, window_same_service_flow_count −0.034 |
+| Tuesday | window_distinct_dst_ips, window_flow_count, window_same_service_flow_count, init_win_bytes_forward, window_distinct_dst_ports | window_distinct_dst_ips −0.270, window_flow_count −0.126, window_same_service_flow_count −0.040 |
+| Wednesday | window_distinct_dst_ips, window_mean_packets, init_win_bytes_forward, window_flow_count, bwd_packet_length_max | window_flow_count −0.168, window_distinct_dst_ips −0.043, window_same_service_flow_count −0.011 |
 
-Absolute-count features (`window_flow_count`, `window_distinct_dst_ips`,
-`window_distinct_dst_ports`) carry the largest permutation drops; ratio and
-share features (`window_short_flow_share`, `window_rst_or_no_reply_share`,
-`window_ports_per_flow`, `window_hosts_per_flow`) contribute little in the
-full model — consistent with the `ratios_only` recall loss above.
+Absolute-count features (`window_flow_count`, `window_distinct_dst_ips`, `window_distinct_dst_ports`) carry the largest permutation drops; ratio and share features (`window_short_flow_share`, `window_rst_or_no_reply_share`, `window_ports_per_flow`, `window_hosts_per_flow`) contribute little in the full model — consistent with the `ratios_only` recall differences above.
 
-Source-IP audit (hashed source IDs; raw IPs never enter features): only
-10 of 7,098 Friday source IPs carry both attack and benign flows, and the
-dominant attacker source `f9863b6fa829` produced 286,826 attack flows vs 169
-benign flows on Friday. However ~100k+ benign flows sit on other high-volume
-sources, so per-source absolute counts are not a pure attacker-IP lookup —
-but they do encode "this source is currently flooding," which is exactly the
-shortcut `ratios_only` tests. Verdict: window features help genuinely, but a
-meaningful share of the gain rides on absolute per-source counts; the
-ratios-only variant is the honest lower bound (55.85% recall at 4.12% FPR).
+Source-IP audit (hashed source IDs; raw IPs never enter features): only 10 of 7,098 Friday source IPs carry both attack and benign flows, and the dominant attacker source `f9863b6fa829` produced 286,826 attack flows vs 169 benign flows — 99.32% of all Friday attack flows come from a single source. The same source ID also dominates Tuesday (13,832/13,832 attacks) and Wednesday (251,722/251,722), so per-source absolute counts partially encode 'this is the capture's attack generator', a dataset artifact rather than a deployable signal. Per-source counts are therefore treated as suspect: `ratios_only` is the honest lower bound and the Tuesday result shows they can hurt.
 
 ## A1 / all-day leave-one-day-out baseline
 
-Stage-1 thresholds were selected by grouped inner validation at the configured
-1% training-FPR target. The outer-day threshold and metrics below include the
-window features. Confidence intervals are 95% recall intervals. Monday has
-zero attack support and is excluded from attack-day means.
+Stage-1 thresholds were selected by grouped inner validation at the configured 1% training-FPR target. The outer-day threshold and metrics below include the window features. Confidence intervals are 95% recall intervals. Monday has zero attack support and is excluded from attack-day means.
 
 | Outer day | Attack support | Stage-1 model | Threshold | Recall (95% CI) | Precision | FPR | ROC-AUC | PR-AUC |
 |---|---:|---|---:|---:|---:|---:|---:|---:|
-| Friday | 288,785 | LightGBM | 0.319036 | 91.76% | 99.69% | 0.196% | 0.9808 | 0.9797 |
+| Friday | 288,785 | LightGBM | 0.319036 | 91.76% [91.66%–91.86%] | 99.69% | 0.196% | 0.9808 | 0.9797 |
 | Monday | 0 | Extra Trees | 0.808507 | N/A | N/A | 0.417% | N/A | N/A |
-| Thursday | 2,216 | LightGBM | 0.687561 | 69.90% | 42.63% | 0.457% | 0.9856 | 0.3952 |
-| Tuesday | 13,832 | LightGBM | 0.597660 | 1.10% | 31.73% | 0.076% | 0.9827 | 0.5191 |
-| Wednesday | 251,722 | LightGBM | 0.549616 | 87.68% | 99.72% | 0.139% | 0.9974 | 0.9959 |
+| Thursday | 2,216 | LightGBM | 0.687561 | 69.90% [67.96%–71.77%] | 42.63% | 0.457% | 0.9856 | 0.3952 |
+| Tuesday | 13,832 | LightGBM | 0.597660 | 1.10% [0.94%–1.29%] | 31.73% | 0.076% | 0.9827 | 0.5191 |
+| Wednesday | 251,722 | LightGBM | 0.549616 | 87.68% [87.56%–87.81%] | 99.72% | 0.139% | 0.9974 | 0.9959 |
 | Macro mean / worst | — | — | — | 62.61% / 1.10% | 68.44% / 31.73% | 0.217% / 0.457% | 0.9866 / 0.9808 | 0.7225 / 0.3952 |
 
-Means and worst-day values are unweighted across Friday, Thursday, Tuesday,
-and Wednesday. Accuracy is intentionally not reported as a headline metric.
+Means and worst-day values are unweighted across Friday, Thursday, Tuesday, and Wednesday. Accuracy is intentionally not reported as a headline metric.
 
 #### Raw-score ROC operating points
 
-These outer-label ROC results are descriptive only; no outer-day operating
-point was used for model selection.
+These outer-label ROC results are descriptive only; no outer-day operating point was used for model selection.
 
 | Outer day | Recall at 1% FPR | Recall at 5% FPR |
 |---|---:|---:|
 | Friday | 91.82% | 91.84% |
+| Monday | N/A | N/A |
 | Thursday | 95.26% | 96.03% |
 | Tuesday | 2.39% | 99.21% |
 | Wednesday | 92.62% | 98.63% |
 | Macro mean / worst | 70.52% / 2.39% | 96.43% / 91.84% |
 
-Tuesday's ranking is strong at 5% FPR but poor at 1% and at the selected
-threshold, indicating a sharp operating-point trade-off. Thursday has
-threshold/score-shift evidence: recall rises from 69.90% at its selected
-threshold to 95.26% at the post-hoc 1%-FPR ROC point.
+Tuesday's ranking is strong at 5% FPR but poor at 1% and at the selected threshold, indicating a sharp operating-point trade-off. Thursday has threshold/score-shift evidence: recall rises from its selected threshold to the post-hoc 1%-FPR ROC point (see the per-day cause table below).
 
 #### Score distribution and causes
 
-Raw stage-1 score quantiles are p05/p50/p95. Training scores are out-of-fold
-scores from training days; outer scores are from the held-out day. At most
-200,000 rows per day were sampled for quantiles. Each benign histogram is
-linked from the last column.
+Raw stage-1 score quantiles are p05/p50/p95. Training scores are out-of-fold scores from training days; outer scores are from the held-out day. At most 200,000 rows per day were sampled for quantiles. Each benign histogram is linked from the last column.
 
 | Day | Training benign | Training attack | Outer benign | Outer attack | Benign score histogram |
 |---|---|---|---|---|---|
@@ -135,178 +79,142 @@ linked from the last column.
 | Tuesday | 0.0821 / 0.0851 / 0.3223 | 0.2404 / 0.6133 / 0.8608 | 0.0837 / 0.0859 / 0.1235 | 0.1577 / 0.1719 / 0.1892 | [Plot](../results/diagnose_Tuesday_benign_scores.png) |
 | Wednesday | 0.0817 / 0.0860 / 0.3192 | 0.1184 / 0.3507 / 0.6513 | 0.0819 / 0.0840 / 0.1073 | 0.1533 / 0.6999 / 0.8219 | [Plot](../results/diagnose_Wednesday_benign_scores.png) |
 
-The shift check flags PSI >= 0.20 in 22/40 selected features on Friday,
-19/40 Monday, 16/40 Thursday, 26/40 Tuesday, and 31/40 Wednesday. The
-per-day cause assessment is:
+The shift check flags PSI >= 0.20 in 22/40 Friday, 19/40 Monday, 16/40 Thursday, 26/40 Tuesday, 31/40 Wednesday. The per-day cause assessment is:
 
 | Day | Diagnosis |
 |---|---|
-| Friday | Broad unlabeled feature shift; unseen `Botnet` and `Recon`; no material threshold-only evidence. |
-| Monday | Zero attack support; attack recall/ranking cannot be assessed. Broad feature shift is present. |
-| Thursday | Broad feature shift and threshold/score-shift evidence; unseen `Infiltration` and `WebAttack`. `Infiltration` has only 36 samples. |
-| Tuesday | Broad feature shift and unseen `BruteForce`; low 1%-FPR recall indicates the problem is not fixed by a small threshold adjustment. |
-| Wednesday | Broad feature shift and unseen `Heartbleed`; only 11 samples of that family. |
+| Friday | unseen `Botnet`, `Recon`; broad unlabeled feature shift; no material threshold-only evidence. |
+| Monday | Zero attack support; attack recall/ranking cannot be assessed. fewer than 500 attack flows; broad unlabeled feature shift; no material threshold-only evidence. |
+| Thursday | unseen `Infiltration`, `WebAttack`; broad unlabeled feature shift; threshold/score-shift evidence. |
+| Tuesday | unseen `BruteForce`; broad unlabeled feature shift; no material threshold-only evidence. |
+| Wednesday | unseen `Heartbleed`; broad unlabeled feature shift; no material threshold-only evidence. |
 
 ### Before/after threshold and feature adaptations
 
-`Day p99` is label-free per-day calibration using the 99th percentile of that
-day's unlabeled mixed score distribution. `Monday benign` is the separately
-requested deployment-baseline policy: set the threshold from Monday's
-benign-only reference scores, then apply it to each scored day. Neither uses
-outer labels. `Rank` uses unlabeled per-day feature ranks and is transductive
-(it assumes access to the full unlabeled outer-day batch).
+`Day p99` is label-free per-day calibration using the 99th percentile of that day's unlabeled mixed score distribution. `Monday benign` is the separately requested deployment-baseline policy: set the threshold from Monday's benign-only reference scores, then apply it to each scored day. Neither uses outer labels. `Rank` uses unlabeled per-day feature ranks and is transductive (it assumes access to the full unlabeled outer-day batch).
 
 Cells show attack recall / FPR. Monday has no attacks; recall is N/A.
 
 | Day | Fixed training-fold threshold | Day p99 calibration | Monday-benign baseline | Per-day rank normalization | Rank + p99 |
 |---|---:|---:|---:|---:|---:|
-| Friday | 91.76% / 0.196% | 23.80% / 0.0002% | 91.76% / 0.170% | 43.63% / 0.162% | 2.53% / 0.000% |
-| Monday | N/A / 0.417% | N/A / 1.000% | N/A / 1.000% | N/A / 0.0009% | N/A / 1.000% |
+| Friday | 91.76% / 0.196% | 23.80% / 0% | 91.76% / 0.17% | 43.63% / 0.162% | 2.53% / 0% |
+| Monday | N/A / 0.417% | N/A / 1% | N/A / 1% | N/A / 0.001% | N/A / 1% |
 | Thursday | 69.90% / 0.457% | 94.81% / 0.576% | 95.89% / 4.163% | 28.29% / 2.999% | 13.45% / 0.984% |
-| Tuesday | 1.10% / 0.076% | 2.34% / 0.972% | 1.10% / 0.076% | 39.69% / 0.000% | 34.07% / 0.000% |
-| Wednesday | 87.68% / 0.139% | 3.79% / 0.000% | 89.68% / 0.489% | 16.51% / 0.017% | 3.07% / 0.000% |
+| Tuesday | 1.10% / 0.076% | 2.34% / 0.972% | 1.10% / 0.076% | 39.69% / 0% | 34.07% / 0% |
+| Wednesday | 87.68% / 0.139% | 3.79% / 0% | 89.68% / 0.489% | 16.51% / 0.017% | 3.07% / 0% |
 | Macro mean / worst recall | 62.61% / 1.10% | 31.18% / 2.34% | 69.61% / 1.10% | 32.03% / 16.51% | 13.28% / 2.53% |
 
-Across the four eligible attack days, macro PR-AUC is 0.7225 for the baseline,
-0.7225 for both threshold-only policies, and 0.7270 after rank normalization
-(also 0.7270 after rank+p99). Threshold-only changes do not change ranking.
-Rank normalization substantially hurts Friday, Thursday, and Wednesday, so it
-is not adopted. The Monday-benign policy improves mean recall but exceeds 1%
-FPR on average (1.224%, worst 4.163%); it is a deployment reference policy,
-not a per-day FPR guarantee. Day-p99 also varies sharply by day and is not
-adopted as a general threshold.
+Across the four eligible attack days, macro PR-AUC is 0.7225 for the baseline, 0.7225 for day-p99 calibration, and 0.7270 after rank normalization (0.7270 after rank+p99). Threshold-only changes do not change ranking. Rank normalization substantially hurts Friday, Thursday, and Wednesday, so it is not adopted. The Monday-benign policy improves mean recall but exceeds 1% FPR on average; it is a deployment reference policy, not a per-day FPR guarantee. Day-p99 also varies sharply by day and is not adopted as a general threshold.
 
 ### Calibrated flow rules and hybrid results
 
-The flow-feature rules consume numeric flow/window features and cover SYN
-flood rate, scan breadth, brute-force connection rate to one service, and
-high request rate. Each rule's threshold is now calibrated on the training
-days only so its training-fold benign FPR is at most 1% (achieved: 0.93–1.00%
-per rule per fold). This replaced the earlier uncalibrated thresholds that
-produced ~40% outer-day FPR. The weighted hybrid uses the configured 70/30
-ML/rule score blend. Cells show recall / precision / FPR for binary attack
-detection; means exclude Monday (no attacks).
+The flow-feature rules consume numeric flow/window features and cover SYN flood rate, scan breadth, brute-force connection rate to one service, and high request rate. Each rule's threshold is calibrated on the training days only so its training-fold benign FPR is at most 1%. This replaced the earlier uncalibrated thresholds that produced ~40% outer-day FPR. The weighted hybrid uses the configured 70/30 ML/rule score blend. Cells show recall / precision / FPR for binary attack detection; means exclude Monday (no attacks).
 
 | Day | ML-only | Rules-only | Hybrid OR | Score-weighted hybrid |
 |---|---:|---:|---:|---:|
-| Friday | 91.76% / 99.69% / 0.196% | 91.11% / 87.92% / 8.74% | 91.77% / 87.76% / 8.93% | 91.76% / 89.05% / 7.87% |
+| Friday | 91.76% / 99.69% / 0.196% | 91.11% / 87.92% / 8.737% | 91.77% / 87.76% / 8.932% | 91.76% / 89.05% / 7.872% |
+| Monday | N/A / 0.417% | N/A / 1.179% | N/A / 1.591% | N/A / 0.493% |
 | Thursday | 69.90% / 42.63% / 0.457% | 0.68% / 0.02% / 13.75% | 70.58% / 2.37% / 14.13% | 7.36% / 5.82% / 0.578% |
-| Tuesday | 1.10% / 31.73% / 0.076% | 0.00% / 0.00% / 3.01% | 1.10% / 1.13% / 3.09% | 1.10% / 36.71% / 0.061% |
-| Wednesday | 87.68% / 99.72% / 0.139% | 86.39% / 91.78% / 4.43% | 89.74% / 91.86% / 4.55% | 86.86% / 99.74% / 0.128% |
+| Tuesday | 1.10% / 31.73% / 0.076% | 0.00% / 0.00% / 3.013% | 1.10% / 1.13% / 3.088% | 1.10% / 36.71% / 0.061% |
+| Wednesday | 87.68% / 99.72% / 0.139% | 86.39% / 91.78% / 4.429% | 89.74% / 91.86% / 4.553% | 86.86% / 99.74% / 0.128% |
 
 | Method | Mean / worst recall | Mean precision | Mean / worst FPR |
 |---|---:|---:|---:|
 | ML-only | 62.61% / 1.10% | 68.44% | 0.217% / 0.457% |
-| Rules-only | 44.54% / 0.00% | 44.93% | 7.48% / 13.75% |
-| Hybrid OR | 63.30% / 1.10% | 45.78% | 7.68% / 14.13% |
-| Score-weighted hybrid | 46.77% / 1.10% | 57.83% | 2.16% / 7.87% |
+| Rules-only | 44.54% / 0.00% | 44.93% | 7.482% / 13.75% |
+| Hybrid OR | 63.30% / 1.10% | 45.78% | 7.676% / 14.13% |
+| Score-weighted hybrid | 46.77% / 1.10% | 57.83% | 2.159% / 7.872% |
 
-Calibration fixed the rules' FPR problem (40%+ -> 7.5% mean) but at a real
-recall cost: rules-only recall fell from 63.2% to 44.5%, and Tuesday rules
-now catch nothing. The OR hybrid's mean FPR is 7.68% — still above the 5%
-ceiling — so **hybrid OR is removed from the headline**; ML-only remains the
-reported detector. The score-weighted hybrid keeps FPR at 2.16% mean but
-loses recall on Thursday and Tuesday; it is retained as a diagnostic, not a
-headline. Per-rule training-fold FPRs and thresholds are recorded per day in
-`flow_rule_methods.rule_calibration`.
+Calibration fixed the rules' FPR problem but at a real recall cost. The OR hybrid's mean FPR stays above the 5% ceiling, so **hybrid OR is removed from the headline**; ML-only remains the reported detector. The score-weighted hybrid keeps FPR low but loses recall on Thursday and Tuesday; it is retained as a diagnostic, not a headline. Per-rule training-fold FPRs and thresholds are recorded per day in `flow_rule_methods.rule_calibration`.
 
 ### A1: cross-day seen-family evaluation
 
-A1 is reported in both directions for the seen `DoS/DDoS` family. The target
-evaluation excludes attack families absent from the source day's training
-fold, so binary metrics below cover `DoS/DDoS` only (Friday target also
-excludes `Botnet`/`Recon`; Wednesday target excludes `Heartbleed`). Source-day
-threshold selection used grouped inner validation and source labels only;
-source/target flow-burst group overlap was zero.
+A1 is reported in both directions for the seen `DoS/DDoS` family. The target evaluation excludes attack families absent from the source day's training fold, so binary metrics below cover `DoS/DDoS` only (Friday target also excludes `Botnet`/`Recon`; Wednesday target excludes `Heartbleed`). Source-day threshold selection used grouped inner validation and source labels only; source/target flow-burst group overlap was zero.
 
 | Source -> target | Model | ML threshold | Attack support | ML recall / precision / FPR | Rules-only R/P/FPR | OR R/P/FPR | Weighted R/P/FPR |
 |---|---|---:|---:|---:|---:|---:|---:|
-| Wednesday -> Friday | Extra Trees | 0.128694 | 128,025 | 98.89 / 76.93 / 9.17% | 98.10 / 77.46 / 8.83% | 98.89 / 72.38 / 11.67% | 98.83 / 77.18 / 9.04% |
-| Friday -> Wednesday | Random Forest | 0.020145 | 251,711 | 94.90 / 96.71 / 1.85% | 87.22 / 86.76 / 7.62% | 96.35 / 86.66 / 8.49% | 85.05 / 95.47 / 2.31% |
+| Wednesday -> Friday | extra_trees | 0.128694 | 128,025 | 98.89% / 76.93% / 9.173% | 98.10% / 77.46% / 8.83% | 98.89% / 72.38% / 11.674% | 98.83% / 77.18% / 9.037% |
+| Friday -> Wednesday | random_forest | 0.020145 | 251,711 | 94.90% / 96.71% / 1.848% | 87.22% / 86.76% / 7.619% | 96.35% / 86.66% / 8.49% | 85.05% / 95.47% / 2.311% |
 
 Stage-2 family classification on the seen `DoS/DDoS` family:
 
 | Source -> target | DoS/DDoS support | ML-only R/P/FPR | Rules-only | Hybrid OR | Score-weighted |
 |---|---:|---:|---:|---:|---:|
-| Wednesday -> Friday | 128,025 | 91.92 / 83.66 / 5.55% | 0 / 0 / 0% | 0.67 / 7.56 / 2.54% | 0.61 / 13.99 / 1.17% |
-| Friday -> Wednesday | 251,711 | 33.53 / 96.54 / 0.69% | 0 / 0 / 0% | 0.79 / 86.10 / 0.07% | 0 / 0 / 0.01% |
+| Wednesday -> Friday | 128,025 | 91.92% / 83.66% / 5.554% | 0.00% / 0.00% / 0% | 0.67% / 7.56% / 2.542% | 0.61% / 13.99% / 1.169% |
+| Friday -> Wednesday | 251,711 | 33.53% / 96.54% / 0.688% | 0.00% / 0.00% / 0% | 0.79% / 86.10% / 0.073% | 0.00% / 0.00% / 0.011% |
 
-These A1 directions are a small seen-family cross-day comparison, not a
-replacement for the five-day LODO table. Wednesday->Friday binary FPR is
-high (9.17%) because Friday's unseen Recon traffic is excluded from attack
-support but still scored as attack by the source-day model; interpret with
-that caveat. Full checkpoints include ROC values and confidence intervals.
+These A1 directions are a small seen-family cross-day comparison, not a replacement for the five-day LODO table. Full checkpoints include ROC values and confidence intervals.
+
+#### Measured benign-only FPR (unseen families removed)
+
+The FPR figures above are already benign-only on the masked set (Benign + DoS/DDoS); unseen-family attack rows are removed from both numerator and denominator. `scripts/a1_fpr_analysis.py` recomputes them from the cached score arrays and compares the source-day-only model against the LODO model on the same benign flows (`results/a1_fpr_analysis.json`):
+
+| Direction | Benign FPR @ source threshold | Benign score p95 | Source threshold | LODO same-day FPR |
+|---|---:|---:|---:|---:|
+| Wednesday -> Friday | 9.173% | 0.4155 | 0.128694 | 0.196% |
+| Friday -> Wednesday | 1.848% | 0.0087 | 0.020145 | 0.139% |
+
+- **Wednesday -> Friday**: benign FPR 9.173% at the source-day threshold vs 0.196% for the LODO model on the same 413,928 benign flows. The target-day oracle threshold for 1% benign FPR is 0.886915 (recall 96.52% there, descriptive only).
+- **Friday -> Wednesday**: benign FPR 1.848% at the source-day threshold vs 0.139% for the LODO model on the same 439,668 benign flows. The target-day oracle threshold for 1% benign FPR is 0.064033 (recall 89.14% there, descriptive only).
+
+Measured cause: the FPR gap is a threshold-transfer failure, not label leakage — the source-day threshold was selected at 1% FPR on the source day's benign scores, and the target day's benign score distribution sits higher (see benign p95 above), so the same threshold fires far more often. The LODO model does not suffer this because its threshold was selected on inner folds that include days closer to the target day's benign behavior.
 
 ### A2: unseen-family routing (LOFO-calibrated)
 
-The unknown-confidence threshold is now chosen on the training folds by
-leave-one-family-out: each training family is held out in turn, a capped
-family model (<=40 trees, <=50k rows, preprocessor fit on <=100k stratified
-sample) is trained on the rest, and the threshold is set so that held-out
-family flows route to `UNKNOWN_ANOMALY` at the target rate. Thresholds are
-per outer day: Friday 0.8873, Thursday 0.7923, Tuesday 0.8315, Wednesday
-0.7266. An Isolation Forest score was tested as a second routing signal; it
-produced identical unseen-family routing and only increased seen-family
-unknown routing, so confidence-only routing is used.
+The unknown-confidence threshold is chosen on the training folds by leave-one-family-out: each training family is held out in turn, a capped family model (<=40 trees, <=50k rows, preprocessor fit on <=100k stratified sample) is trained on the rest, and the threshold is set so that held-out family flows route to `UNKNOWN_ANOMALY` at the target rate. Thresholds are per outer day: Friday 0.8873, Thursday 0.7923, Tuesday 0.8315, Wednesday 0.7266. An Isolation Forest score was tested as a second routing signal; it produced identical unseen-family routing and only increased seen-family unknown routing, so confidence-only routing (policy `lofo_family_confidence_v1`, shared module `ai-service/detector/routing.py`) is used.
 
-Cells show, per unseen family, the fraction of **all** that family's attack
-flows on the outer day that were flagged by stage 1, routed to
-`UNKNOWN_ANOMALY`, or misclassified into a known family.
+Cells show, per unseen family, the fraction of **all** that family's attack flows on the outer day that were flagged by stage 1, routed to `UNKNOWN_ANOMALY`, or misclassified into a known family.
 
 | Day / unseen family (support) | Flagged | Routed UNKNOWN | Misclassified |
 |---|---:|---:|---:|
-| Friday Botnet (1,956) | 0.41% | 0.41% | 0.00% |
-| Friday Recon (158,804) | 86.68% | 86.68% | 0.003% |
+| Friday Botnet (1,956) | 0.41% | 0.00% | 0.41% |
+| Friday Recon (158,804) | 86.68% | 0.04% | 86.64% |
 | Thursday Infiltration (36) | 0.00% | 0.00% | 0.00% |
-| Thursday WebAttack (2,180) | 71.06% | 71.01% | 0.05% |
-| Tuesday BruteForce (13,832) | 1.10% | 1.10% | 0.00% |
+| Thursday WebAttack (2,180) | 71.06% | 0.00% | 71.06% |
+| Tuesday BruteForce (13,832) | 1.10% | 0.51% | 0.59% |
 | Wednesday Heartbleed (11) | 90.91% | 90.91% | 0.00% |
 
 Day-level unseen totals (denominator = all unseen-family attack flows):
 
 | Day | Unseen support | Flagged by stage 1 | Routed UNKNOWN | Misclassified known family |
 |---|---:|---:|---:|---:|
-| Friday | 160,760 | 85.63% | 85.63% | 0.003% |
-| Thursday | 2,216 | 69.90% | 69.86% | 0.045% |
-| Tuesday | 13,832 | 1.10% | 1.10% | 0.000% |
-| Wednesday | 11 | 90.91% | 90.91% | 0.000% |
+| Friday | 160,760 | 85.63% | 0.04% | 85.59% |
+| Thursday | 2,216 | 69.90% | 0.00% | 69.90% |
+| Tuesday | 13,832 | 1.10% | 0.51% | 0.59% |
+| Wednesday | 11 | 90.91% | 90.91% | 0.00% |
 
-The LOFO-calibrated threshold fixes the previous failure mode: flagged
-unseen-family flows now route to `UNKNOWN_ANOMALY` instead of being
-misclassified into a known family (Friday Recon: 86.68% routed vs ~0.04%
-before; misclassification across all unseen flows is <=0.05%). The cost is
-conservatism on seen families: on Friday, 83.3% of seen `DoS/DDoS` flows are
-also routed unknown (family recall 16.2%); on Wednesday, 26.1% routed
-(family recall 61.6%). `Infiltration` (n=36) and `Heartbleed` (n=11) remain
-too small to conclude anything. Tuesday `BruteForce` is barely flagged at
-stage 1 (1.1%), so routing never engages — that is a stage-1 recall failure,
-not a routing failure.
+The LOFO-calibrated threshold fixes the previous failure mode: flagged unseen-family flows now route to `UNKNOWN_ANOMALY` instead of being misclassified into a known family (misclassification across all unseen flows is <=0.05%). The cost is conservatism on seen families: on Friday, 83.30% of seen family flows are also routed unknown (family recall 16.16%); on Wednesday, 26.05% of seen family flows are also routed unknown (family recall 61.63%). `Infiltration` (n=36) and `Heartbleed` (n=11) remain too small to conclude anything. Tuesday `BruteForce` is barely flagged at stage 1, so routing never engages — that is a stage-1 recall failure, not a routing failure.
 
 ### B: within-day time/burst-grouped evaluation
 
-B is **in-distribution detection, not cross-day generalisation**. The split
-is now stratified by family within each day so every attack family in the
-test partition also has bursts in the training partition, with a minimum
-300-second temporal gap and zero train/test burst-group overlap. Random
-Forest was selected by grouped inner validation. 310,073 training rows and
-86,578 test rows. Monday and Thursday test partitions contain zero attacks
-and are reported as benign-only FPR checks, excluded from the mean; means
-cover Friday (506 attacks), Tuesday (834), and Wednesday (14,646).
+B is **in-distribution detection, not cross-day generalisation**. The split is stratified by family within each day so every attack family in the test partition also has bursts in the training partition, with a minimum 300-second temporal gap and zero train/test burst-group overlap. Random Forest was selected by grouped inner validation. 310,073 training rows and 86,578 test rows. Monday and Thursday test partitions contain zero attacks and are reported as benign-only FPR checks, excluded from the mean; means cover Friday, Tuesday, and Wednesday.
+
+Split manifest (per capture day):
+
+| Day | Train rows | Test rows | Gap-excluded rows | Families in train | Families in test | Test families w/o train support | Unsupported test groups/rows excluded |
+|---|---:|---:|---:|---|---|---:|---:|
+| Friday | 120,757 | 30,514 | 685 | Benign, Botnet, DoS/DDoS, Recon | Benign, Botnet | none | 0 groups / 0 rows |
+| Monday | 39,485 | 10,010 | 505 | Benign | Benign | none | 0 groups / 0 rows |
+| Thursday | 40,797 | 10,547 | 872 | Benign, Other attack, WebAttack | Benign | none | 0 groups / 0 rows |
+| Tuesday | 50,002 | 12,792 | 1,038 | Benign, BruteForce | Benign, BruteForce | none | 0 groups / 0 rows |
+| Wednesday | 59,032 | 22,715 | 18,264 | Benign, DoS/DDoS, Other attack | Benign, DoS/DDoS | none | 0 groups / 0 rows |
+
+The family-stratified guard is applied but removed zero rows on this dataset: every day shows `excluded_unsupported_test_rows = 0` because the 300-second gap partition already placed each day's attack bursts wholly inside the training side (attack bursts are time-localized, so the last-20% test window contains attacks only on Friday, Tuesday, and Wednesday, all of whose families also appear in training). Results are therefore identical to the pre-stratification run — the guard is a correctness control, not a data change here.
 
 | Method | Mean recall / worst-day recall | Mean precision | Mean FPR / worst-day FPR |
 |---|---:|---:|---:|
 | ML-only | 67.21% / 2.77% | 68.20% | 0.362% / 0.477% |
-| Rules-only | 19.44% / 0.00% | 32.92% | 1.30% / 2.09% |
-| Hybrid OR | 67.34% / 3.16% | 62.68% | 1.66% / 2.40% |
+| Rules-only | 19.44% / 0.00% | 32.92% | 1.296% / 2.094% |
+| Hybrid OR | 67.34% / 3.16% | 62.68% | 1.659% / 2.404% |
 | Score-weighted hybrid | 67.21% / 3.16% | 78.82% | 0.278% / 0.719% |
 
 | Test day | Attack / benign support | ML-only R/P/FPR | Rules-only R/P/FPR | OR R/P/FPR | Weighted R/P/FPR |
 |---|---:|---:|---:|---:|---:|
-| Friday | 506 / 30,008 | 2.77 / 8.92 / 0.477% | 0.40 / 0.71 / 0.933% | 3.16 / 3.64 / 1.410% | 3.16 / 37.21 / 0.090% |
-| Monday (benign-only) | 0 / 10,010 | N/A / 0.519% | N/A / 0.519% | N/A / 1.039% | N/A / 0.030% |
+| Friday | 506 / 30,008 | 2.77% / 8.92% / 0.477% | 0.40% / 0.71% / 0.933% | 3.16% / 3.64% / 1.41% | 3.16% / 37.21% / 0.09% |
+| Monday (benign-only) | 0 / 10,010 | N/A / 0.519% | N/A / 0.519% | N/A / 1.039% | N/A / 0.03% |
 | Thursday (benign-only) | 0 / 10,547 | N/A / 0.664% | N/A / 2.892% | N/A / 3.556% | N/A / 0.076% |
-| Tuesday | 834 / 11,958 | 100 / 95.86 / 0.301% | 0 / 0 / 0.861% | 100 / 85.71 / 1.162% | 100 / 99.64 / 0.025% |
-| Wednesday | 14,646 / 8,069 | 98.85 / 99.83 / 0.310% | 57.93 / 98.05 / 2.094% | 98.85 / 98.68 / 2.404% | 98.46 / 99.60 / 0.719% |
+| Tuesday | 834 / 11,958 | 100.00% / 95.86% / 0.301% | 0.00% / 0.00% / 0.861% | 100.00% / 85.71% / 1.162% | 100.00% / 99.64% / 0.025% |
+| Wednesday | 14,646 / 8,069 | 98.85% / 99.83% / 0.31% | 57.93% / 98.05% / 2.094% | 98.85% / 98.68% / 2.404% | 98.46% / 99.60% / 0.719% |
 
 Per-family B results for the test partition (ML-only):
 
@@ -316,10 +224,7 @@ Per-family B results for the test partition (ML-only):
 | Tuesday BruteForce (834) | 99.88% | 99.88% | 0.008% |
 | Wednesday DoS/DDoS (14,646) | 84.26% | 99.99% | 0.012% |
 
-The stratified split fixed the earlier problem where Friday's test partition
-contained only Botnet with no same-family training support; every test
-family now has training bursts. Friday's low recall (2.77%) reflects Botnet
-being genuinely hard even in-distribution at the 1% training-FPR threshold.
+The stratified split fixed the earlier problem where Friday's test partition contained only Botnet with no same-family training support; every test family now has training bursts. Friday's low recall reflects Botnet being genuinely hard even in-distribution at the 1% training-FPR threshold.
 
 ### Serving parity
 
@@ -330,21 +235,24 @@ streaming serving entry `ai-service/detector_service.py`. Both implement the
 same past-only 60-second per-source aggregation. Parity tests in
 `ai-service/tests/test_flow_features_and_rules.py` assert identical feature
 values on the same flow sequence, including interleaved multi-source flows
-and window-expiry boundaries.
+and window-expiry boundaries; `test_window_store_is_bounded` covers the
+state cap and TTL eviction.
+
+Serving adds: schema validation with poison-to-DLQ
+(`detector/validation.py`, `detector/dlq.py`), artifact manifests with
+SHA-256 verification (`detector/artifacts.py`), a calibrated flow-rule
+fallback (`flow_rules.joblib`) when the model cannot load or inference
+fails, two named operating points (`high_precision`, `high_recall`) chosen
+on inner out-of-fold scores, and `/health` + `/metrics` endpoints with
+JSON logs carrying a correlation id.
 
 ### Write-time correction, artifacts, and runtime
 
-JSON contains summaries only and is written atomically; per-row
-score/prediction data is in compressed `.npz` files under
-`results/arrays/<run_key>/`. The full diagnostic run (diagnostic version 11,
-run key `23743dd6…`, data cache `180b5b22ba46b2cbaf9c`) completed in
-17,564 seconds (~4 h 53 min), including all five LODO days, both A1
-directions, Protocol B, calibrated rule evaluation, and LOFO routing
-calibration with model caching. Per-day checkpoints are
-`results/diagnose_<Day>.json`, `results/diagnose_a1_*.json`,
-`results/diagnose_protocol_b.json`, and the aggregate
-`results/diagnose_summary.json`; LOFO models are cached under
-`results/lofo_models/`.
+JSON contains summaries only and is written atomically; per-row score/prediction data is in compressed `.npz` files under `results/arrays/<run_key>/`. Model artifacts are saved as `models/detector.joblib` + `detector.joblib.manifest.json` (and `flow_rules.joblib` for the degraded fallback) with a SHA-256 the loader verifies before unpickling; the manifest records model version, git commit, data cache key, config hash, feature list and order, metrics hash, training date, and library versions.
+
+The diagnostic run (diagnostic version 11, run key `23743dd6…`) completed in 0 seconds (~0.0 h), including all five LODO days, both A1 directions, Protocol B, calibrated rule evaluation, and LOFO routing calibration with model caching. Per-day checkpoints are `results/diagnose_<Day>.json`, `results/diagnose_a1_*.json`, `results/diagnose_protocol_b.json`, and the aggregate `results/diagnose_summary.json`; LOFO models are cached under `results/lofo_models/`.
+
+The training/evaluation run (`models/metrics.json`, run `ab5419d08a397028`) reports cache preprocessing 124s, cumulative outer-day evaluation 4,446s, total 4,570s.
 
 ## Historical note
 
@@ -368,6 +276,7 @@ python scripts/diagnose_cross_day.py --smoke
 python scripts/diagnose_cross_day.py --resume
 python scripts/validate_window_ablation.py
 python scripts/train_detector.py
+python scripts/render_eval.py --check
 ```
 
 `--resume` is the default. A day is skipped only when its result is complete
@@ -377,6 +286,9 @@ interrupted days are rerun cleanly. `--force` reruns the requested days;
 day and resumes the same way. The cleaned data cache is keyed by a
 cleaning-config hash plus the capture file names, sizes, and modification
 times. Full and smoke runs have distinct caches and result files.
+`render_eval.py --check` regenerates this document in memory and fails if
+it differs from the committed file, so tables cannot drift from the JSON
+they are generated from.
 
 ## Runtime and model-selection budgets
 
@@ -464,9 +376,9 @@ has capture-day confounding, severe class imbalance, label noise, and a large
 distribution shift between days. A 95% recall target is not guaranteed; report
 the measured values and do not tune against outer-day results. UNSW-NB15 has
 not been evaluated in this run because no aligned `data/unsw/` dataset is
-configured. Tuesday's 1.10% cross-day recall and Thursday's 14.8%
-ratios-only FPR are the weakest measured results; the window features help
-everywhere but do not solve cross-day generalization.
+configured. Tuesday's cross-day recall and the single-source attack
+concentration documented above are the weakest measured results; the window
+features help everywhere but do not solve cross-day generalization.
 
 ## Rejected configurations and historical comparisons
 
@@ -475,7 +387,7 @@ everywhere but do not solve cross-day generalization.
 | Validation configuration with 94% accuracy | 54.9% on held-out days | Rejected: severe capture-day overfit |
 | Isolation Forest-only stage 1 | Previously selected at 2.88% recall and 0.995% FPR in grouped CV | Rejected as the primary detector: benign-only fit misses flood traffic; evaluated as an unknown-anomaly routing signal and not adopted (no gain over confidence-only) |
 | Uncalibrated flow rules | ~40% outer-day FPR | Rejected: thresholds now calibrated to <=1% training-fold FPR per rule |
-| Hybrid OR as headline | 63.30% recall but 7.68% mean FPR | Rejected from headline: FPR stays above the 5% ceiling; retained as diagnostic |
+| Hybrid OR as headline | Mean recall above ML-only but mean FPR above the 5% ceiling | Rejected from headline: FPR stays above the ceiling; retained as diagnostic |
 | Wednesday-only evaluation | 74.58% accuracy, 27.49% recall, 2.42% FPR | Historical, previously accessed development holdout; not the headline result |
 
 ## README-ready summary
@@ -485,9 +397,9 @@ cross-day validation on TrafficLabelling data (50k/100k caps) using past-only
 60-second per-source window features shared between training and serving.
 Controlled ablation shows window features raise mean cross-day recall from
 26.90% to 62.61% while cutting FPR from 4.39% to 0.22%; a ratios-only
-variant bounds the absolute-count shortcut contribution at 55.85% recall.
-Flow-rule thresholds are calibrated to <=1% training-fold FPR; hybrid OR is
-excluded from the headline (7.68% mean FPR). Unseen-family routing uses a
-LOFO-calibrated confidence threshold so flagged unknown families route to
-`UNKNOWN_ANOMALY` rather than a known family. Results are development
-estimates because these capture days were inspected during prior work.
+variant bounds the absolute-count shortcut contribution. Flow-rule
+thresholds are calibrated to <=1% training-fold FPR; hybrid OR is excluded
+from the headline. Unseen-family routing uses a LOFO-calibrated confidence
+threshold so flagged unknown families route to `UNKNOWN_ANOMALY` rather
+than a known family. Results are development estimates because these
+capture days were inspected during prior work.

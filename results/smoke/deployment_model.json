@@ -1,0 +1,112 @@
+{
+  "status": "complete",
+  "run_id": "76f1598c348d23d35636f40270a9382f01ecf5db433a4272884b00ea956f22ac",
+  "model_version": "2bf408b7a18a1dc5",
+  "held_out_estimate": "none \u2014 trained on all five capture days",
+  "selected_binary_model": "random_forest",
+  "selected_features": [
+    "window_mean_packets",
+    "window_short_flow_share",
+    "window_flow_count",
+    "init_win_bytes_forward",
+    "packet_length_variance",
+    "ratio_fwd_bwd_bytes",
+    "window_same_service_flow_count",
+    "packet_length_mean",
+    "window_distinct_dst_ports",
+    "total_length_of_fwd_packets",
+    "fwd_packet_length_max",
+    "bwd_packet_length_max",
+    "window_rst_or_no_reply_share",
+    "init_win_bytes_backward",
+    "window_distinct_dst_ips",
+    "fwd_packet_length_mean",
+    "flow_iat_max",
+    "flow_bytes_s",
+    "flow_duration",
+    "fwd_packet_length_min"
+  ],
+  "binary_threshold": 0.910379072912046,
+  "unknown_family_confidence": 0.8827282281879467,
+  "unknown_routing": {
+    "policy_id": "lofo_family_confidence_v1",
+    "policy": "LOFO training-family confidence threshold; threshold is just above the maximum per-family 95th percentile of held-out-family maximum probabilities",
+    "routing_status": "calibrated",
+    "calibration": {
+      "routing_policy_id": "lofo_family_confidence_v1",
+      "routing_status": "calibrated",
+      "confidence_threshold": 0.8827282281879467,
+      "target_heldout_family_routing_rate": 0.95,
+      "family_model": "extra_trees_balanced",
+      "family_estimators": 16,
+      "family_train_row_cap": 50000,
+      "preprocessor_fit_rows": 100000,
+      "model_cache_dir": "C:\\Users\\hrith\\OneDrive\\Pictures\\Desktop\\cybersec-ai\\results\\smoke\\lofo_models",
+      "per_family": {
+        "BruteForce": {
+          "support": 282,
+          "maximum_confidence_p95": 0.8827282281879466,
+          "calibration_fraction_routed_unknown": 0.9893617021276596
+        },
+        "DoS/DDoS": {
+          "support": 2000,
+          "maximum_confidence_p95": 0.7282456216452989,
+          "calibration_fraction_routed_unknown": 0.9995
+        },
+        "Other attack": {
+          "support": 90,
+          "maximum_confidence_p95": 0.7368455252584923,
+          "calibration_fraction_routed_unknown": 0.9888888888888889
+        },
+        "Recon": {
+          "support": 1000,
+          "maximum_confidence_p95": 0.7562379060762847,
+          "calibration_fraction_routed_unknown": 0.999
+        }
+      },
+      "training_families": [
+        "BruteForce",
+        "DoS/DDoS",
+        "Other attack",
+        "Recon"
+      ]
+    },
+    "isolation_score_role": "diagnostic_only_not_used_for_routing"
+  },
+  "training_rows": 8372,
+  "artifact": "results\\smoke\\smoke_models\\detector.joblib",
+  "manifest": "results\\smoke\\smoke_models\\detector.manifest.json",
+  "artifact_sha256": "746633b95c6774d552b254920471e13c67b2402a91e8e7dcfb03ce9ed5c9ef13",
+  "operating_points": {
+    "high_precision": {
+      "name": "high_precision",
+      "threshold": 0.910379072912046,
+      "target_fpr": 0.01,
+      "oof_recall": 0.7760972716488731,
+      "oof_precision": 0.9830954169797145,
+      "oof_false_positive_rate": 0.009,
+      "oof_support": {
+        "benign": 5000,
+        "attack": 3372
+      }
+    },
+    "high_recall": {
+      "name": "high_recall",
+      "threshold": 0.32253130515276024,
+      "target_fpr": 0.05,
+      "oof_recall": 0.8579478054567022,
+      "oof_precision": 0.9236909323116219,
+      "oof_false_positive_rate": 0.0478,
+      "oof_support": {
+        "benign": 5000,
+        "attack": 3372
+      }
+    },
+    "selection": "inner day-grouped CV out-of-fold scores; outer days never used"
+  },
+  "flow_rule_fallback": {
+    "artifact": "results\\smoke\\smoke_models\\flow_rules.joblib",
+    "calibration": "training-days benign FPR <= config.max_false_positive_rate"
+  },
+  "elapsed_seconds": 11.616576599990367
+}

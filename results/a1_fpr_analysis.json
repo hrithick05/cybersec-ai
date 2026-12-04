@@ -1,0 +1,146 @@
+{
+  "analysis": "A1 benign-only FPR with unseen-family rows removed",
+  "directions": [
+    {
+      "direction": "Wednesday -> Friday",
+      "source_day": "Wednesday",
+      "target_day": "Friday",
+      "a1_json": "C:\\Users\\hrith\\OneDrive\\Pictures\\Desktop\\cybersec-ai\\results\\diagnose_a1_wednesday_to_friday.json",
+      "score_cache": "results\\arrays\\23743dd615a27256\\Wednesday_to_Friday_extra_trees_db34aa5642b8.npz",
+      "model": "extra_trees",
+      "masked_set": {
+        "full_test_rows": 702713,
+        "masked_test_rows": 541953,
+        "unseen_family_support": {
+          "Botnet": 1956,
+          "Recon": 158804
+        }
+      },
+      "support": {
+        "benign": 413928,
+        "attack_seen_family": 128025
+      },
+      "thresholds": {
+        "source_day_selected_ml": 0.12869435063845922,
+        "oracle_1pct_fpr_on_target_benign": 0.8869149904530035
+      },
+      "at_source_day_threshold": {
+        "benign_fpr": 0.09173334492955297,
+        "attack_recall": 0.9889162272993556,
+        "json_reported_fpr": 0.09173334492955297,
+        "json_fpr_matches_recompute": true
+      },
+      "oracle_on_target_day": {
+        "benign_fpr": 0.009851954929359695,
+        "attack_recall": 0.9652099199375122,
+        "note": "descriptive only; computed with target-day labels, never used for selection"
+      },
+      "score_distributions": {
+        "benign_calibrated": {
+          "p50": 0.01230943406610809,
+          "p90": 0.09440460808334641,
+          "p95": 0.41552575479772186,
+          "p99": 0.8869149904530034,
+          "max": 0.9999994516854658
+        },
+        "attack_calibrated": {
+          "p50": 0.9999828198121963,
+          "p90": 0.9999998647507998,
+          "p95": 0.9999999446801131,
+          "p99": 0.9999999758652324,
+          "max": 0.9999999878703117
+        }
+      },
+      "lodo_same_day": {
+        "artifact": "C:\\Users\\hrith\\OneDrive\\Pictures\\Desktop\\cybersec-ai\\results\\outer_Friday.json",
+        "status": "complete",
+        "model": "lightgbm",
+        "threshold": 0.3190361368083699,
+        "benign_support": 413928,
+        "false_positive_rate": 0.001959277942057556,
+        "recall": 0.9176376889381374,
+        "same_benign_flows": "LODO scores all target-day rows; the benign subset is the same flows as the A1 masked set (unseen families are attacks)."
+      },
+      "ml_recall_at_1pct_fpr_from_a1_json": {
+        "recall": 0.9652099199375122,
+        "observed_fpr": 0.00972391333758528,
+        "threshold": 0.26421272775087845
+      },
+      "ml_recall_at_5pct_fpr_from_a1_json": {
+        "recall": 0.9878695567272017,
+        "observed_fpr": 0.04677383506310276,
+        "threshold": 0.17135670727216568
+      }
+    },
+    {
+      "direction": "Friday -> Wednesday",
+      "source_day": "Friday",
+      "target_day": "Wednesday",
+      "a1_json": "C:\\Users\\hrith\\OneDrive\\Pictures\\Desktop\\cybersec-ai\\results\\diagnose_a1_friday_to_wednesday.json",
+      "score_cache": "results\\arrays\\23743dd615a27256\\Friday_to_Wednesday_random_forest_828c7f21746e.npz",
+      "model": "random_forest",
+      "masked_set": {
+        "full_test_rows": 691390,
+        "masked_test_rows": 691379,
+        "unseen_family_support": {
+          "Heartbleed": 11
+        }
+      },
+      "support": {
+        "benign": 439668,
+        "attack_seen_family": 251711
+      },
+      "thresholds": {
+        "source_day_selected_ml": 0.020144999329673,
+        "oracle_1pct_fpr_on_target_benign": 0.06403284242426109
+      },
+      "at_source_day_threshold": {
+        "benign_fpr": 0.01848440186686318,
+        "attack_recall": 0.949032819384135,
+        "json_reported_fpr": 0.01848440186686318,
+        "json_fpr_matches_recompute": true
+      },
+      "oracle_on_target_day": {
+        "benign_fpr": 0.007876397645496146,
+        "attack_recall": 0.8914231003015363,
+        "note": "descriptive only; computed with target-day labels, never used for selection"
+      },
+      "score_distributions": {
+        "benign_calibrated": {
+          "p50": 0.005785170988968747,
+          "p90": 0.0060101382772163115,
+          "p95": 0.008698137193327855,
+          "p99": 0.06403284242426108,
+          "max": 0.9999682016051317
+        },
+        "attack_calibrated": {
+          "p50": 0.9723706535823436,
+          "p90": 0.9982636112015861,
+          "p95": 0.9992356347887437,
+          "p99": 0.9998142251302934,
+          "max": 0.9999810257137819
+        }
+      },
+      "lodo_same_day": {
+        "artifact": "C:\\Users\\hrith\\OneDrive\\Pictures\\Desktop\\cybersec-ai\\results\\outer_Wednesday.json",
+        "status": "complete",
+        "model": "lightgbm",
+        "threshold": 0.5496157923628403,
+        "benign_support": 439668,
+        "false_positive_rate": 0.0013874105006504908,
+        "recall": 0.8768442964858058,
+        "same_benign_flows": "LODO scores all target-day rows; the benign subset is the same flows as the A1 masked set (unseen families are attacks)."
+      },
+      "ml_recall_at_1pct_fpr_from_a1_json": {
+        "recall": 0.8914231003015363,
+        "observed_fpr": 0.007876397645496146,
+        "threshold": 0.15001964106310664
+      },
+      "ml_recall_at_5pct_fpr_from_a1_json": {
+        "recall": 0.9890350441577841,
+        "observed_fpr": 0.04528644340729823,
+        "threshold": 0.026464611080307992
+      }
+    }
+  ]
+}

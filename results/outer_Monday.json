@@ -38,7 +38,7 @@
         "lower": 0.1,
         "upper": 0.2,
         "count": 414973,
-        "mean_confidence": 0.13457057617115578,
+        "mean_confidence": 0.1345705761711558,
         "attack_rate": 0.0
       },
       {
@@ -59,28 +59,28 @@
         "lower": 0.4,
         "upper": 0.5,
         "count": 18765,
-        "mean_confidence": 0.44211539614050965,
+        "mean_confidence": 0.44211539614050954,
         "attack_rate": 0.0
       },
       {
         "lower": 0.5,
         "upper": 0.6000000000000001,
         "count": 10372,
-        "mean_confidence": 0.534118631072326,
+        "mean_confidence": 0.5341186310723258,
         "attack_rate": 0.0
       },
       {
         "lower": 0.6000000000000001,
         "upper": 0.7000000000000001,
         "count": 5022,
-        "mean_confidence": 0.6354284316211967,
+        "mean_confidence": 0.6354284316211966,
         "attack_rate": 0.0
       },
       {
         "lower": 0.7000000000000001,
         "upper": 0.8,
         "count": 2993,
-        "mean_confidence": 0.7366169384581405,
+        "mean_confidence": 0.7366169384581404,
         "attack_rate": 0.0
       },
       {
@@ -94,7 +94,7 @@
         "lower": 0.9,
         "upper": 1.0,
         "count": 246,
-        "mean_confidence": 0.9400585555093784,
+        "mean_confidence": 0.9400585555093783,
         "attack_rate": 0.0
       }
     ]
@@ -110,7 +110,7 @@
     "fraction_of_detected_unseen_attacks_sent_to_unknown": null
   },
   "family_confidence_mean": 0.611794360340263,
-  "unknown_anomaly_count": 41,
+  "unknown_anomaly_count": 1597,
   "samples": 529450,
   "status": "complete",
   "model_version": "a693fb75532b5dda",
@@ -274,8 +274,8 @@
       "recall_at_fixed_fpr": 0.7384816831830492,
       "fixed_fpr_target": 0.01,
       "false_positive_rate": 0.009895,
-      "roc_auc": 0.912394125241794,
-      "pr_auc": 0.914653986765085,
+      "roc_auc": 0.9123941252417938,
+      "pr_auc": 0.9146539867243086,
       "confusion_matrix": [
         [
           198021,
@@ -293,7 +293,7 @@
       "algorithm": "random_forest",
       "parameters": {},
       "n_estimators": 40,
-      "threshold": 0.7772528627737105,
+      "threshold": 0.7772528627737106,
       "train_macro_f1_mean": 0.9941306448287351,
       "train_to_cv_gap": 0.12415203279806619,
       "fold_scores": [
@@ -311,8 +311,8 @@
       "recall_at_fixed_fpr": 0.7426241704609707,
       "fixed_fpr_target": 0.01,
       "false_positive_rate": 0.009995,
-      "roc_auc": 0.9337875430318722,
-      "pr_auc": 0.9405653059493443,
+      "roc_auc": 0.9337703792964914,
+      "pr_auc": 0.9405340568123289,
       "confusion_matrix": [
         [
           198001,
@@ -352,13 +352,13 @@
     }
   },
   "timings": {
-    "load_inner_training_seconds": 6.735663599989493,
-    "inner_grouped_cv_seconds": 409.08888959999604,
-    "final_outer_fit_seconds": 404.0206876000011,
-    "outer_day_scoring_seconds": 16.20373439999821
+    "load_inner_training_seconds": 7.457907299991348,
+    "inner_grouped_cv_seconds": 855.4550584999961,
+    "final_outer_fit_seconds": 1363.122472700008,
+    "outer_day_scoring_seconds": 33.41112449999491
   },
-  "elapsed_seconds": 836.3151463999966,
+  "elapsed_seconds": 2260.979582300002,
   "run_id": "ab5419d08a3970284ab1e681f19c59afe666b03546191f2184afc7496d6daf1d",
   "cache_key": "180b5b22ba46b2cbaf9c",
-  "finished_at_epoch": 1796341371.5996828
+  "finished_at_epoch": 1796359822.8237064
 }

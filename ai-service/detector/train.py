@@ -2993,7 +2993,7 @@ def _train_deployment_model(
             "deployment": True,
         },
     )
-    artifacts.write_artifact(bundle, model_path, manifest)
+    manifest = artifacts.write_artifact(bundle, model_path, manifest)
     rules_path = model_dir / "flow_rules.joblib"
     rules_manifest = artifacts.build_manifest(
         model_version=version,
