@@ -1,16 +1,65 @@
+import os
+from pathlib import Path
+
 from fastapi import FastAPI
-from prometheus_client import make_asgi_app
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    Counter,
+    Gauge,
+    generate_latest,
+)
 from detectors.rule_detector import SyntheticRuleDetector
 from simulation.scenarios import generate_events
 from ml.predict import predict_event
+from detector_service import MODEL_PATH, DetectorService
 
 app = FastAPI(title="AegisMesh AI Service", version="1.0")
-app.mount("/metrics", make_asgi_app())
+
+# The CICIDS detector service. SHADOW_MODE=true scores and logs alerts
+# without raising incidents (Phase 4 shadow mode).
+service = DetectorService(
+    MODEL_PATH,
+    shadow_mode=os.environ.get("SHADOW_MODE", "false").lower() == "true",
+    dlq_path=Path(os.environ["DLQ_PATH"]) if os.environ.get("DLQ_PATH") else None,
+)
+
+_events = Counter("aegismesh_events_total", "Flow events scored")
+_alerts = Counter("aegismesh_alerts_total", "Alerts raised (not in shadow mode)")
+_unknown = Counter("aegismesh_unknown_family_total", "UNKNOWN_ANOMALY alerts")
+_skipped = Counter("aegismesh_events_skipped_total", "Malformed events skipped")
+_dlq = Counter("aegismesh_dlq_total", "Events sent to dead-letter queue")
+_latency = Gauge("aegismesh_inference_latency_seconds", "Inference latency")
+_model_version = Gauge(
+    "aegismesh_model_version_info", "Model version", ["version"]
+)
+_degraded = Gauge("aegismesh_degraded", "Detector degraded status (1=degraded)")
 
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "healthy", "llm_provider": "mock"}
+    snapshot = service.health()
+    _degraded.set(1 if snapshot["detector"].get("degraded") else 0)
+    version = snapshot["detector"].get("model_version") or "none"
+    _model_version.labels(version=version).set(1)
+    return snapshot
+
+
+@app.get("/metrics")
+def metrics():
+    from fastapi.responses import Response
+
+    snapshot = service.metrics_snapshot()
+    _events.set(snapshot["events_total"])
+    _alerts.set(snapshot["alerts_total"])
+    _unknown.set(snapshot["unknown_family_alerts_total"])
+    _skipped.set(snapshot["skipped_events_total"])
+    _dlq.set(snapshot["dlq_count"])
+    if snapshot["mean_latency_seconds"] is not None:
+        _latency.set(snapshot["mean_latency_seconds"])
+    version = snapshot.get("model_version") or "none"
+    _model_version.labels(version=version).set(1)
+    _degraded.set(1 if snapshot.get("degraded") else 0)
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.post("/investigate")
@@ -29,4 +78,4 @@ def investigate(threat_class: str = "unknown_anomaly", seed: int = 42) -> dict:
 
 @app.post("/predict")
 def predict(event: dict) -> dict:
-    return predict_event(event)
+    return service.ingest(event)

@@ -55,7 +55,10 @@ def main() -> int:
     ).hexdigest()[:16]
 
     fit_started = time.monotonic()
-    bundle = train._fit_selected_pipeline(all_days, deployment_cv, config, version)
+    bundle = train._fit_selected_pipeline(
+        all_days, deployment_cv, config, version,
+        lofo_cache_dir=train.ROOT / "results" / "lofo_models",
+    )
     print(f"final fit completed in {time.monotonic() - fit_started:.1f}s", flush=True)
 
     train.MODEL_DIR.mkdir(parents=True, exist_ok=True)

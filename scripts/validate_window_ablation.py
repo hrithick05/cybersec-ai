@@ -228,6 +228,7 @@ def _evaluate_day(
     cache_dir: Path,
     config: dict[str, Any],
     run_id: str,
+    lofo_cache_dir: Path | None = None,
 ) -> dict[str, Any]:
     started = time.monotonic()
     inner = train._load_training_sample(
@@ -253,7 +254,8 @@ def _evaluate_day(
     )
     training["x"] = training["x"].astype(np.float32, copy=False)
     bundle = train._fit_selected_pipeline(
-        training, cv, config, f"ablation-{mode}-{day}-{run_id[:8]}"
+        training, cv, config, f"ablation-{mode}-{day}-{run_id[:8]}",
+        lofo_cache_dir=lofo_cache_dir,
     )
     test = _outer_test(dataset_dir, day, config, cache_dir, training)
     prediction = train._prediction_arrays(bundle, test)
@@ -381,7 +383,8 @@ def _refresh_permutation_audits(args: argparse.Namespace) -> int:
                     raise ValueError(f"Cannot refresh incomplete result: {mode}/{day}")
                 print(f"{mode} {day}: refreshing permutation audit", flush=True)
                 result = _evaluate_day(
-                    day, mode, dataset_dir, cache_dir, mode_config, summary["run_id"]
+                    day, mode, dataset_dir, cache_dir, mode_config,
+                    summary["run_id"], lofo_cache_dir=root / "lofo_models",
                 )
                 for metric in ("recall", "false_positive_rate", "roc_auc", "pr_auc"):
                     prior = saved["metrics"].get(metric)
@@ -496,7 +499,8 @@ def _run(args: argparse.Namespace) -> int:
                 print(f"{mode} {day}: running", flush=True)
                 try:
                     result = _evaluate_day(
-                        day, mode, dataset_dir, cache_dir, mode_config, run_id
+                        day, mode, dataset_dir, cache_dir, mode_config, run_id,
+                        lofo_cache_dir=root / "lofo_models",
                     )
                 except Exception as error:
                     result = {

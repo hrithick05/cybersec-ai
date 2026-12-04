@@ -314,7 +314,7 @@ def test_detector_predicts_benign_and_attack_and_emits_family(tmp_path):
     }
     model_path = tmp_path / "detector.joblib"
     joblib.dump(bundle, model_path)
-    detector = Detector(model_path)
+    detector = Detector(model_path, verify_artifacts=False)
 
     benign = detector.predict({"features": {"Flow Duration": 0.1}})
     attack = detector.predict({"features": {"Flow Duration": 0.9}})
@@ -329,7 +329,7 @@ def test_detector_predicts_benign_and_attack_and_emits_family(tmp_path):
 
     bundle["isolation_threshold"] = 0.05
     joblib.dump(bundle, model_path)
-    unknown_attack = Detector(model_path).predict(
+    unknown_attack = Detector(model_path, verify_artifacts=False).predict(
         {"features": {"Flow Duration": 0.9}}
     )
     assert unknown_attack["is_attack"] is True
@@ -353,7 +353,7 @@ def test_detector_computes_past_window_features_from_streaming_flows(tmp_path):
     }
     model_path = tmp_path / "detector.joblib"
     joblib.dump(bundle, model_path)
-    detector = Detector(model_path)
+    detector = Detector(model_path, verify_artifacts=False)
 
     def flow(timestamp):
         return {

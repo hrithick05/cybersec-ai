@@ -12,6 +12,10 @@ def test_ml_prediction_uses_trained_model():
     else:
         assert prediction["reason"] in {
             "model_not_trained",
+            "model_not_loaded",
             "feature_metadata_missing",
+            "window_metadata_incomplete",
             "feature_vector_incomplete",
+            "malformed_event",
+            "rules_fallback_unavailable",
         }

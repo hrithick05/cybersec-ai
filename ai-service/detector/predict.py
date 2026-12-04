@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import logging
 import threading
+import uuid
 from pathlib import Path
 from typing import Any
 
 import joblib
 import numpy as np
+import pandas as pd
 
+from detector import artifacts, routing
 from detector.features import (
     WINDOW_FEATURE_NAMES,
     WINDOW_RATIO_FEATURE_NAMES,
@@ -14,98 +18,215 @@ from detector.features import (
     normalize_name,
 )
 from detector.model_input import model_input_for_estimator
+from detector.validation import validate_flow_event
+
+logger = logging.getLogger("detector.predict")
 
 MODEL_PATH = Path(__file__).resolve().parents[2] / "models" / "detector.joblib"
 
 
 class Detector:
-    """Two-stage CICIDS detector with a dictionary-compatible predict interface."""
+    """Two-stage CICIDS detector with a dictionary-compatible predict interface.
 
-    def __init__(self, model_path: Path = MODEL_PATH):
+    Artifact safety: when ``verify_artifacts`` is true (default) the bundle is
+    only loaded through ``detector.artifacts.load_verified_bundle``, which
+    refuses missing manifests and SHA-256 mismatches. Inference failures fall
+    back to the calibrated flow-rule detector stored in the bundle — never to
+    silence and never to automatic blocking.
+    """
+
+    def __init__(
+        self,
+        model_path: Path = MODEL_PATH,
+        *,
+        verify_artifacts: bool = True,
+        dlq: Any | None = None,
+        window_store: StreamingSourceWindowFeatures | None = None,
+    ):
         self.model_path = Path(model_path)
+        self.verify_artifacts = verify_artifacts
+        self.dlq = dlq
         self.bundle: dict[str, Any] | None = None
-        self._source_windows = StreamingSourceWindowFeatures()
+        self.artifact_verified = False
+        self.degraded = False
+        self.degraded_reason: str | None = None
+        self._standalone_rules: Any | None = None
+        self._source_windows = window_store or StreamingSourceWindowFeatures()
         self._source_windows_lock = threading.Lock()
-        if self.model_path.exists():
-            self.bundle = joblib.load(self.model_path)
+        self._load()
+
+    def _load(self) -> None:
+        if not self.model_path.exists():
+            self.degraded = True
+            self.degraded_reason = "model_file_missing"
+            self._load_standalone_rules()
+            return
+        try:
+            if self.verify_artifacts:
+                self.bundle = artifacts.load_verified_bundle(self.model_path)
+                self.artifact_verified = True
+            else:
+                self.bundle = joblib.load(self.model_path)
+        except Exception as exc:  # noqa: BLE001 - fail-safe path is intentional
+            self.bundle = None
+            self.degraded = True
+            self.degraded_reason = f"artifact_load_failed: {exc}"
+            logger.error("Detector artifact failed verification/load: %s", exc)
+            self._load_standalone_rules()
+
+    def _load_standalone_rules(self) -> None:
+        """Last-resort calibrated rules when the main artifact cannot load."""
+        rules_path = self.model_path.with_name("flow_rules.joblib")
+        if not rules_path.exists():
+            return
+        try:
+            if self.verify_artifacts:
+                bundle = artifacts.load_verified_bundle(rules_path)
+            else:
+                bundle = joblib.load(rules_path)
+            self._standalone_rules = bundle.get("flow_rule_detector")
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Rules artifact failed verification/load: %s", exc)
+
+    # -- public API ---------------------------------------------------------
 
     def predict(self, event: dict[str, Any]) -> dict[str, Any]:
+        correlation_id = str(
+            event.get("correlation_id") or uuid.uuid4()
+        ) if isinstance(event, dict) else str(uuid.uuid4())
+        base = {
+            "available": False,
+            "correlation_id": correlation_id,
+            "model_version": (
+                self.bundle.get("model_version") if self.bundle else None
+            ),
+            "artifact_verified": self.artifact_verified,
+            "degraded": self.degraded,
+        }
         if not isinstance(event, dict):
-            raise TypeError("Detector.predict expects an event dictionary")
+            return {**base, "reason": "event_not_a_mapping"}
         if self.bundle is None:
-            return {"available": False, "reason": "model_not_trained"}
-        event_features = event.get("features", event)
-        if not isinstance(event_features, dict):
-            raise TypeError("event.features must be a feature-name/value mapping")
+            return self._rules_only(event, base, "model_not_loaded")
 
-        features = dict(event)
-        features.update(event_features)
-        normalized = {
-            normalize_name(name): value
-            for name, value in features.items()
-            if value is not None
-        }
-        feature_names = self.bundle["feature_names"]
-        window_names = {
-            normalize_name(name)
-            for name in (*WINDOW_FEATURE_NAMES, *WINDOW_RATIO_FEATURE_NAMES)
-        }
-        if any(normalize_name(name) in window_names for name in feature_names):
-            aliases = {
-                "source_ip": ("sourceip", "srcip"),
-                "destination_ip": ("destinationip", "dstip"),
-                "destination_port": ("destinationport", "dstport"),
-                "timestamp": ("timestamp",),
-                "duration_us": ("flowduration",),
-                "forward_packets": ("totalfwdpackets",),
-                "backward_packets": ("totalbackwardpackets",),
-                "forward_bytes": ("totallengthoffwdpackets", "subflowfwdbytes"),
-                "backward_bytes": ("totallengthofbwdpackets", "subflowbwdbytes"),
-                "rst_flag_count": ("rstflagcount",),
-                "syn_flag_count": ("synflagcount",),
-                "ack_flag_count": ("ackflagcount",),
+        bundle = self.bundle or {}
+        input_names = [
+            name for name in bundle.get("feature_names", [])
+            if not normalize_name(name).startswith(("window", "ratio"))
+        ]
+        validation = validate_flow_event(event, feature_names=input_names)
+        if not validation.ok:
+            if validation.poison and self.dlq is not None:
+                try:
+                    self.dlq.publish({
+                        "correlation_id": correlation_id,
+                        "reason": "; ".join(validation.errors),
+                        "event": event,
+                    })
+                except Exception:  # noqa: BLE001 - DLQ must never block
+                    logger.exception("DLQ publish failed")
+            logger.warning(
+                "Skipped malformed event correlation_id=%s errors=%s",
+                correlation_id, validation.errors,
+            )
+            return {
+                **base,
+                "reason": "malformed_event",
+                "errors": validation.errors,
+                "poison": validation.poison,
             }
-            metadata: dict[str, Any] = {}
-            missing = []
-            for name, candidates in aliases.items():
-                found = next(
-                    (normalized[candidate] for candidate in candidates
-                     if candidate in normalized),
-                    None,
-                )
-                if found is None:
-                    missing.append(name)
-                else:
-                    metadata[name] = found
-            if missing:
-                return {
-                    "available": False,
-                    "reason": "window_metadata_incomplete",
-                    "missing_fields": missing,
-                }
-            try:
-                with self._source_windows_lock:
-                    window_values = self._source_windows.observe(metadata)
-            except ValueError as exc:
-                return {
-                    "available": False,
-                    "reason": "invalid_window_flow",
-                    "detail": str(exc),
-                }
-            window_by_name = dict(zip(WINDOW_FEATURE_NAMES, window_values.tolist()))
-            window_by_name["window_ports_per_flow"] = (
-                window_values[1] / window_values[0]
-                if window_values[0] > 0 else 0.0
-            )
-            window_by_name["window_hosts_per_flow"] = (
-                window_values[2] / window_values[0]
-                if window_values[0] > 0 else 0.0
-            )
-            normalized.update({
-                normalize_name(name): value
-                for name, value in window_by_name.items()
-            })
 
+        try:
+            return self._predict_validated(event, validation.features, base)
+        except Exception as exc:  # noqa: BLE001 - fail-safe to rules
+            logger.exception(
+                "Inference failed correlation_id=%s", correlation_id
+            )
+            self.degraded = True
+            if self.degraded_reason is None:
+                self.degraded_reason = f"inference_error: {exc}"
+            return self._rules_only(event, base, "inference_error", exc)
+
+    def predict_batch(self, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Sequential batch predict; the window store is stateful and ordered."""
+        return [self.predict(event) for event in events]
+
+    def health(self) -> dict[str, Any]:
+        return {
+            "status": "degraded" if self.degraded else "ok",
+            "degraded_reason": self.degraded_reason,
+            "model_version": (
+                self.bundle.get("model_version") if self.bundle else None
+            ),
+            "artifact_verified": self.artifact_verified,
+            "window_store_sources": self._source_windows.state_count(),
+            "window_store_evicted": self._source_windows.evicted_states,
+            "dlq_count": getattr(self.dlq, "count", 0),
+        }
+
+    # -- internals ----------------------------------------------------------
+
+    def _window_features(
+        self, normalized: dict[str, Any]
+    ) -> dict[str, float] | dict[str, Any]:
+        aliases = {
+            "source_ip": ("sourceip", "srcip"),
+            "destination_ip": ("destinationip", "dstip"),
+            "destination_port": ("destinationport", "dstport"),
+            "timestamp": ("timestamp",),
+            "duration_us": ("flowduration",),
+            "forward_packets": ("totalfwdpackets",),
+            "backward_packets": ("totalbackwardpackets",),
+            "forward_bytes": ("totallengthoffwdpackets", "subflowfwdbytes"),
+            "backward_bytes": ("totallengthofbwdpackets", "subflowbwdbytes"),
+            "rst_flag_count": ("rstflagcount",),
+            "syn_flag_count": ("synflagcount",),
+            "ack_flag_count": ("ackflagcount",),
+        }
+        metadata: dict[str, Any] = {}
+        missing = []
+        for name, candidates in aliases.items():
+            found = next(
+                (normalized[candidate] for candidate in candidates
+                 if candidate in normalized),
+                None,
+            )
+            if found is None:
+                missing.append(name)
+            else:
+                metadata[name] = found
+        if missing:
+            return {
+                "available": False,
+                "reason": "window_metadata_incomplete",
+                "missing_fields": missing,
+            }
+        try:
+            with self._source_windows_lock:
+                window_values = self._source_windows.observe(metadata)
+        except ValueError as exc:
+            return {
+                "available": False,
+                "reason": "invalid_window_flow",
+                "detail": str(exc),
+            }
+        window_by_name = dict(zip(WINDOW_FEATURE_NAMES, window_values.tolist()))
+        window_by_name["window_ports_per_flow"] = (
+            window_values[1] / window_values[0]
+            if window_values[0] > 0 else 0.0
+        )
+        window_by_name["window_hosts_per_flow"] = (
+            window_values[2] / window_values[0]
+            if window_values[0] > 0 else 0.0
+        )
+        return {
+            normalize_name(name): value
+            for name, value in window_by_name.items()
+        }
+
+    def _build_row(
+        self, normalized: dict[str, Any]
+    ) -> tuple[list[float], float] | dict[str, Any]:
+        feature_names = self.bundle["feature_names"]
         row_values: list[float] = []
         found = 0
         for name in feature_names:
@@ -118,10 +239,11 @@ class Detector:
             else:
                 found += 1
             try:
-                row_values.append(float(value) if value is not None else float("nan"))
+                row_values.append(
+                    float(value) if value is not None else float("nan")
+                )
             except (TypeError, ValueError) as exc:
                 raise ValueError(f"Feature {name!r} must be numeric") from exc
-
         coverage = found / max(1, len(feature_names))
         if coverage < 0.5:
             return {
@@ -129,10 +251,135 @@ class Detector:
                 "reason": "feature_vector_incomplete",
                 "feature_coverage": coverage,
             }
+        return row_values, coverage
+
+    def _rules_frame(self, normalized: dict[str, Any]) -> pd.DataFrame:
+        needed = (
+            "window_flow_count",
+            "window_distinct_dst_ports",
+            "window_distinct_dst_ips",
+            "window_short_flow_share",
+            "window_syn_only_flow_count",
+            "window_same_service_flow_count",
+            "flow_duration",
+            "syn_flag_count",
+            "ack_flag_count",
+        )
+        row = {
+            name: float(normalized.get(normalize_name(name), 0.0) or 0.0)
+            for name in needed
+        }
+        return pd.DataFrame([row])
+
+    def _rules_only(
+        self,
+        event: dict[str, Any],
+        base: dict[str, Any],
+        reason: str,
+        exc: Exception | None = None,
+    ) -> dict[str, Any]:
+        """Degraded path: calibrated flow rules only. Never silent, never blocking."""
+        result = {
+            **base,
+            "available": True,
+            "degraded": True,
+            "degraded_reason": self.degraded_reason or reason,
+            "serving_mode": "rules_only",
+            "reason": reason,
+        }
+        if exc is not None:
+            result["error"] = str(exc)
+        rule_detector = (
+            (self.bundle or {}).get("flow_rule_detector")
+            or self._standalone_rules
+        )
+        if rule_detector is None:
+            result.update({
+                "available": False,
+                "reason": "rules_fallback_unavailable",
+            })
+            return result
+        try:
+            event_features = event.get("features", event)
+            features = dict(event)
+            if isinstance(event_features, dict):
+                features.update(event_features)
+            normalized = {
+                normalize_name(name): value
+                for name, value in features.items()
+                if value is not None
+            }
+            window_names = {
+                normalize_name(name)
+                for name in (*WINDOW_FEATURE_NAMES, *WINDOW_RATIO_FEATURE_NAMES)
+            }
+            bundle_names = (self.bundle or {}).get("feature_names", [])
+            if any(
+                normalize_name(name) in window_names
+                for name in bundle_names
+            ):
+                window = self._window_features(normalized)
+                if isinstance(window, dict) and "available" in window:
+                    # Window metadata missing: rules still run on raw fields.
+                    pass
+                elif isinstance(window, dict):
+                    normalized.update(window)
+            frame = self._rules_frame(normalized)
+            predictions = rule_detector.predict(frame)
+            fired = predictions.fired_rules[0]
+            result.update({
+                "threat_class": str(predictions.labels[0]),
+                "is_attack": bool(predictions.scores[0] > 0),
+                "attack_family": (
+                    str(predictions.labels[0])
+                    if predictions.scores[0] > 0 else None
+                ),
+                "confidence": float(predictions.scores[0]),
+                "fired_rules": list(fired),
+                "attack_probability": None,
+                "attack_threshold": None,
+            })
+        except Exception as rule_exc:  # noqa: BLE001
+            logger.exception("Rules fallback failed")
+            result.update({
+                "available": False,
+                "reason": "rules_fallback_failed",
+                "error": str(rule_exc),
+            })
+        return result
+
+    def _predict_validated(
+        self,
+        event: dict[str, Any],
+        validated_features: dict[str, Any],
+        base: dict[str, Any],
+    ) -> dict[str, Any]:
+        features = dict(event)
+        features.update(validated_features)
+        normalized = {
+            normalize_name(name): value
+            for name, value in features.items()
+            if value is not None
+        }
+        feature_names = self.bundle["feature_names"]
+        window_names = {
+            normalize_name(name)
+            for name in (*WINDOW_FEATURE_NAMES, *WINDOW_RATIO_FEATURE_NAMES)
+        }
+        if any(normalize_name(name) in window_names for name in feature_names):
+            window = self._window_features(normalized)
+            if "available" in window:
+                return {**base, **window}
+            normalized.update(window)
+
+        built = self._build_row(normalized)
+        if isinstance(built, dict):
+            return {**base, **built}
+        row_values, coverage = built
         transformed = self.bundle["preprocessor"].transform(
             np.asarray([row_values], dtype=np.float32)
         )
-        feature_names = list(
+        selected_names = list(
             getattr(
                 self.bundle["preprocessor"],
                 "feature_names_",
@@ -142,7 +389,7 @@ class Detector:
         model = self.bundle["binary_model"]
         model_kind = self.bundle["binary_model_kind"]
         model_values = model_input_for_estimator(
-            model, transformed, feature_names
+            model, transformed, selected_names
         )
         if model_kind == "isolation_forest":
             raw_score = -model.score_samples(model_values)
@@ -152,50 +399,93 @@ class Detector:
                 raise ValueError(f"Binary model has no attack class: {classes}")
             raw_score = model.predict_proba(model_values)[:, classes.index("attack")]
         attack_probability = float(
-            self.bundle["binary_calibrator"].predict_proba(raw_score.reshape(-1, 1))[0, 1]
+            self.bundle["binary_calibrator"].predict_proba(
+                raw_score.reshape(-1, 1)
+            )[0, 1]
         )
-        threshold = float(self.bundle["binary_threshold"])
+        points = self.bundle.get("operating_points") or {}
+        hp = points.get("high_precision") or {}
+        hr = points.get("high_recall") or {}
+        threshold = float(
+            hp.get("threshold", self.bundle["binary_threshold"])
+        )
+        high_recall_threshold = hr.get("threshold")
         is_attack = attack_probability >= threshold
+        is_attack_high_recall = (
+            attack_probability >= float(high_recall_threshold)
+            if high_recall_threshold is not None else is_attack
+        )
         attack_family: str | None = None
         confidence = 1.0 - attack_probability if not is_attack else 0.0
         isolation_score = float(
             -self.bundle["isolation_model"].score_samples(
                 model_input_for_estimator(
-                    self.bundle["isolation_model"], transformed, feature_names
+                    self.bundle["isolation_model"], transformed, selected_names
                 )
             )[0]
         )
-        isolation_high = isolation_score >= float(self.bundle["isolation_threshold"])
+        isolation_high = (
+            isolation_score >= float(self.bundle["isolation_threshold"])
+        )
         threat_class = "benign"
         if is_attack:
-            family_values = model_input_for_estimator(
-                self.bundle["family_model"], transformed, feature_names
+            # Shared routing policy (detector.routing): UNKNOWN_ANOMALY when
+            # family confidence is below the LOFO-calibrated threshold. The
+            # isolation score is diagnostic only for policy
+            # lofo_family_confidence_v1; legacy bundles without the policy
+            # marker keep the historical isolation-OR rule.
+            labels, family_conf = routing.family_confidence(
+                self.bundle, transformed
             )
-            probabilities = self.bundle["family_model"].predict_proba(
-                family_values
-            )[0]
-            best_index = int(np.argmax(probabilities))
-            confidence = float(probabilities[best_index])
-            if (
-                confidence < float(self.bundle["unknown_family_confidence"])
-                or isolation_high
-            ):
-                attack_family = "UNKNOWN_ANOMALY"
+            best_confidence = float(family_conf[0])
+            confidence = best_confidence
+            policy_id = (self.bundle.get("unknown_routing") or {}).get(
+                "policy_id"
+            )
+            if policy_id == routing.ROUTING_POLICY:
+                is_unknown = best_confidence < float(
+                    self.bundle["unknown_family_confidence"]
+                )
             else:
-                attack_family = str(self.bundle["family_labels"][best_index])
+                is_unknown = (
+                    best_confidence
+                    < float(self.bundle["unknown_family_confidence"])
+                    or isolation_high
+                )
+            attack_family = (
+                "UNKNOWN_ANOMALY" if is_unknown else str(labels[0])
+            )
             threat_class = attack_family
-        return {
+        result = {
+            **base,
             "available": True,
+            "degraded": False,
+            "serving_mode": "full_model",
             "threat_class": threat_class,
             "attack_family": attack_family,
             "is_attack": bool(is_attack),
+            "is_attack_high_recall": bool(is_attack_high_recall),
             "confidence": float(confidence),
             "feature_coverage": coverage,
             "attack_probability": attack_probability,
             "attack_threshold": threshold,
+            "high_recall_threshold": (
+                float(high_recall_threshold)
+                if high_recall_threshold is not None else None
+            ),
+            "operating_points": {
+                name: {
+                    "threshold": point.get("threshold"),
+                    "oof_recall": point.get("oof_recall"),
+                    "oof_false_positive_rate": point.get("oof_false_positive_rate"),
+                }
+                for name, point in points.items()
+                if isinstance(point, dict)
+            },
             "isolation_score": isolation_score,
-            "model_version": self.bundle["model_version"],
+            "isolation_diagnostic_only": True,
         }
+        return result
 
     @staticmethod
     def _ratio_value(key: str, features: dict[str, Any]) -> float | None:

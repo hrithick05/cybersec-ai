@@ -30,12 +30,12 @@ from sklearn.ensemble import IsolationForest
 from sklearn.model_selection import GroupKFold
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ai-service"))
-from detector import train
+from detector import routing, train
 from detector.flow_rules import FlowFeatureRuleDetector
 
 SCORE_BATCH_SIZE = 50_000
 QUANTILE_SAMPLE_LIMIT = 200_000
-DIAGNOSTIC_VERSION = 11
+DIAGNOSTIC_VERSION = 12
 
 
 def _json_write(path: Path, payload: dict[str, Any]) -> tuple[float, int]:
@@ -243,228 +243,16 @@ def _family_predict_batched(
         best = probabilities.argmax(axis=1)
         confidence = probabilities[np.arange(len(best)), best]
         labels = np.asarray(bundle["family_labels"], dtype=object)[best]
-        isolation = -bundle["isolation_model"].score_samples(np.asarray(selected))
-        unknown = (
-            (isolation >= bundle["isolation_threshold"])
-            | (confidence < bundle["unknown_family_confidence"])
+        # Shared confidence-only routing policy (detector.routing); the
+        # isolation score is diagnostic-only and never gates UNKNOWN routing.
+        unknown = routing.unknown_family_mask(
+            local_scores[flagged] >= bundle["binary_threshold"],
+            confidence,
+            bundle["unknown_family_confidence"],
         )
         labels[unknown] = "UNKNOWN_ANOMALY"
         predicted[start + flagged] = labels
     return predicted
-
-
-def _stratified_row_cap(
-    indices: np.ndarray,
-    families: np.ndarray,
-    cap: int,
-    seed: int,
-) -> np.ndarray:
-    """Seeded stratified subsample of `indices` preserving family shares."""
-    if len(indices) <= cap:
-        return indices
-    rng = np.random.default_rng(seed)
-    labels = families[indices]
-    unique, counts = np.unique(labels, return_counts=True)
-    exact = counts * (cap / len(indices))
-    quotas = np.floor(exact).astype(np.int64)
-    remainder = int(cap - quotas.sum())
-    if remainder > 0:
-        order = np.argsort(-(exact - quotas), kind="stable")
-        quotas[order[:remainder]] += 1
-    chosen: list[np.ndarray] = []
-    for family, quota in zip(unique, quotas):
-        family_idx = indices[labels == family]
-        if int(quota) >= len(family_idx):
-            chosen.append(family_idx)
-        else:
-            chosen.append(rng.choice(family_idx, int(quota), replace=False))
-    return np.sort(np.concatenate(chosen))
-
-
-def _lofo_model_cache_path(
-    cache_dir: Path,
-    training: dict[str, Any],
-    config: dict[str, Any],
-    heldout_family: str,
-    fold: int,
-    attack_families: list[str],
-) -> Path:
-    estimators = min(
-        int(config["family_estimators"]),
-        int(config.get("lofo_max_family_estimators", 40)),
-    )
-    payload = {
-        "train_days": sorted(str(day) for day in training.get("train_days", [])),
-        "heldout_family": heldout_family,
-        "fold_seed": int(config["seed"]) + fold,
-        "family_estimators": estimators,
-        "family_train_row_cap": int(
-            config.get("lofo_max_family_train_rows", 50_000)
-        ),
-        "preprocessor_fit_rows": int(
-            config.get("lofo_preprocessor_fit_rows", 100_000)
-        ),
-        "window_feature_mode": str(config.get("window_feature_mode", "full")),
-        "feature_names": list(training["feature_names"]),
-        "attack_families": attack_families,
-    }
-    key = hashlib.sha256(
-        json.dumps(payload, sort_keys=True).encode("utf-8")
-    ).hexdigest()[:24]
-    return cache_dir / f"{key}.joblib"
-
-
-def _calibrate_lofo_unknown_threshold(
-    training: dict[str, Any],
-    config: dict[str, Any],
-    cache_dir: Path | None = None,
-) -> dict[str, Any]:
-    attack = np.asarray(training["y_binary"]) == "attack"
-    families = np.asarray(training["y_family"], dtype=object)
-    heldout_families = sorted(set(families[attack]))
-    if len(heldout_families) < 2:
-        raise ValueError(
-            "LOFO open-set calibration requires at least two training attack families"
-        )
-
-    max_estimators = min(
-        int(config["family_estimators"]),
-        int(config.get("lofo_max_family_estimators", 40)),
-    )
-    max_train_rows = int(config.get("lofo_max_family_train_rows", 50_000))
-    max_preprocessor_rows = int(
-        config.get("lofo_preprocessor_fit_rows", 100_000)
-    )
-    confidence_by_family: dict[str, np.ndarray] = {}
-    for fold, heldout_family in enumerate(heldout_families):
-        fit_rows = (families != heldout_family) & (
-            (np.asarray(training["y_binary"]) == "benign") | attack
-        )
-        fit_attack = fit_rows & attack
-        heldout_rows = attack & (families == heldout_family)
-        known_families = sorted(set(families[fit_attack]))
-        if not known_families or not heldout_rows.any():
-            continue
-        attack_family_labels = sorted(set(families[fit_attack]))
-
-        cached = None
-        cache_path = None
-        if cache_dir is not None:
-            cache_dir.mkdir(parents=True, exist_ok=True)
-            cache_path = _lofo_model_cache_path(
-                cache_dir, training, config, str(heldout_family), fold,
-                attack_family_labels,
-            )
-            if cache_path.is_file():
-                cached = joblib.load(cache_path)
-
-        if cached is not None:
-            preprocessor = cached["preprocessor"]
-            model = cached["model"]
-        else:
-            preprocessor = train._feature_preprocessor(
-                config, int(config["seed"]) + fold
-            )
-            fit_indices = np.flatnonzero(fit_rows)
-            preprocessor_rows = _stratified_row_cap(
-                fit_indices,
-                families,
-                max_preprocessor_rows,
-                int(config["seed"]) + fold,
-            )
-            preprocessor.fit_transform(
-                training["x"][preprocessor_rows],
-                training["y_binary"][preprocessor_rows],
-                training["feature_names"],
-            )
-            transformed = preprocessor.transform(training["x"][fit_rows])
-            attack_positions = np.flatnonzero(fit_attack[fit_rows])
-            subset_rows = np.flatnonzero(fit_rows)
-            attack_global = subset_rows[attack_positions]
-            if len(attack_global) > max_train_rows:
-                kept_global = set(
-                    _stratified_row_cap(
-                        attack_global,
-                        families,
-                        max_train_rows,
-                        int(config["seed"]) + fold,
-                    ).tolist()
-                )
-                keep = np.array(
-                    [int(row) in kept_global for row in attack_global],
-                    dtype=bool,
-                )
-            else:
-                keep = np.ones(len(attack_global), dtype=bool)
-            model = train._make_family_model(
-                "extra_trees_balanced",
-                int(config["seed"]) + fold,
-                estimators=max_estimators,
-                n_classes=len(known_families),
-            )
-            model.set_params(n_jobs=1)
-            model.fit(
-                np.asarray(transformed)[attack_positions[keep]],
-                families[attack_global[keep]],
-            )
-            if cache_path is not None:
-                temporary = cache_path.with_suffix(".tmp")
-                joblib.dump(
-                    {
-                        "preprocessor": preprocessor,
-                        "model": model,
-                        "known_families": known_families,
-                        "heldout_family": str(heldout_family),
-                        "attack_train_rows": int(keep.sum()),
-                    },
-                    temporary,
-                    compress=3,
-                )
-                temporary.replace(cache_path)
-        heldout_values = preprocessor.transform(training["x"][heldout_rows])
-        probabilities = model.predict_proba(np.asarray(heldout_values))
-        confidence_by_family[str(heldout_family)] = probabilities.max(axis=1)
-        del (
-            preprocessor,
-            model,
-            heldout_values,
-            probabilities,
-        )
-
-    if not confidence_by_family:
-        raise ValueError("LOFO open-set calibration produced no held-out scores")
-    family_p95 = {
-        family: float(np.quantile(scores, 0.95))
-        for family, scores in confidence_by_family.items()
-    }
-    confidence_threshold = float(
-        np.nextafter(max(family_p95.values()), np.inf)
-    )
-    return {
-        "policy": (
-            "LOFO training-family confidence threshold; threshold is just above "
-            "the maximum per-family 95th percentile of held-out-family maximum "
-            "probabilities"
-        ),
-        "confidence_threshold": confidence_threshold,
-        "target_heldout_family_routing_rate": 0.95,
-        "family_model": "extra_trees_balanced",
-        "family_estimators": max_estimators,
-        "family_train_row_cap": max_train_rows,
-        "preprocessor_fit_rows": max_preprocessor_rows,
-        "model_cache_dir": str(cache_dir) if cache_dir is not None else None,
-        "per_family": {
-            family: {
-                "support": int(len(confidence_by_family[family])),
-                "maximum_confidence_p95": family_p95[family],
-                "calibration_fraction_routed_unknown": float(np.mean(
-                    confidence_by_family[family] < confidence_threshold
-                )),
-            }
-            for family in sorted(confidence_by_family)
-        },
-        "training_families": sorted(confidence_by_family),
-    }
 
 
 def _family_scores_batched(
@@ -1151,12 +939,13 @@ def _diagnose_day(
 
         started = begin("fit_outer_model")
         bundle = train._fit_selected_pipeline(
-            training, cv, config, f"diagnostic-{day}-{run_key[:8]}"
+            training, cv, config, f"diagnostic-{day}-{run_key[:8]}",
+            lofo_cache_dir=results_dir / "lofo_models",
         )
         finish("fit_outer_model", started, len(training["x"]))
 
         started = begin("lofo_unknown_routing_calibration")
-        lofo_calibration = _calibrate_lofo_unknown_threshold(
+        lofo_calibration = routing.calibrate_lofo_unknown_threshold(
             training, config, results_dir / "lofo_models"
         )
         finish(
@@ -1287,6 +1076,7 @@ def _diagnose_day(
         rank_bundle = train._fit_selected_pipeline(
             rank_training, rank_cv, config,
             f"rank-diagnostic-{day}-{run_key[:8]}",
+            lofo_cache_dir=results_dir / "lofo_models",
         )
         finish("fit_rank_normalized_outer_model", started, len(rank_training["x"]))
 
@@ -1868,7 +1658,8 @@ def _evaluate_a1_direction(
         GroupKFold(n_splits=min(3, group_count)),
     )
     bundle = train._fit_selected_pipeline(
-        training, cv, config, f"a1-{source_day}-to-{target_day}"
+        training, cv, config, f"a1-{source_day}-to-{target_day}",
+        lofo_cache_dir=results_dir / "lofo_models",
     )
     holdout = list(train._load_holdout(
         dataset_dir,
@@ -1998,7 +1789,8 @@ def _protocol_b_diagnostic(
         GroupKFold(n_splits=min(3, groups)),
     )
     bundle = train._fit_selected_pipeline(
-        training, cv, config, "protocol-b-diagnostic"
+        training, cv, config, "protocol-b-diagnostic",
+        lofo_cache_dir=results_dir / "lofo_models",
     )
     selected_features = list(bundle["preprocessor"].feature_names_)
     score_path = _score_cache_path(

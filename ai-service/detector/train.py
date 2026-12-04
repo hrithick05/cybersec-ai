@@ -48,6 +48,8 @@ from detector.features import (
     parse_flow_timestamps,
     raw_attack_label,
 )
+from detector import artifacts, routing
+from detector.flow_rules import FlowFeatureRuleDetector
 from detector.model_input import model_input_for_estimator as _model_input
 from detector.pipeline import FoldPreprocessor
 
@@ -1243,11 +1245,76 @@ def _grouped_cross_validation(
     }
 
 
+def _operating_points(
+    binary_info: dict[str, Any],
+    config: dict[str, Any],
+) -> dict[str, Any]:
+    """Named serving thresholds chosen on out-of-fold (inner) scores only.
+
+    ``high_precision`` is the deployed 1%-FPR threshold; ``high_recall`` is
+    the threshold that reaches the configured benign FPR ceiling
+    (``operating_point_recall_fpr``, default 5%). Measured OOF recall/FPR is
+    recorded for each so the manifest carries honest operating-point numbers.
+    """
+    scores = np.asarray(binary_info["oof_calibrated_scores"], dtype=float)
+    truth = np.asarray(binary_info["oof_truth"])
+    benign = truth == "benign"
+    attack = truth == "attack"
+
+    def _point(name: str, target_fpr: float, threshold: float) -> dict[str, Any]:
+        predicted = scores >= threshold
+        tp = int(np.sum(predicted & attack))
+        fp = int(np.sum(predicted & benign))
+        fn = int(np.sum(~predicted & attack))
+        tn = int(np.sum(~predicted & benign))
+        return {
+            "name": name,
+            "threshold": float(threshold),
+            "target_fpr": float(target_fpr),
+            "oof_recall": float(tp / max(1, tp + fn)),
+            "oof_precision": float(tp / max(1, tp + fp)),
+            "oof_false_positive_rate": float(fp / max(1, fp + tn)),
+            "oof_support": {"benign": int(benign.sum()), "attack": int(attack.sum())},
+        }
+
+    recall_fpr = float(config.get("operating_point_recall_fpr", 0.05))
+    return {
+        "high_precision": _point(
+            "high_precision",
+            float(config["max_false_positive_rate"]),
+            float(binary_info["threshold"]),
+        ),
+        "high_recall": _point(
+            "high_recall",
+            recall_fpr,
+            _threshold_at_fpr(scores, truth, recall_fpr),
+        ),
+        "selection": "inner day-grouped CV out-of-fold scores; outer days never used",
+    }
+
+
+def _fit_flow_rules(
+    dataset: dict[str, Any],
+    config: dict[str, Any],
+) -> FlowFeatureRuleDetector:
+    """Calibrated rule fallback stored in the artifact for degraded serving."""
+    frame = pd.DataFrame(
+        np.asarray(dataset["x"], dtype=np.float32),
+        columns=list(dataset["feature_names"]),
+    )
+    return FlowFeatureRuleDetector().fit(
+        frame,
+        np.asarray(dataset["y_binary"]),
+        target_fpr=float(config["max_false_positive_rate"]),
+    )
+
+
 def _fit_final_models(
     dataset: dict[str, Any],
     cv: dict[str, Any],
     config: dict[str, Any],
     version: str,
+    lofo_cache_dir: Path | None = None,
 ) -> dict[str, Any]:
     x = dataset["x"]
     y_binary = dataset["y_binary"]
@@ -1304,6 +1371,9 @@ def _fit_final_models(
     )
     raw_label_model = _make_raw_label_model(seed)
     raw_label_model.fit(transformed, dataset["raw_labels"])
+    lofo_calibration = routing.calibrate_lofo_unknown_threshold(
+        dataset, config, lofo_cache_dir
+    )
     return {
         "model_version": version,
         "feature_names": dataset["feature_names"],
@@ -1319,7 +1389,21 @@ def _fit_final_models(
         "raw_label_model": raw_label_model,
         "isolation_model": isolation_model,
         "isolation_threshold": isolation_threshold,
-        "unknown_family_confidence": float(config["unknown_family_confidence"]),
+        "unknown_family_confidence": float(
+            lofo_calibration["confidence_threshold"]
+        ),
+        "unknown_routing": {
+            "policy_id": routing.ROUTING_POLICY,
+            "policy": lofo_calibration["policy"],
+            "routing_status": lofo_calibration.get("routing_status"),
+            "calibration": {
+                key: value for key, value in lofo_calibration.items()
+                if key != "policy"
+            },
+            "isolation_score_role": "diagnostic_only_not_used_for_routing",
+        },
+        "operating_points": _operating_points(binary_info, config),
+        "flow_rule_detector": _fit_flow_rules(dataset, config),
     }
 
 
@@ -1877,6 +1961,7 @@ def _fit_selected_pipeline(
     cv: dict[str, Any],
     config: dict[str, Any],
     version: str,
+    lofo_cache_dir: Path | None = None,
 ) -> dict[str, Any]:
     selected = cv["selected_binary_model"]
     binary_candidates = cv["binary_candidates"]
@@ -1895,7 +1980,9 @@ def _fit_selected_pipeline(
         "selected_family_model": "extra_trees_balanced",
         "family_candidates": family_cv_placeholder,
     }
-    return _fit_final_models(training, fit_cv, config, version)
+    return _fit_final_models(
+        training, fit_cv, config, version, lofo_cache_dir=lofo_cache_dir
+    )
 
 
 def _prediction_arrays(
@@ -1926,11 +2013,13 @@ def _prediction_arrays(
         best_indices = probabilities.argmax(axis=1)
         family_confidence[flagged] = probabilities[np.arange(len(best_indices)), best_indices]
         family_predictions = np.asarray(bundle["family_labels"], dtype=object)[best_indices]
-        isolation_high = isolation_scores[flagged] >= bundle["isolation_threshold"]
-        low_confidence = (
-            family_confidence[flagged] < bundle["unknown_family_confidence"]
+        # Routing policy is confidence-only (detector.routing); the isolation
+        # score is computed for diagnostics but does not gate UNKNOWN routing.
+        flagged_unknown = routing.unknown_family_mask(
+            np.ones(int(flagged.sum()), dtype=bool),
+            family_confidence[flagged],
+            bundle["unknown_family_confidence"],
         )
-        flagged_unknown = isolation_high | low_confidence
         family_predictions[flagged_unknown] = "UNKNOWN_ANOMALY"
         unknown[np.flatnonzero(flagged)[flagged_unknown]] = True
         predicted_family[flagged] = family_predictions
@@ -2257,10 +2346,12 @@ def _aggregate_protocol_a(
         result for result in normalized.values()
         if result.get("status") == "complete"
     ]
-    eligible_days = [
-        result for result in complete_days
-        if result.get("binary", {}).get("support", {}).get("attack", 0) >= 500
+    eligible = [
+        (day, normalized[day]) for day in expected_days
+        if normalized[day].get("status") == "complete"
+        and normalized[day].get("binary", {}).get("support", {}).get("attack", 0) >= 500
     ]
+    eligible_days = [result for _, result in eligible]
     metric_names = (
         "recall", "precision", "false_positive_rate", "roc_auc", "pr_auc",
         "recall_at_fixed_fpr",
@@ -2296,8 +2387,7 @@ def _aggregate_protocol_a(
         "per_day": normalized,
         "mean_and_worst_day": metrics,
         "eligible_days_at_least_500_attack_flows": [
-            result.get("outer_day")
-            for result in eligible_days
+            day for day, _ in eligible
         ],
         "metric_eligible_days": {
             metric: sum(
@@ -2307,10 +2397,11 @@ def _aggregate_protocol_a(
             for metric in metric_names
         },
         "excluded_days_under_500_attack_flows": {
-            result.get("outer_day"): result.get("binary", {})
+            day: normalized[day].get("binary", {})
             .get("support", {}).get("attack", 0)
-            for result in complete_days
-            if result.get("binary", {}).get("support", {}).get("attack", 0) < 500
+            for day in expected_days
+            if normalized[day].get("status") == "complete"
+            and normalized[day].get("binary", {}).get("support", {}).get("attack", 0) < 500
         },
         "partial_results_are_not_aggregated": not all_complete,
         "group_overlap": 0,
@@ -2348,6 +2439,8 @@ def _aggregate_outer_results(
                 "error": "Result is stale or does not contain a terminal status.",
             }
             continue
+        result = dict(result)
+        result["outer_day"] = day
         per_day[day] = result
     return _aggregate_protocol_a(per_day, expected_days)
 
@@ -2359,6 +2452,7 @@ def _evaluate_outer_day(
     cache_dir: Path,
     logger: logging.Logger,
     confusion_dir: Path = MODEL_DIR,
+    lofo_cache_dir: Path | None = None,
 ) -> dict[str, Any]:
     timings: dict[str, float] = {}
     stage_start = time.perf_counter()
@@ -2398,7 +2492,9 @@ def _evaluate_outer_day(
     version = hashlib.sha256(
         f"{config['seed']}|protocol-a|{outer_day}|{cv['selected_binary_model']}".encode()
     ).hexdigest()[:16]
-    bundle = _fit_selected_pipeline(training, cv, config, version)
+    bundle = _fit_selected_pipeline(
+        training, cv, config, version, lofo_cache_dir=lofo_cache_dir
+    )
     timings["final_outer_fit_seconds"] = time.perf_counter() - stage_start
     logger.info(
         "%s: final outer fit rows=%d in %.1fs",
@@ -2494,11 +2590,15 @@ def _protocol_a(
     config: dict[str, Any],
     cache_dir: Path | None = None,
     logger: logging.Logger | None = None,
+    lofo_cache_dir: Path | None = None,
 ) -> dict[str, Any]:
     active_logger = logger or logging.getLogger(__name__)
     cache = cache_dir or _prepare_day_cache(dataset_dir, config, log=active_logger)
     per_day = {
-        day: _evaluate_outer_day(dataset_dir, day, config, cache, active_logger)
+        day: _evaluate_outer_day(
+            dataset_dir, day, config, cache, active_logger,
+            lofo_cache_dir=lofo_cache_dir,
+        )
         for day in days
     }
     return _aggregate_protocol_a(per_day, days, complete=True)
@@ -2507,6 +2607,7 @@ def _protocol_a(
 def _protocol_b(
     dataset: dict[str, Any],
     config: dict[str, Any],
+    lofo_cache_dir: Path | None = None,
 ) -> dict[str, Any]:
     training, test, split_info = _protocol_b_split(dataset)
     training_raw_counts = Counter(training["raw_labels"].tolist())
@@ -2529,7 +2630,9 @@ def _protocol_b(
     version = hashlib.sha256(
         f"{config['seed']}|protocol-b|{cv['selected_binary_model']}".encode()
     ).hexdigest()[:16]
-    bundle = _fit_selected_pipeline(training, cv, config, version)
+    bundle = _fit_selected_pipeline(
+        training, cv, config, version, lofo_cache_dir=lofo_cache_dir
+    )
     day_results: dict[str, Any] = {}
     for day in sorted(np.unique(test["day_ids"])):
         day_idx = np.flatnonzero(test["day_ids"] == day)
@@ -2615,10 +2718,13 @@ def _train_legacy(config_path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
     if len(day_names) != 5:
         raise ValueError(f"Protocol A requires all five capture days; found {day_names}")
 
-    protocol_a = _protocol_a(dataset_dir, day_names, config)
+    lofo_cache_dir = ROOT / "results" / "lofo_models"
+    protocol_a = _protocol_a(
+        dataset_dir, day_names, config, lofo_cache_dir=lofo_cache_dir
+    )
     all_days = _load_training_sample(dataset_dir, None, config)
     all_days["x"] = all_days["x"].astype(np.float32, copy=False)
-    protocol_b = _protocol_b(all_days, config)
+    protocol_b = _protocol_b(all_days, config, lofo_cache_dir=lofo_cache_dir)
     deployment_cv = _binary_cv(
         all_days, config, all_days["day_ids"], LeaveOneGroupOut()
     )
@@ -2628,7 +2734,9 @@ def _train_legacy(config_path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
         + all_days["x"].tobytes()
         + "|".join(all_days["y_family"].tolist()).encode("utf-8")
     ).hexdigest()[:16]
-    bundle = _fit_selected_pipeline(all_days, deployment_cv, config, version)
+    bundle = _fit_selected_pipeline(
+        all_days, deployment_cv, config, version, lofo_cache_dir=lofo_cache_dir
+    )
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     saved_config = dict(config)
     saved_config["model_version"] = version
@@ -2671,7 +2779,7 @@ def _train_legacy(config_path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
             "shortcut_features_removed": [
                 "ports", "timestamps", "flow IDs", "IP addresses", "labels", "capture-day identifiers",
             ],
-            "unknown_path": "stage 1 attack plus low family confidence OR isolation score above benign 99th percentile",
+            "unknown_path": "stage 1 attack plus family confidence below the LOFO-calibrated threshold (detector.routing, policy " + routing.ROUTING_POLICY + "); isolation score is diagnostic only",
         },
         "binary": {
             **protocol_a_metrics,
@@ -2824,6 +2932,129 @@ def _requested_days(days: list[str] | None, available: list[str]) -> list[str]:
     return list(dict.fromkeys(requested))
 
 
+def _train_deployment_model(
+    dataset_dir: Path,
+    config: dict[str, Any],
+    cache_dir: Path,
+    results_dir: Path,
+    run_id: str,
+    smoke: bool,
+    logger: logging.Logger,
+) -> dict[str, Any]:
+    """Fit the all-days deployment bundle and save it as a verified artifact.
+
+    This model saw all five capture days during training, so it has NO
+    held-out estimate; Protocol A per-day results are the honest evaluation.
+    Resumable via results/deployment_model.json.
+    """
+    checkpoint = results_dir / "deployment_model.json"
+    if checkpoint.is_file():
+        saved = json.loads(checkpoint.read_text(encoding="utf-8"))
+        if saved.get("status") == "complete" and saved.get("run_id") == run_id:
+            logger.info("deployment model: skipping complete checkpoint")
+            return saved
+
+    started = time.perf_counter()
+    all_days = _load_training_sample(
+        dataset_dir, None, config, cache_dir,
+        sample_cap=int(config["max_outer_train_samples_per_day_family"]),
+    )
+    all_days["x"] = all_days["x"].astype(np.float32, copy=False)
+    deployment_cv = _binary_cv(
+        all_days, config, all_days["day_ids"], LeaveOneGroupOut()
+    )
+    version = hashlib.sha256(
+        json.dumps(config, sort_keys=True).encode("utf-8")
+        + "|".join(sorted(set(all_days["day_ids"].tolist()))).encode("utf-8")
+        + all_days["x"].tobytes()
+        + "|".join(all_days["y_family"].tolist()).encode("utf-8")
+    ).hexdigest()[:16]
+    bundle = _fit_selected_pipeline(
+        all_days,
+        deployment_cv,
+        config,
+        version,
+        lofo_cache_dir=results_dir / "lofo_models",
+    )
+    model_dir = (
+        results_dir / "smoke_models" if smoke else MODEL_DIR
+    )
+    model_dir.mkdir(parents=True, exist_ok=True)
+    model_path = model_dir / "detector.joblib"
+    manifest = artifacts.build_manifest(
+        model_version=version,
+        bundle=bundle,
+        config=config,
+        data_cache_key=cache_dir.name,
+        metrics_path=None,
+        root=ROOT,
+        extra={
+            "held_out_estimate": "none — trained on all five capture days",
+            "deployment": True,
+        },
+    )
+    artifacts.write_artifact(bundle, model_path, manifest)
+    rules_path = model_dir / "flow_rules.joblib"
+    rules_manifest = artifacts.build_manifest(
+        model_version=version,
+        bundle={
+            "feature_names": bundle["feature_names"],
+            "flow_rule_detector": bundle["flow_rule_detector"],
+        },
+        config=config,
+        data_cache_key=cache_dir.name,
+        metrics_path=None,
+        root=ROOT,
+        extra={
+            "artifact_role": "rules_only_fallback",
+            "held_out_estimate": "none — trained on all five capture days",
+        },
+    )
+    artifacts.write_artifact(
+        {
+            "model_version": version,
+            "flow_rule_detector": bundle["flow_rule_detector"],
+        },
+        rules_path,
+        rules_manifest,
+    )
+    if not smoke:
+        saved_config = dict(config)
+        saved_config["model_version"] = version
+        saved_config["evaluation_protocols"] = [
+            "nested_leave_one_day_out",
+            "within_day_grouped_time_gap",
+        ]
+        (MODEL_DIR / "detector_config.json").write_text(
+            json.dumps(saved_config, indent=2, sort_keys=True), encoding="utf-8"
+        )
+    result = {
+        "status": "complete",
+        "run_id": run_id,
+        "model_version": version,
+        "held_out_estimate": "none — trained on all five capture days",
+        "selected_binary_model": deployment_cv["selected_binary_model"],
+        "selected_features": list(bundle["preprocessor"].feature_names_),
+        "binary_threshold": float(bundle["binary_threshold"]),
+        "unknown_family_confidence": float(bundle["unknown_family_confidence"]),
+        "unknown_routing": bundle.get("unknown_routing"),
+        "training_rows": int(len(all_days["x"])),
+        "artifact": str(model_path.relative_to(ROOT)),
+        "manifest": str(
+            model_path.with_suffix(".manifest.json").relative_to(ROOT)
+        ),
+        "artifact_sha256": manifest["artifact_sha256"],
+        "operating_points": bundle.get("operating_points"),
+        "flow_rule_fallback": {
+            "artifact": str(rules_path.relative_to(ROOT)),
+            "calibration": "training-days benign FPR <= config.max_false_positive_rate",
+        },
+        "elapsed_seconds": time.perf_counter() - started,
+    }
+    _write_json_atomic(checkpoint, result)
+    return result
+
+
 def train(
     config_path: Path = DEFAULT_CONFIG,
     *,
@@ -2893,6 +3124,7 @@ def train(
     )
     manifest = json.loads((cache_dir / "manifest.json").read_text(encoding="utf-8"))
     confusion_dir = results_dir / "confusion" if smoke else MODEL_DIR
+    lofo_cache_dir = results_dir / "lofo_models"
     for day in selected_days:
         result_path = _outer_result_path(results_dir, day)
         if resume and not force and _result_is_resumable(result_path, run_id):
@@ -2902,7 +3134,8 @@ def train(
         logger.info("%s: outer-day evaluation started", day)
         try:
             result = _evaluate_outer_day(
-                dataset_dir, day, run_config, cache_dir, logger, confusion_dir
+                dataset_dir, day, run_config, cache_dir, logger, confusion_dir,
+                lofo_cache_dir=lofo_cache_dir,
             )
             result["run_id"] = run_id
             result["cache_key"] = cache_dir.name
@@ -2963,6 +3196,18 @@ def train(
         "mean_and_worst_day": binary_metrics,
         "partial_results_are_not_aggregated": protocol_a["partial_results_are_not_aggregated"],
     }
+    try:
+        deployment_model = _train_deployment_model(
+            dataset_dir, run_config, cache_dir, results_dir, run_id, smoke, logger
+        )
+    except Exception as exc:
+        logger.exception("deployment model training failed")
+        deployment_model = {
+            "status": "error",
+            "run_id": run_id,
+            "error": str(exc),
+            "traceback": traceback.format_exc(),
+        }
     report = {
         "schema_version": 3,
         "model_version": run_id[:16],
@@ -3019,6 +3264,18 @@ def train(
         "protocol_a": protocol_a,
         "aggregate": aggregate,
         "per_held_out_day": protocol_a["per_day"],
+        "deployment_model": deployment_model,
+        "unknown_routing": {
+            "policy_id": routing.ROUTING_POLICY,
+            "module": "ai-service/detector/routing.py",
+            "description": (
+                "Stage-1 flagged flows route to UNKNOWN_ANOMALY when family "
+                "confidence is below a threshold calibrated by leave-one-"
+                "family-out on the training days only; shared by training, "
+                "diagnostics, the saved bundle, and Detector.predict."
+            ),
+            "isolation_forest_role": "diagnostic_only",
+        },
         "runtime": {
             "cache_preprocessing_seconds": float(manifest.get("elapsed_seconds", 0.0)),
             "cumulative_outer_day_seconds": cumulative_day_time,

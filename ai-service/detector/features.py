@@ -68,6 +68,7 @@ class _SourceWindowState:
     committed: deque[_WindowFlow] = field(default_factory=deque)
     pending: list[_WindowFlow] = field(default_factory=list)
     pending_timestamp_ns: int | None = None
+    last_timestamp_ns: int | None = None
     ports: Counter[int] = field(default_factory=Counter)
     destinations: Counter[str] = field(default_factory=Counter)
     short_count: int = 0
@@ -78,11 +79,62 @@ class _SourceWindowState:
 
 
 class StreamingSourceWindowFeatures:
-    """Past-only per-source features for timestamp-ordered flow streams."""
+    """Past-only per-source features for timestamp-ordered flow streams.
 
-    def __init__(self) -> None:
+    Memory is bounded: at most ``max_sources`` source states are retained
+    (least-recently-active evicted first) and states idle longer than
+    ``source_ttl_seconds`` are evicted during periodic sweeps. Flows for a
+    single source must arrive in nondecreasing timestamp order; an
+    out-of-order flow raises ``ValueError`` so the caller can skip and log
+    the event rather than silently corrupting the window.
+    """
+
+    def __init__(
+        self,
+        max_sources: int = 50_000,
+        source_ttl_seconds: float = 600.0,
+        sweep_interval: int = 1024,
+    ) -> None:
+        if max_sources < 1:
+            raise ValueError("max_sources must be positive")
+        if source_ttl_seconds <= 0:
+            raise ValueError("source_ttl_seconds must be positive")
+        self.max_sources = int(max_sources)
+        self.source_ttl_ns = int(source_ttl_seconds * 1_000_000_000)
+        self.sweep_interval = int(sweep_interval)
         self._states: dict[str, _SourceWindowState] = {}
+        self._state_order: deque[str] = deque()
         self._missing_source_sequence = 0
+        self._observations = 0
+        self.evicted_states = 0
+
+    def _touch(self, source: str, timestamp_ns: int) -> None:
+        state = self._states[source]
+        state.last_timestamp_ns = timestamp_ns
+
+    def _evict_for_capacity(self) -> None:
+        while len(self._states) > self.max_sources:
+            oldest = self._state_order.popleft()
+            if oldest in self._states:
+                del self._states[oldest]
+                self.evicted_states += 1
+
+    def _sweep_idle(self, now_ns: int) -> None:
+        stale = [
+            source for source, state in self._states.items()
+            if state.last_timestamp_ns is not None
+            and now_ns - state.last_timestamp_ns > self.source_ttl_ns
+        ]
+        for source in stale:
+            del self._states[source]
+            self.evicted_states += 1
+        # Rebuild the LRU order without stale entries.
+        self._state_order = deque(
+            source for source in self._state_order if source in self._states
+        )
+
+    def state_count(self) -> int:
+        return len(self._states)
 
     @staticmethod
     def _number(value: Any, default: float) -> float:
@@ -161,7 +213,16 @@ class StreamingSourceWindowFeatures:
         rst_flags = self._number(flow["rst_flag_count"], 0.0)
         syn_flags = self._number(flow["syn_flag_count"], 0.0)
         ack_flags = self._number(flow["ack_flag_count"], 0.0)
-        state = self._states.setdefault(source, _SourceWindowState())
+        state = self._states.get(source)
+        if state is None:
+            state = _SourceWindowState()
+            self._states[source] = state
+            self._state_order.append(source)
+        self._touch(source, timestamp_ns)
+        self._observations += 1
+        if self._observations % self.sweep_interval == 0:
+            self._sweep_idle(timestamp_ns)
+        self._evict_for_capacity()
 
         if state.pending_timestamp_ns is not None:
             if timestamp_ns < state.pending_timestamp_ns:
