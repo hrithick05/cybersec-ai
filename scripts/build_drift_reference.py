@@ -30,8 +30,13 @@ ROWS_PER_DAY = 20_000
 CHUNK = 20_000
 
 
-def _iter_day_rows(cache_dir: Path, day: str, cap: int):
-    """Yield up to ``cap`` rows for ``day``; deterministic file order."""
+def _iter_day_rows(cache_dir: Path, day: str, cap: int, benign_only: bool):
+    """Yield up to ``cap`` rows for ``day``; deterministic file order.
+
+    ``benign_only`` keeps only ``families == "Benign"`` rows: drift
+    thresholds are calibrated on benign traffic so attack-mix changes do
+    not masquerade as feature drift.
+    """
     day_dir = cache_dir / day
     if not day_dir.is_dir():
         return
@@ -43,6 +48,9 @@ def _iter_day_rows(cache_dir: Path, day: str, cap: int):
     for path in files:
         with np.load(path, allow_pickle=False) as data:
             x = data["x"]
+            if benign_only and "families" in data.files:
+                mask = data["families"] == "Benign"
+                x = x[mask]
         if len(x) <= quota:
             yield x
         else:
@@ -76,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     pooled_parts = []
     for day in DAYS:
         parts = [block for block in _iter_day_rows(
-            cache_dir, day, args.rows_per_day
+            cache_dir, day, args.rows_per_day, benign_only=True
         ) if len(block)]
         if not parts:
             continue
@@ -94,19 +102,23 @@ def main(argv: list[str] | None = None) -> int:
     pooled = np.vstack(pooled_parts)
     print(f"pooled reference rows: {len(pooled)}")
 
-    # Score reference: calibrated attack probability on the pooled sample.
-    scores_parts = []
-    for start in range(0, len(pooled), CHUNK):
-        block = pooled[start:start + CHUNK]
-        raw = train._raw_score(
-            bundle["binary_model"], block, bundle["binary_model_kind"]
-        )
-        scores_parts.append(
-            bundle["binary_calibrator"].predict_proba(
-                raw.reshape(-1, 1)
-            )[:, 1]
-        )
-    pooled_scores = np.concatenate(scores_parts)
+    # Score reference + per-day benign scores for observed score PSI.
+    def _scores(matrix: np.ndarray) -> np.ndarray:
+        parts = []
+        for start in range(0, len(matrix), CHUNK):
+            block = matrix[start:start + CHUNK]
+            raw = train._raw_score(
+                bundle["binary_model"], block, bundle["binary_model_kind"]
+            )
+            parts.append(
+                bundle["binary_calibrator"].predict_proba(
+                    raw.reshape(-1, 1)
+                )[:, 1]
+            )
+        return np.concatenate(parts)
+
+    pooled_scores = _scores(pooled)
+    day_scores = {day: _scores(matrix) for day, matrix in day_blocks.items()}
 
     reference = drift.build_reference(
         pooled, feature_names, pooled_scores
@@ -121,6 +133,8 @@ def main(argv: list[str] | None = None) -> int:
     expected = reference["expected_feature_proportions"]
     observed_max = {}
     observed_mean = {}
+    observed_score_max = {}
+    score_edges = np.asarray(reference["score_edges"], dtype=float)
     for day, matrix in day_blocks.items():
         others = np.vstack([
             other for other_day, other in day_blocks.items()
@@ -136,8 +150,23 @@ def main(argv: list[str] | None = None) -> int:
             psis.append(drift.psi_from_histograms(ref_props, day_props))
         observed_max[day] = float(max(psis)) if psis else None
         observed_mean[day] = float(np.mean(psis)) if psis else None
+        if len(score_edges):
+            other_scores = np.concatenate([
+                day_scores[other_day] for other_day in day_blocks
+                if other_day != day
+            ])
+            ref_score_props = drift.bin_proportions(other_scores, score_edges)
+            day_score_props = drift.bin_proportions(
+                day_scores[day], score_edges
+            )
+            observed_score_max[day] = float(drift.psi_from_histograms(
+                ref_score_props, day_score_props
+            ))
 
-    finite_max = [v for v in observed_max.values() if v is not None]
+    finite_max = [
+        v for v in list(observed_max.values()) + list(observed_score_max.values())
+        if v is not None
+    ]
     max_observed = max(finite_max) if finite_max else 0.0
     # Threshold rule (documented): warning = max(0.10, 1.5x worst observed
     # day-vs-rest max-feature PSI); critical = max(0.25, 4x). Floors match
@@ -159,13 +188,16 @@ def main(argv: list[str] | None = None) -> int:
         "feature_count": len(feature_names),
         "observed_day_vs_rest_max_feature_psi": observed_max,
         "observed_day_vs_rest_mean_feature_psi": observed_mean,
+        "observed_day_vs_rest_score_psi": observed_score_max,
         "max_observed_max_psi": max_observed,
         "warning_psi": float(warning),
         "critical_psi": float(critical),
         "note": (
-            "PSI computed on preprocessor-transformed features from the "
-            "cleaned day caches; days contain attacks so values are an "
-            "upper bound on benign drift."
+            "Feature and score PSI references use benign rows only "
+            "(families == 'Benign') from the cleaned day caches through "
+            "the deployment preprocessor. Serving-time PSI is therefore "
+            "measured against benign traffic drift; attack-mix shifts "
+            "will still move the score PSI and are expected to alert."
         ),
     }
     args.baseline_out.parent.mkdir(parents=True, exist_ok=True)

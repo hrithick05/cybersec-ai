@@ -24,7 +24,7 @@ DOC_PATH = ROOT / "docs" / "evaluation.md"
 DAYS = ["Friday", "Monday", "Thursday", "Tuesday", "Wednesday"]
 ATTACK_DAYS = ["Friday", "Thursday", "Tuesday", "Wednesday"]
 MIN_ATTACK_SUPPORT = 500
-ABLATION_MODES = ["full", "none", "ratios_only"]
+ABLATION_MODES = ["full", "none", "ratios_only", "log_capped"]
 FLOW_METHODS = ["ml_only", "rules_only", "hybrid_or", "hybrid_score_weighted"]
 METHOD_LABELS = {
     "ml_only": "ML-only",
@@ -119,7 +119,10 @@ def _ablation_section(summary: dict[str, Any]) -> str:
         "window feature set differs. `full` uses all window aggregates, `none` "
         "drops them, and `ratios_only` keeps only ratio/share window features "
         "(short-flow share, RST/no-reply share, hosts-per-flow, "
-        "ports-per-flow) and drops absolute per-source counts. Monday has "
+        "ports-per-flow) and drops absolute per-source counts. `log_capped` "
+        "is the exploratory variant that keeps all window features but "
+        "compresses count/packet/byte magnitudes with log1p plus a fixed "
+        "cap. Monday has "
         "zero attacks and is excluded from means (attack metrics undefined); "
         "its benign-only FPR is shown for reference. Cells are per-day "
         "recall / precision / FPR; aggregates are unweighted means with worst "
@@ -131,11 +134,12 @@ def _ablation_section(summary: dict[str, Any]) -> str:
         "|---|---|---|---|---|---:|---:|---:|---:|---:|",
     ]
     aggregates: dict[str, dict[str, Any]] = {}
+    present = [mode for mode in ABLATION_MODES if mode in modes]
     tuesday_recall = {
         mode: modes[mode]["per_day"]["Tuesday"]["metrics"].get("recall")
-        for mode in ABLATION_MODES
+        for mode in present
     }
-    for mode in ABLATION_MODES:
+    for mode in present:
         per_day = modes[mode]["per_day"]
         cells = []
         recalls, fprs, rocs, praucs = [], [], [], []
@@ -169,7 +173,9 @@ def _ablation_section(summary: dict[str, Any]) -> str:
             f"{_fpr(agg['mean_fpr'])} | {_pct(agg['worst_recall'])} | "
             f"{_num(agg['mean_roc'])} | {_num(agg['mean_pr'])} |"
         )
-    full, none, ratios = (aggregates[m] for m in ABLATION_MODES)
+    full = aggregates.get("full") or {}
+    none = aggregates.get("none") or {}
+    ratios = aggregates.get("ratios_only") or {}
     lines += [
         "",
         f"The window features roughly double mean recall "

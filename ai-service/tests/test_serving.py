@@ -320,3 +320,27 @@ def test_detector_alerts_carry_no_executable_actions(tmp_path):
     assert not safety.valid_action("RM_RF_ROOT")
     assert safety.is_protected_ip("127.0.0.1")
     assert safety.is_protected_ip("10.0.0.10")
+
+
+def test_drift_monitor_flags_shifted_distribution():
+    from detector import drift
+
+    rng = np.random.default_rng(0)
+    reference_values = rng.normal(0, 1, 5000)
+    reference = drift.build_reference(
+        reference_values.reshape(-1, 1), ["f0"], rng.uniform(0, 1, 5000)
+    )
+    reference["warning_psi"] = 0.1
+    reference["critical_psi"] = 0.25
+    monitor = drift.DriftMonitor(reference, window_size=2500, min_window=500)
+    scores = rng.uniform(0, 1, 5000)
+    for value, score in zip(reference_values[:2000], scores[:2000]):
+        monitor.observe(feature_names=["f0"], values=np.array([value]),
+                        score=float(score))
+    assert monitor.evaluate()["level"] == "ok"
+    for value in rng.normal(5, 1, 3000):
+        monitor.observe(feature_names=["f0"], values=np.array([value]),
+                        score=0.9)
+    status = monitor.evaluate()
+    assert status["level"] in {"warning", "critical"}
+    assert status["max_psi"] > 0.25

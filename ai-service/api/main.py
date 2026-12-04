@@ -11,9 +11,17 @@ from prometheus_client import (
 from detectors.rule_detector import SyntheticRuleDetector
 from simulation.scenarios import generate_events
 from ml.predict import predict_event
+from detector.drift import DriftMonitor, load_reference
 from detector_service import MODEL_PATH, DetectorService
 
 app = FastAPI(title="AegisMesh AI Service", version="1.0")
+
+_drift_reference_path = Path("models/drift_reference.json")
+_drift_monitor = (
+    DriftMonitor(load_reference(_drift_reference_path))
+    if _drift_reference_path.is_file()
+    else None
+)
 
 # The CICIDS detector service. SHADOW_MODE=true scores and logs alerts
 # without raising incidents (Phase 4 shadow mode).
@@ -21,6 +29,7 @@ service = DetectorService(
     MODEL_PATH,
     shadow_mode=os.environ.get("SHADOW_MODE", "false").lower() == "true",
     dlq_path=Path(os.environ["DLQ_PATH"]) if os.environ.get("DLQ_PATH") else None,
+    drift_monitor=_drift_monitor,
 )
 
 _events = Counter("aegismesh_events_total", "Flow events scored")

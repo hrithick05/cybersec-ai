@@ -38,13 +38,21 @@ def psi_from_histograms(
 def bin_proportions(
     values: np.ndarray, edges: np.ndarray
 ) -> np.ndarray:
-    """Fraction of values falling into each bin defined by ``edges``."""
+    """Fraction of values falling into each bin defined by ``edges``.
+
+    Out-of-range values are clipped into the edge bins so drifted data
+    lands in the tails instead of vanishing (np.histogram would drop it).
+    """
     values = np.asarray(values, dtype=float)
     values = values[np.isfinite(values)]
-    if len(values) == 0:
+    if len(values) == 0 or len(edges) == 0:
         return np.zeros(len(edges) + 1)
-    counts = np.histogram(values, bins=edges)[0].astype(float)
-    return counts / counts.sum()
+    clipped = np.clip(values, edges[0], edges[-1])
+    counts = np.histogram(clipped, bins=edges)[0].astype(float)
+    total = counts.sum()
+    if total == 0:
+        return np.zeros(len(edges) + 1)
+    return counts / total
 
 
 def decile_edges(values: np.ndarray, bins: int = DEFAULT_BINS) -> np.ndarray:
@@ -154,9 +162,13 @@ class DriftMonitor:
                 self.expected_score,
                 bin_proportions(np.asarray(self._scores), self.score_edges),
             )
-        all_psi = list(feature_psi.values()) + (
-            [score_psi] if score_psi is not None else []
-        )
+        all_psi = [
+            value for value in (
+                list(feature_psi.values())
+                + ([score_psi] if score_psi is not None else [])
+            )
+            if value is not None and np.isfinite(value)
+        ]
         max_psi = max(all_psi) if all_psi else 0.0
         mean_psi = float(np.mean(all_psi)) if all_psi else 0.0
         level = (

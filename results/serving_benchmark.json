@@ -1,0 +1,44 @@
+{
+  "model_version": "54efdb6a3614cc31",
+  "artifact_verified": true,
+  "machine": {
+    "cpu_count": 12,
+    "platform": "Windows-11-10.0.26200-SP0"
+  },
+  "events": 20000,
+  "single_event": {
+    "p50_ms": 4.67600001138635,
+    "p95_ms": 17.750670002715193,
+    "p99_ms": 28.63423101283831,
+    "mean_ms": 6.281198224982655,
+    "max_ms": 99.86369998659939,
+    "events_per_second": 158.75706238235568,
+    "elapsed_seconds": 125.97864749998553
+  },
+  "batch": {
+    "batch_size": 256,
+    "batches": 79,
+    "events_per_second": 597935.9256171512,
+    "batch_latency_ms": {
+      "p50_ms": 337.40999997826293,
+      "p95_ms": 444.91410999326024,
+      "p99_ms": 487.595936008729,
+      "mean_ms": 329.605617722912,
+      "max_ms": 519.5555000100285
+    },
+    "elapsed_seconds": 0.03344839997589588
+  },
+  "memory": {
+    "peak_python_traced_bytes": 664427,
+    "note": "tracemalloc peak; RSS unavailable without psutil"
+  },
+  "window_store": {
+    "status": "ok",
+    "degraded_reason": null,
+    "model_version": "54efdb6a3614cc31",
+    "artifact_verified": true,
+    "window_store_sources": 0,
+    "window_store_evicted": 0,
+    "dlq_count": 0
+  }
+}

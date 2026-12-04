@@ -1,6 +1,6 @@
 {
   "status": "complete",
-  "run_id": "f237f00df9689f1fe71ee7192e7ffadd38011c3230e977b8e9ce0f09974d4df0",
+  "run_id": "d39674cf81ee4363efc8f35e6b29ab178428bc699bf261a147bb25cdac16f7a4",
   "outer_day": "Friday",
   "window_feature_mode": "full",
   "model": "lightgbm",
@@ -24,6 +24,11 @@
     "roc_auc": 0.9807921482496197,
     "pr_auc": 0.9796837224681596
   },
+  "recall_at_fpr": {
+    "fpr_0.01": 0.9181882715515003,
+    "fpr_0.05": 0.9184168152778018
+  },
+  "scores_file": "C:\\Users\\hrith\\OneDrive\\Pictures\\Desktop\\cybersec-ai\\results\\window_ablation\\scores\\full_Friday.npz",
   "selected_features": [
     "window_mean_packets",
     "window_short_flow_share",
@@ -236,5 +241,5 @@
     ]
   },
   "group_overlap": 0,
-  "elapsed_seconds": 729.0469999999987
+  "elapsed_seconds": 1661.8279999999795
 }

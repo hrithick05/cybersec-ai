@@ -68,6 +68,9 @@ def _synthetic_events(detector: Detector, count: int) -> list[dict[str, Any]]:
                 normalize_name(k) for k in WINDOW_METADATA
             }:
                 continue
+            if key in {"protocol", "ipproto"}:
+                features[name] = 6  # TCP; must be a known protocol value
+                continue
             # Deterministic pseudo-realistic magnitudes.
             features[name] = float(rng.uniform(0.0, 100.0)) + position * 0.01
         events.append({"features": features})

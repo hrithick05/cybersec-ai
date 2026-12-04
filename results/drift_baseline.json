@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "rows_per_day_cap": 20000,
+  "pooled_rows": 99983,
+  "feature_count": 40,
+  "observed_day_vs_rest_max_feature_psi": {
+    "Friday": 0.16043704170346668,
+    "Monday": 0.4450740971403022,
+    "Thursday": 0.3032865647291168,
+    "Tuesday": 0.44485660994034454,
+    "Wednesday": 0.10580606148868124
+  },
+  "observed_day_vs_rest_mean_feature_psi": {
+    "Friday": 0.055770094703039105,
+    "Monday": 0.06551145380637037,
+    "Thursday": 0.04977148189352147,
+    "Tuesday": 0.09138724207368584,
+    "Wednesday": 0.033713449630581406
+  },
+  "observed_day_vs_rest_score_psi": {
+    "Friday": 0.037267531706380246,
+    "Monday": 0.09816948101698493,
+    "Thursday": 0.06172525309041332,
+    "Tuesday": 0.026861839855418304,
+    "Wednesday": 0.016744859647825964
+  },
+  "max_observed_max_psi": 0.4450740971403022,
+  "warning_psi": 0.6676111457104533,
+  "critical_psi": 1.7802963885612089,
+  "note": "Feature and score PSI references use benign rows only (families == 'Benign') from the cleaned day caches through the deployment preprocessor. Serving-time PSI is therefore measured against benign traffic drift; attack-mix shifts will still move the score PSI and are expected to alert."
+}

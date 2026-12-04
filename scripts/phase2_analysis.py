@@ -71,8 +71,15 @@ def analyze_main_scores() -> dict[str, Any]:
     policies, plus open-set family-confidence analysis."""
     per_day: dict[str, Any] = {}
     benign_scores_by_day: dict[str, np.ndarray] = {}
+    ablation_scores = RESULTS / "window_ablation" / "scores"
     for day in DAYS:
         path = RESULTS / "outer_scores" / f"outer_scores_{day}.npz"
+        if not path.is_file():
+            # The `full` ablation mode runs the identical pipeline (same
+            # caps, folds, seed, window_feature_mode=full), so its score
+            # dump is equivalent to the main-run dump.
+            fallback = ablation_scores / f"full_{day}.npz"
+            path = fallback if fallback.is_file() else path
         if not path.is_file():
             continue
         data = _load_npz(path)

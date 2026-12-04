@@ -139,8 +139,10 @@ class DetectorService:
         shadow_mode: bool = False,
         dlq_path: Path | None = None,
         window_store: Any | None = None,
+        drift_monitor: Any | None = None,
     ):
         self.shadow_mode = shadow_mode
+        self.drift_monitor = drift_monitor
         self.detector = Detector(
             model_path,
             dlq=(
@@ -149,6 +151,7 @@ class DetectorService:
                 else NullDeadLetterQueue()
             ),
             window_store=window_store,
+            drift_observer=drift_monitor,
         )
         self.metrics = MetricsRegistry()
 
@@ -196,12 +199,18 @@ class DetectorService:
 
     def health(self) -> dict[str, Any]:
         detector_health = self.detector.health()
+        drift_status = (
+            self.drift_monitor.evaluate()
+            if self.drift_monitor is not None
+            else {"status": "not_configured"}
+        )
         return {
             "status": (
                 "degraded" if detector_health.get("degraded") else "healthy"
             ),
             "shadow_mode": self.shadow_mode,
             "detector": detector_health,
+            "drift": drift_status,
             "metrics": self.metrics.snapshot(detector_health),
         }
 

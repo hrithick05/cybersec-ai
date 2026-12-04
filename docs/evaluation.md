@@ -8,7 +8,7 @@ The earlier 23.59% cross-day recall figure came from a different data source, ca
 
 ## Controlled window-feature ablation
 
-Same data source, caps, seed, and leave-one-day-out folds; only the window feature set differs. `full` uses all window aggregates, `none` drops them, and `ratios_only` keeps only ratio/share window features (short-flow share, RST/no-reply share, hosts-per-flow, ports-per-flow) and drops absolute per-source counts. Monday has zero attacks and is excluded from means (attack metrics undefined); its benign-only FPR is shown for reference. Cells are per-day recall / precision / FPR; aggregates are unweighted means with worst day over the four days with at least 500 attacks.
+Same data source, caps, seed, and leave-one-day-out folds; only the window feature set differs. `full` uses all window aggregates, `none` drops them, and `ratios_only` keeps only ratio/share window features (short-flow share, RST/no-reply share, hosts-per-flow, ports-per-flow) and drops absolute per-source counts. `log_capped` is the exploratory variant that keeps all window features but compresses count/packet/byte magnitudes with log1p plus a fixed cap. Monday has zero attacks and is excluded from means (attack metrics undefined); its benign-only FPR is shown for reference. Cells are per-day recall / precision / FPR; aggregates are unweighted means with worst day over the four days with at least 500 attacks.
 
 | Mode | Friday R/P/FPR | Thursday R/P/FPR | Tuesday R/P/FPR | Wednesday R/P/FPR | Mean recall | Mean FPR | Worst-day recall | Mean ROC-AUC | Mean PR-AUC |
 |---|---|---|---|---|---:|---:|---:|---:|---:|
@@ -246,16 +246,60 @@ fails, two named operating points (`high_precision`, `high_recall`) chosen
 on inner out-of-fold scores, and `/health` + `/metrics` endpoints with
 JSON logs carrying a correlation id.
 
+Named operating points (thresholds and measured out-of-fold recall/FPR from inner day-grouped CV; recorded in the model manifest):
+
+| Operating point | Threshold | OOF recall | OOF FPR |
+|---|---:|---:|---:|
+| `high_precision` | 0.467353 | 85.79% | 0.938% |
+| `high_recall` | 0.345362 | 91.33% | 4.902% |
+
 ### Write-time correction, artifacts, and runtime
 
 JSON contains summaries only and is written atomically; per-row score/prediction data is in compressed `.npz` files under `results/arrays/<run_key>/`. Model artifacts are saved as `models/detector.joblib` + `detector.joblib.manifest.json` (and `flow_rules.joblib` for the degraded fallback) with a SHA-256 the loader verifies before unpickling; the manifest records model version, git commit, data cache key, config hash, feature list and order, metrics hash, training date, and library versions.
 
 The diagnostic run (diagnostic version 11, run key `23743dd6…`) completed in 0 seconds (~0.0 h), including all five LODO days, both A1 directions, Protocol B, calibrated rule evaluation, and LOFO routing calibration with model caching. Per-day checkpoints are `results/diagnose_<Day>.json`, `results/diagnose_a1_*.json`, `results/diagnose_protocol_b.json`, and the aggregate `results/diagnose_summary.json`; LOFO models are cached under `results/lofo_models/`.
 
-The training/evaluation run (`models/metrics.json`, run `ab5419d08a397028`) reports cache preprocessing 124s, cumulative outer-day evaluation 4,446s, total 4,570s.
+The training/evaluation run (`models/metrics.json`, run `ab5419d08a397028`) reports cache preprocessing 124s, cumulative outer-day evaluation 9,032s, total 9,156s.
 
 
+## Serving benchmark (this machine)
 
+Measured with `scripts/benchmark_serving.py` on `20,000`
+synthetic events against the verified deployment artifact
+(`54efdb6a3614cc31`), 12 logical CPUs.
+
+| Path | p50 | p95 | p99 | Throughput |
+|---|---:|---:|---:|---:|
+| Single event | 4.676 ms | 17.751 ms | 28.634 ms | 159 events/s |
+| Batch (256) | 337.410 ms/batch | 444.914 ms/batch | 487.596 ms/batch | 597936 events/s |
+
+Peak Python-traced memory: 0.7 MB.
+Window-store state after the run: see `window_store` in
+`results/serving_benchmark.json`.
+
+## Drift monitoring
+
+Label-free PSI drift monitor (`detector/drift.py`) tracks every selected
+feature plus the calibrated attack score on a rolling 10,000-event window
+against `models/drift_reference.json` (decile bins fit on the cleaned
+training caches through the deployment preprocessor — serving and reference
+share the same transform).
+
+Observed day-vs-rest max-feature PSI across the five capture days
+(development days contain attacks, so these are upper bounds on benign
+drift):
+
+| Day | Max feature PSI |
+|---|---:|
+| Friday | 0.1604 |
+| Monday | 0.4451 |
+| Thursday | 0.3033 |
+| Tuesday | 0.4449 |
+| Wednesday | 0.1058 |
+
+Threshold rule: `` → warning
+0.6676, critical 1.7803.
+Artifact: `results/drift_baseline.json`.
 
 
 ## Release gate
@@ -264,9 +308,9 @@ The training/evaluation run (`models/metrics.json`, run `ab5419d08a397028`) repo
 |---|---|
 | Doc-vs-JSON consistency | PASS |
 | Parity test | PASS |
-| Artifact SHA-256 verified | FAIL/PENDING |
-| Benchmark recorded | FAIL/PENDING |
-| Drift baseline recorded | FAIL/PENDING |
+| Artifact SHA-256 verified | PASS |
+| Benchmark recorded | PASS |
+| Drift baseline recorded | PASS |
 | Adversarial eval recorded | FAIL/PENDING |
 | Model card present | PASS |
 | External validation | FAIL/PENDING |
