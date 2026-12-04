@@ -2033,6 +2033,43 @@ def _prediction_arrays(
     }
 
 
+def _open_set_confidence_metrics(
+    predictions: dict[str, Any],
+    dataset: dict[str, Any],
+    train_families: set[str],
+) -> dict[str, Any]:
+    """Seen-vs-unseen attack separability by family confidence.
+
+    ``family_confidence`` is zero for flows stage 1 did not flag, which is
+    the serving behaviour; AUROC therefore measures the full pipeline's
+    ability to keep unseen families distinguishable from seen ones.
+    """
+    attack = dataset["y_binary"] == "attack"
+    families = dataset["y_family"]
+    seen = attack & np.isin(families, list(train_families))
+    unseen = attack & ~np.isin(families, list(train_families))
+    confidence = np.asarray(predictions["family_confidence"], dtype=float)
+    unknown = np.asarray(predictions["unknown"], dtype=bool)
+    result: dict[str, Any] = {
+        "seen_attack_rows": int(seen.sum()),
+        "unseen_attack_rows": int(unseen.sum()),
+    }
+    if seen.sum() and unseen.sum():
+        labels = np.concatenate([
+            np.ones(int(seen.sum())), np.zeros(int(unseen.sum()))
+        ])
+        values = np.concatenate([confidence[seen], confidence[unseen]])
+        result["auroc_seen_vs_unseen"] = (
+            float(roc_auc_score(labels, values))
+            if len(np.unique(values)) > 1 else None
+        )
+    if seen.sum():
+        result["seen_family_unknown_share"] = float(unknown[seen].mean())
+    if unseen.sum():
+        result["unseen_family_unknown_share"] = float(unknown[unseen].mean())
+    return result
+
+
 def _evaluate_fold(
     bundle: dict[str, Any],
     dataset: dict[str, Any],
@@ -2105,6 +2142,12 @@ def _evaluate_fold(
         "family_confidence_mean": float(
             predictions["family_confidence"][predictions["binary"] == "attack"].mean()
         ) if np.any(predictions["binary"] == "attack") else None,
+        # Open-set diagnostics: can family confidence separate attacks from
+        # families the model trained on vs. families it never saw, and how
+        # often do seen-family attacks still route to UNKNOWN_ANOMALY.
+        "open_set_family_confidence": _open_set_confidence_metrics(
+            predictions, dataset, train_families
+        ),
         "unknown_anomaly_count": int(predictions["unknown"].sum()),
         "samples": int(len(truth_binary)),
     }
@@ -3213,6 +3256,7 @@ def train(
         "mean_and_worst_day": binary_metrics,
         "partial_results_are_not_aggregated": protocol_a["partial_results_are_not_aggregated"],
     }
+    deployment_started = time.perf_counter()
     try:
         deployment_model = _train_deployment_model(
             dataset_dir, run_config, cache_dir, results_dir, run_id, smoke, logger
@@ -3225,6 +3269,7 @@ def train(
             "error": str(exc),
             "traceback": traceback.format_exc(),
         }
+    deployment_seconds = time.perf_counter() - deployment_started
     report = {
         "schema_version": 3,
         "model_version": run_id[:16],
@@ -3296,7 +3341,11 @@ def train(
         "runtime": {
             "cache_preprocessing_seconds": float(manifest.get("elapsed_seconds", 0.0)),
             "cumulative_outer_day_seconds": cumulative_day_time,
-            "total_runtime_seconds": total_runtime,
+            "deployment_model_seconds": float(deployment_seconds),
+            # Wall time of this invocation: cache + outer days + deployment
+            # training + reporting. On resumed runs completed days are
+            # skipped, so this is the honest cost of *this* invocation.
+            "total_runtime_seconds": time.perf_counter() - started,
             "this_invocation_wall_seconds": time.perf_counter() - started,
         },
         "outer_day_results_used_for_selection": False,

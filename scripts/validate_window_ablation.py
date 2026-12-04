@@ -299,6 +299,10 @@ def _evaluate_day(
         scores=scores.astype(np.float32),
         y_binary=(test["y_binary"] == "attack").astype(np.int8),
         y_family=test["y_family"],
+        family_confidence=np.asarray(
+            prediction["family_confidence"], dtype=np.float32
+        ),
+        unknown=np.asarray(prediction["unknown"], dtype=bool),
         group_ids=test["group_ids"],
         timestamps=test["timestamps"],
     )

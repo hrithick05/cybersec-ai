@@ -9,11 +9,18 @@ the routing policy numbers quoted in metrics.json appear in the document.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+
+_ABSOLUTE_PATH = re.compile(
+    r"[A-Za-z]:[\\/]"      # Windows drive-letter path, e.g. C:\ or C:/
+    r"|\\\\"               # UNC path
+    r"|/(?:Users|home|root)/"  # POSIX home-directory path
+)
 
 
 def test_evaluation_doc_matches_generated_output():
@@ -27,6 +34,32 @@ def test_evaluation_doc_matches_generated_output():
         "docs/evaluation.md is stale; run scripts/render_eval.py\n"
         + result.stdout
         + result.stderr
+    )
+
+
+def _iter_strings(node):
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for value in node.values():
+            yield from _iter_strings(value)
+    elif isinstance(node, (list, tuple)):
+        for value in node:
+            yield from _iter_strings(value)
+
+
+def test_metrics_json_contains_no_absolute_paths():
+    """metrics.json must be relocatable: no drive letters, UNC, or home paths."""
+    metrics = json.loads(
+        (ROOT / "models" / "metrics.json").read_text(encoding="utf-8")
+    )
+    offenders = [
+        value for value in _iter_strings(metrics)
+        if _ABSOLUTE_PATH.search(value)
+    ]
+    assert not offenders, (
+        "metrics.json contains absolute paths; store paths relative to the "
+        f"project root: {offenders[:5]}"
     )
 
 

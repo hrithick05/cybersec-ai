@@ -214,8 +214,18 @@ def main(argv: list[str] | None = None) -> int:
     # Window features are per-source and timestamp-ordered; score each
     # population separately in timestamp order (the two populations use
     # disjoint sources in this capture, so ordering between them is moot).
-    attack_events.sort(key=lambda ev: str(ev.get(" Timestamp", "")))
-    benign_events.sort(key=lambda ev: str(ev.get(" Timestamp", "")))
+    def _event_time(event: dict) -> float:
+        stamp = event.get(" Timestamp")
+        try:
+            parsed = pd.to_datetime(stamp)
+            if pd.isna(parsed):
+                return float("inf")
+            return float(parsed.timestamp())
+        except (ValueError, TypeError):
+            return float("inf")
+
+    attack_events.sort(key=_event_time)
+    benign_events.sort(key=_event_time)
 
     report: dict[str, Any] = {
         "exploratory": True,

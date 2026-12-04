@@ -4311,7 +4311,7 @@
         "family_estimators": 40,
         "family_train_row_cap": 50000,
         "preprocessor_fit_rows": 100000,
-        "model_cache_dir": "C:\\Users\\hrith\\OneDrive\\Pictures\\Desktop\\cybersec-ai\\results\\lofo_models",
+        "model_cache_dir": "results\\lofo_models",
         "per_family": {
           "Botnet": {
             "support": 1956,
@@ -4401,8 +4401,9 @@
   "runtime": {
     "cache_preprocessing_seconds": 123.57054349999817,
     "cumulative_outer_day_seconds": 9032.143870899963,
-    "total_runtime_seconds": 9155.714414399961,
-    "this_invocation_wall_seconds": 11731.799354500006
+    "total_runtime_seconds": 11731.799354500006,
+    "this_invocation_wall_seconds": 11731.799354500006,
+    "deployment_model_seconds": null
   },
   "outer_day_results_used_for_selection": false,
   "accuracy_headline_reported": false,

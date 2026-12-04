@@ -259,21 +259,21 @@ JSON contains summaries only and is written atomically; per-row score/prediction
 
 The diagnostic run (diagnostic version 11, run key `23743dd6…`) completed in 0 seconds (~0.0 h), including all five LODO days, both A1 directions, Protocol B, calibrated rule evaluation, and LOFO routing calibration with model caching. Per-day checkpoints are `results/diagnose_<Day>.json`, `results/diagnose_a1_*.json`, `results/diagnose_protocol_b.json`, and the aggregate `results/diagnose_summary.json`; LOFO models are cached under `results/lofo_models/`.
 
-The training/evaluation run (`models/metrics.json`, run `ab5419d08a397028`) reports cache preprocessing 124s, cumulative outer-day evaluation 9,032s, total 9,156s.
+The training/evaluation run (`models/metrics.json`, run `ab5419d08a397028`) reports cache preprocessing 124s, cumulative outer-day evaluation 9,032s, total 11,732s.
 
 
 ## Serving benchmark (this machine)
 
-Measured with `scripts/benchmark_serving.py` on `20,000`
+Measured with `scripts/benchmark_serving.py` on `10,000`
 synthetic events against the verified deployment artifact
 (`54efdb6a3614cc31`), 12 logical CPUs.
 
 | Path | p50 | p95 | p99 | Throughput |
 |---|---:|---:|---:|---:|
-| Single event | 4.676 ms | 17.751 ms | 28.634 ms | 159 events/s |
-| Batch (256) | 337.410 ms/batch | 444.914 ms/batch | 487.596 ms/batch | 597936 events/s |
+| Single event | 62.022 ms | 67.645 ms | 77.054 ms | 16 events/s |
+| Batch (256) | 291.928 ms/batch | 353.613 ms/batch | 1725.266 ms/batch | 710 events/s |
 
-Peak Python-traced memory: 0.7 MB.
+Peak Python-traced memory: 1.3 MB.
 Window-store state after the run: see `window_store` in
 `results/serving_benchmark.json`.
 
@@ -301,6 +301,23 @@ Threshold rule: `` → warning
 0.6676, critical 1.7803.
 Artifact: `results/drift_baseline.json`.
 
+## Adversarial evasion checks (exploratory)
+
+Perturbed sample from `data\TrafficLabelling\Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv` (400 attack / 200 benign flows) against model `54efdb6a3614cc31`. Perturbations are synthetic field transformations, not real adversarial captures.
+
+| Evasion | Attack recall @high-precision | Benign FPR @high-precision |
+|---|---:|---:|
+| `baseline` | 4.00% | 1.5% |
+| `slow_rate` | 1.00% | 0% |
+| `pad_packets` | 1.00% | 0% |
+| `spread_sources` | 81.00% | 11% |
+| `timing_jitter` | 1.00% | 0% |
+
+Successful evasions (recall collapse vs baseline) are listed under known limitations in `docs/model_card.md`.
+
+Feature-poisoning: the pipeline consumes only declared numeric features; free-text fields are ignored (test `test_free_text_fields_never_reach_model_features`). Detector alerts carry no executable actions; downstream gating is `agents/safety.py` (whitelist, protected IPs, human-approval tiers).
+
+Artifact: `results/adversarial_evasion.json`.
 
 ## Release gate
 
@@ -311,7 +328,7 @@ Artifact: `results/drift_baseline.json`.
 | Artifact SHA-256 verified | PASS |
 | Benchmark recorded | PASS |
 | Drift baseline recorded | PASS |
-| Adversarial eval recorded | FAIL/PENDING |
+| Adversarial eval recorded | PASS |
 | Model card present | PASS |
 | External validation | FAIL/PENDING |
 

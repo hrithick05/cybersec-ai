@@ -28,6 +28,18 @@ import numpy as np
 
 ROUTING_POLICY = "lofo_family_confidence_v1"
 
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _repo_relative(path: Path | None) -> str | None:
+    """Project-root-relative POSIX path for JSON artifacts (no absolutes)."""
+    if path is None:
+        return None
+    try:
+        return str(Path(path).resolve().relative_to(ROOT)).replace("\\", "/")
+    except Exception:  # noqa: BLE001 - never leak an absolute path
+        return Path(path).name
+
 
 def stratified_row_cap(
     indices: np.ndarray,
@@ -147,7 +159,7 @@ def calibrate_lofo_unknown_threshold(
             "preprocessor_fit_rows": int(
                 config.get("lofo_preprocessor_fit_rows", 100_000)
             ),
-            "model_cache_dir": str(cache_dir) if cache_dir is not None else None,
+            "model_cache_dir": _repo_relative(cache_dir),
             "per_family": {},
             "training_families": heldout_families,
             "note": (
@@ -268,7 +280,7 @@ def calibrate_lofo_unknown_threshold(
             "confidence_threshold": static_threshold,
             "target_heldout_family_routing_rate": 0.95,
             "family_model": "extra_trees_balanced",
-            "model_cache_dir": str(cache_dir) if cache_dir is not None else None,
+            "model_cache_dir": _repo_relative(cache_dir),
             "per_family": {},
             "training_families": heldout_families,
         }
@@ -293,7 +305,7 @@ def calibrate_lofo_unknown_threshold(
         "family_estimators": max_estimators,
         "family_train_row_cap": max_train_rows,
         "preprocessor_fit_rows": max_preprocessor_rows,
-        "model_cache_dir": str(cache_dir) if cache_dir is not None else None,
+        "model_cache_dir": _repo_relative(cache_dir),
         "per_family": {
             family: {
                 "support": int(len(confidence_by_family[family])),
