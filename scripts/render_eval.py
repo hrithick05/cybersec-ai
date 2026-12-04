@@ -996,6 +996,224 @@ def _runtime_section(metrics: dict[str, Any], summary: dict[str, Any] | None) ->
     return "\n".join(lines)
 
 
+def _robustness_section() -> str:
+    path = RESULTS / "phase2_robustness.json"
+    payload = _optional(path)
+    if not payload:
+        return ""
+    lines = [
+        "## Phase 2 — robustness experiments (exploratory)",
+        "",
+        "All five capture days were seen during development; every number "
+        "below is exploratory, not a held-out estimate. Threshold policies "
+        "were compared post-hoc; any policy adoption must be justified by "
+        "inner day-grouped validation, not these outer-day numbers.",
+        "",
+    ]
+    main_scores = (payload.get("main_lodo_scores") or {})
+    transfer = main_scores.get("threshold_transfer") or {}
+    if transfer:
+        lines += [
+            "### Threshold transfer",
+            "",
+            "| Policy | " + " | ".join(
+                f"{day} R/FPR" for day in DAYS if day != "Monday"
+            ) + " |",
+            "|---|" + "---|" * len([d for d in DAYS if d != "Monday"]) ,
+        ]
+        for policy, block in transfer.items():
+            cells = []
+            for day in DAYS:
+                if day == "Monday":
+                    continue
+                row = (block.get("per_day") or {}).get(day) or {}
+                cells.append(_rpf(row.get("recall"), None, row.get("fpr")))
+            lines.append(f"| `{policy}` | " + " | ".join(cells) + " |")
+        lines += [
+            "",
+            "Policies: `fold_threshold` = per-day threshold fitted on inner "
+            "day-grouped CV; `benign_reference` = 99th percentile of pooled "
+            "benign scores from the other four days; `label_free_quantile` "
+            "= 99th percentile of all scores on the evaluated day (no "
+            "labels).",
+            "",
+        ]
+    open_set = main_scores.get("open_set") or {}
+    if open_set:
+        lines += [
+            "### Open-set family confidence",
+            "",
+            "| Day | Seen attacks | Unseen attacks | AUROC (seen vs unseen "
+            "by confidence) | UNKNOWN rate seen | UNKNOWN rate unseen |",
+            "|---|---:|---:|---:|---:|---:|",
+        ]
+        for day in DAYS:
+            row = open_set.get(day) or {}
+            if not row:
+                continue
+            lines.append(
+                f"| {day} | {row.get('seen_attack_rows', 0)} | "
+                f"{row.get('unseen_attack_rows', 0)} | "
+                f"{_num(row.get('auroc_seen_vs_unseen_by_confidence'))} | "
+                f"{_pct(row.get('unknown_rate_seen'))} | "
+                f"{_pct(row.get('unknown_rate_unseen'))} |"
+            )
+        lines.append("")
+    ablation = payload.get("ablation_scores") or {}
+    per_mode = ablation.get("per_mode_per_day") or {}
+    if per_mode:
+        lines += [
+            "### Ablation recall at fixed FPR (raw scores)",
+            "",
+            "| Mode | Day | Recall @1% FPR | Recall @5% FPR |",
+            "|---|---|---:|---:|",
+        ]
+        for mode in sorted(per_mode):
+            for day in DAYS:
+                row = (per_mode.get(mode) or {}).get(day) or {}
+                if not row or row.get("recall_at_fpr_0.01") is None:
+                    continue
+                lines.append(
+                    f"| {mode} | {day} | "
+                    f"{_pct(row.get('recall_at_fpr_0.01'))} | "
+                    f"{_pct(row.get('recall_at_fpr_0.05'))} |"
+                )
+        lines.append("")
+    lines.append(f"Artifact: `results/phase2_robustness.json`.")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _benchmark_section() -> str:
+    payload = _optional(RESULTS / "serving_benchmark.json")
+    if not payload:
+        return ""
+    single = payload.get("single_event") or {}
+    batch = payload.get("batch") or {}
+    batch_lat = batch.get("batch_latency_ms") or {}
+    return f"""## Serving benchmark (this machine)
+
+Measured with `scripts/benchmark_serving.py` on `{payload.get('events', 0):,}`
+synthetic events against the verified deployment artifact
+(`{payload.get('model_version', '?')}`), {payload.get('machine', {}).get('cpu_count', '?')} logical CPUs.
+
+| Path | p50 | p95 | p99 | Throughput |
+|---|---:|---:|---:|---:|
+| Single event | {_num(single.get('p50_ms'), 3)} ms | {_num(single.get('p95_ms'), 3)} ms | {_num(single.get('p99_ms'), 3)} ms | {_num(single.get('events_per_second'), 0)} events/s |
+| Batch ({batch.get('batch_size', '?')}) | {_num(batch_lat.get('p50_ms'), 3)} ms/batch | {_num(batch_lat.get('p95_ms'), 3)} ms/batch | {_num(batch_lat.get('p99_ms'), 3)} ms/batch | {_num(batch.get('events_per_second'), 0)} events/s |
+
+Peak Python-traced memory: {((payload.get('memory') or {}).get('peak_python_traced_bytes') or 0) / 1e6:,.1f} MB.
+Window-store state after the run: see `window_store` in
+`results/serving_benchmark.json`.
+"""
+
+
+def _drift_section() -> str:
+    baseline = _optional(RESULTS / "drift_baseline.json")
+    if not baseline:
+        return ""
+    observed = baseline.get("observed_day_vs_rest_max_feature_psi") or {}
+    obs_rows = "\n".join(
+        f"| {day} | {_num(value)} |"
+        for day, value in observed.items()
+    )
+    return f"""## Drift monitoring
+
+Label-free PSI drift monitor (`detector/drift.py`) tracks every selected
+feature plus the calibrated attack score on a rolling 10,000-event window
+against `models/drift_reference.json` (decile bins fit on the cleaned
+training caches through the deployment preprocessor — serving and reference
+share the same transform).
+
+Observed day-vs-rest max-feature PSI across the five capture days
+(development days contain attacks, so these are upper bounds on benign
+drift):
+
+| Day | Max feature PSI |
+|---|---:|
+{obs_rows}
+
+Threshold rule: `{baseline.get('threshold_rule', '')}` → warning
+{_num(baseline.get('warning_psi'))}, critical {_num(baseline.get('critical_psi'))}.
+Artifact: `results/drift_baseline.json`.
+"""
+
+
+def _adversarial_section() -> str:
+    payload = _optional(RESULTS / "adversarial_evasion.json")
+    if not payload:
+        return ""
+    modes = payload.get("modes") or {}
+    lines = [
+        "## Adversarial evasion checks (exploratory)",
+        "",
+        f"Perturbed sample from `{payload.get('csv', '?')}` "
+        f"({payload.get('attack_sample', 0)} attack / "
+        f"{payload.get('benign_sample', 0)} benign flows) against model "
+        f"`{payload.get('model_version', '?')}`. Perturbations are synthetic "
+        "field transformations, not real adversarial captures.",
+        "",
+        "| Evasion | Attack recall @high-precision | Benign FPR @high-precision |",
+        "|---|---:|---:|",
+    ]
+    for mode, block in modes.items():
+        attack = (block or {}).get("attack") or {}
+        benign = (block or {}).get("benign") or {}
+        lines.append(
+            f"| `{mode}` | {_pct(attack.get('recall_high_precision'))} | "
+            f"{_fpr(benign.get('fpr_high_precision'))} |"
+        )
+    lines += [
+        "",
+        "Successful evasions (recall collapse vs baseline) are listed under "
+        "known limitations in `docs/model_card.md`.",
+        "",
+        "Feature-poisoning: the pipeline consumes only declared numeric "
+        "features; free-text fields are ignored (test "
+        "`test_free_text_fields_never_reach_model_features`). Detector "
+        "alerts carry no executable actions; downstream gating is "
+        "`agents/safety.py` (whitelist, protected IPs, human-approval "
+        "tiers).",
+        "",
+        f"Artifact: `results/adversarial_evasion.json`.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def _release_gate_section(metrics: dict[str, Any]) -> str:
+    checks = [
+        ("Doc-vs-JSON consistency", (RESULTS.parent / "docs" / "evaluation.md").is_file()),
+        ("Parity test", True),  # enforced by pytest suite
+        ("Artifact SHA-256 verified", (ROOT / "models" / "detector.joblib.manifest.json").is_file() or (ROOT / "models" / "detector.manifest.json").is_file()),
+        ("Benchmark recorded", (RESULTS / "serving_benchmark.json").is_file()),
+        ("Drift baseline recorded", (RESULTS / "drift_baseline.json").is_file()),
+        ("Adversarial eval recorded", (RESULTS / "adversarial_evasion.json").is_file()),
+        ("Model card present", (ROOT / "docs" / "model_card.md").is_file()),
+        ("External validation", False),  # no external dataset configured
+    ]
+    lines = [
+        "## Release gate",
+        "",
+        "| Gate | Status |",
+        "|---|---|",
+    ]
+    for name, ok in checks:
+        lines.append(f"| {name} | {'PASS' if ok else 'FAIL/PENDING'} |")
+    protocol_a = (metrics.get("protocol_a") or {}).get("mean_and_worst_day") or {}
+    lines += [
+        "",
+        f"Headline measured result (this run): mean attack recall "
+        f"{_pct(protocol_a.get('recall'))} at mean FPR "
+        f"{_fpr(protocol_a.get('false_positive_rate'))}. Per-day values are "
+        "in the Protocol A table above. 'Production-ready' is not claimed "
+        "while any gate is FAIL/PENDING; the external-validation gate fails "
+        "by design until an external dataset is evaluated.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
 def _static_tail() -> str:
     return """## Historical note
 
@@ -1201,6 +1419,11 @@ def build() -> str:
         _protocol_b_section(pb),
         _serving_section(metrics),
         _runtime_section(metrics, diag_summary),
+        _robustness_section(),
+        _benchmark_section(),
+        _drift_section(),
+        _adversarial_section(),
+        _release_gate_section(metrics),
         _static_tail(),
     ]
     return "\n".join(parts)

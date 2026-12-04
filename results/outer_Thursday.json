@@ -108,12 +108,12 @@
   "unseen_family_attacks": {
     "count": 2216,
     "detected_by_stage1": 1549,
-    "sent_to_unknown_anomaly": 0,
-    "fraction_of_all_unseen_attacks_sent_to_unknown": 0.0,
-    "fraction_of_detected_unseen_attacks_sent_to_unknown": 0.0
+    "sent_to_unknown_anomaly": 1548,
+    "fraction_of_all_unseen_attacks_sent_to_unknown": 0.6985559566787004,
+    "fraction_of_detected_unseen_attacks_sent_to_unknown": 0.9993544222078761
   },
   "family_confidence_mean": 0.6540997464690922,
-  "unknown_anomaly_count": 78,
+  "unknown_anomaly_count": 2530,
   "samples": 458483,
   "status": "complete",
   "model_version": "ac8360e4da207894",
@@ -314,8 +314,8 @@
       "recall_at_fixed_fpr": 0.794281027026701,
       "fixed_fpr_target": 0.01,
       "false_positive_rate": 0.00999,
-      "roc_auc": 0.977471942050314,
-      "pr_auc": 0.9781637755492957,
+      "roc_auc": 0.9774719420955494,
+      "pr_auc": 0.9781637755634621,
       "confusion_matrix": [
         [
           198002,
@@ -333,7 +333,7 @@
       "algorithm": "extra_trees",
       "parameters": {},
       "n_estimators": 40,
-      "threshold": 0.9076895785789121,
+      "threshold": 0.9076895785789126,
       "train_macro_f1_mean": 0.9937692170185385,
       "train_to_cv_gap": 0.09582747452665552,
       "fold_scores": [
@@ -355,13 +355,13 @@
     }
   },
   "timings": {
-    "load_inner_training_seconds": 10.141940800007433,
-    "inner_grouped_cv_seconds": 371.60104700000375,
-    "final_outer_fit_seconds": 444.85594870000205,
-    "outer_day_scoring_seconds": 21.39187189999211
+    "load_inner_training_seconds": 20.941100399999414,
+    "inner_grouped_cv_seconds": 736.5760991999996,
+    "final_outer_fit_seconds": 1272.0336307999823,
+    "outer_day_scoring_seconds": 27.775665399996797
   },
-  "elapsed_seconds": 848.3998773000058,
+  "elapsed_seconds": 2057.813334499995,
   "run_id": "ab5419d08a3970284ab1e681f19c59afe666b03546191f2184afc7496d6daf1d",
   "cache_key": "180b5b22ba46b2cbaf9c",
-  "finished_at_epoch": 1796342220.0348604
+  "finished_at_epoch": 1796361880.6468947
 }

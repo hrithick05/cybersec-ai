@@ -21,7 +21,7 @@
   "max_outer_train_samples_per_day_family": 100000,
   "max_samples_per_day_family": 50000,
   "max_selected_features": 40,
-  "model_version": "3017d0c7a10d3913",
+  "model_version": "54efdb6a3614cc31",
   "near_constant_variance": 1e-08,
   "outer_fit_estimators": 40,
   "primary_data_dir": "data/TrafficLabelling",

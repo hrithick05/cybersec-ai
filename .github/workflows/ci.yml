@@ -9,4 +9,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -r ai-service/requirements.txt
+      # Runs pytest (incl. window parity, artifact integrity, DLQ/fail-safe,
+      # doc-consistency tests), render_eval --check, artifact SHA-256 verify.
+      # The smoke evaluation requires the CICIDS dataset (data/ is not in
+      # CI); run `PYTHONPATH=ai-service python -m detector.train --smoke`
+      # locally before releases — see docs/evaluation.md release gate.
       - run: python scripts/verify.py

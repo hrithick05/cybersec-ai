@@ -41,6 +41,23 @@ WINDOW_RATIO_FEATURE_NAMES = (
     "window_ports_per_flow",
     "window_hosts_per_flow",
 )
+
+# Exploratory ablation ("log_capped"): heavy-tailed count/magnitude columns
+# are compressed with log1p(min(x, cap)). Caps are fixed a priori, not tuned
+# on any held-out day.
+LOG_COUNT_CAP = 512.0
+LOG_MAGNITUDE_CAP = 262144.0
+
+
+def _is_log_count_column(name: str) -> bool:
+    normalized = normalize_name(name)
+    if "ratio" in normalized or "share" in normalized:
+        return False
+    return (
+        "count" in normalized
+        or "packets" in normalized
+        or "bytes" in normalized
+    )
 def normalize_name(value: object) -> str:
     return re.sub(r"[^a-z0-9]", "", str(value).strip().lower().replace("\ufeff", ""))
 
@@ -507,7 +524,7 @@ def make_features(
     window_features: np.ndarray | None = None,
     window_feature_mode: str = "full",
 ) -> pd.DataFrame:
-    if window_feature_mode not in {"full", "none", "ratios_only"}:
+    if window_feature_mode not in {"full", "none", "ratios_only", "log_capped"}:
         raise ValueError(f"Unknown window feature mode: {window_feature_mode}")
     columns = {str(column).strip(): column for column in frame.columns}
     out: dict[str, pd.Series] = {}
@@ -550,7 +567,7 @@ def make_features(
         features["ratio_flag_activity"] = (
             flag_total / (flag_total + 1.0)
         )
-    if window_features is not None and window_feature_mode == "full":
+    if window_features is not None and window_feature_mode in {"full", "log_capped"}:
         window_values = np.asarray(window_features, dtype=np.float32)
         if window_values.shape != (len(frame), len(WINDOW_FEATURE_NAMES)):
             raise ValueError("Past-window features must align with input rows")
@@ -581,6 +598,17 @@ def make_features(
                       where=flow_count > 0),
             index=frame.index,
         )
+    if window_feature_mode == "log_capped":
+        for column in features.columns:
+            if not _is_log_count_column(str(column)):
+                continue
+            values = pd.to_numeric(features[column], errors="coerce")
+            cap = (
+                LOG_COUNT_CAP
+                if "count" in normalize_name(column)
+                else LOG_MAGNITUDE_CAP
+            )
+            features[column] = np.log1p(values.clip(lower=0, upper=cap))
     return features.replace([np.inf, -np.inf], np.nan)
 
 

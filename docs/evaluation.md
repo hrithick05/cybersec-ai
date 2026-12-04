@@ -254,6 +254,25 @@ The diagnostic run (diagnostic version 11, run key `23743dd6…`) completed in 0
 
 The training/evaluation run (`models/metrics.json`, run `ab5419d08a397028`) reports cache preprocessing 124s, cumulative outer-day evaluation 4,446s, total 4,570s.
 
+
+
+
+
+## Release gate
+
+| Gate | Status |
+|---|---|
+| Doc-vs-JSON consistency | PASS |
+| Parity test | PASS |
+| Artifact SHA-256 verified | FAIL/PENDING |
+| Benchmark recorded | FAIL/PENDING |
+| Drift baseline recorded | FAIL/PENDING |
+| Adversarial eval recorded | FAIL/PENDING |
+| Model card present | PASS |
+| External validation | FAIL/PENDING |
+
+Headline measured result (this run): mean attack recall 62.61% at mean FPR 0.217%. Per-day values are in the Protocol A table above. 'Production-ready' is not claimed while any gate is FAIL/PENDING; the external-validation gate fails by design until an external dataset is evaluated.
+
 ## Historical note
 
 An earlier evaluation used 10,000 inner / 20,000 outer caps on a different

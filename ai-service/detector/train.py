@@ -620,7 +620,7 @@ def _read_capture_chunks(
     window_features: np.ndarray | None = None,
     window_feature_mode: str = "full",
 ) -> Iterator[tuple[pd.DataFrame, np.ndarray, np.ndarray, np.ndarray, list[str], np.ndarray]]:
-    if window_feature_mode not in {"full", "none", "ratios_only"}:
+    if window_feature_mode not in {"full", "none", "ratios_only", "log_capped"}:
         raise ValueError(f"Unknown window feature mode: {window_feature_mode}")
     reader = pd.read_csv(
         path,
@@ -2037,8 +2037,9 @@ def _evaluate_fold(
     bundle: dict[str, Any],
     dataset: dict[str, Any],
     training: dict[str, Any],
+    predictions: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    predictions = _prediction_arrays(bundle, dataset)
+    predictions = predictions or _prediction_arrays(bundle, dataset)
     truth_binary = dataset["y_binary"]
     binary = _binary_summary(
         truth_binary, predictions["binary"], predictions["scores"]
@@ -2453,6 +2454,7 @@ def _evaluate_outer_day(
     logger: logging.Logger,
     confusion_dir: Path = MODEL_DIR,
     lofo_cache_dir: Path | None = None,
+    score_dump_dir: Path | None = None,
 ) -> dict[str, Any]:
     timings: dict[str, float] = {}
     stage_start = time.perf_counter()
@@ -2531,7 +2533,21 @@ def _evaluate_outer_day(
         "feature_names": training["feature_names"],
     }
     assert_no_group_overlap(training["group_ids"], test["group_ids"])
-    result = _evaluate_fold(bundle, test, training)
+    predictions = _prediction_arrays(bundle, test)
+    if score_dump_dir is not None:
+        score_dump_dir.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(
+            score_dump_dir / f"outer_scores_{outer_day}.npz",
+            scores=predictions["scores"].astype(np.float32),
+            family_confidence=predictions["family_confidence"].astype(np.float32),
+            isolation_scores=predictions["isolation_scores"].astype(np.float32),
+            unknown=predictions["unknown"],
+            y_binary=(test["y_binary"] == "attack").astype(np.int8),
+            y_family=test["y_family"],
+            group_ids=test["group_ids"],
+            timestamps=test["timestamps"],
+        )
+    result = _evaluate_fold(bundle, test, training, predictions=predictions)
     result["binary"].pop("accuracy", None)
     result["binary"].pop("macro_f1", None)
     result["binary"]["fixed_fpr_target"] = float(config["max_false_positive_rate"])
@@ -3136,6 +3152,7 @@ def train(
             result = _evaluate_outer_day(
                 dataset_dir, day, run_config, cache_dir, logger, confusion_dir,
                 lofo_cache_dir=lofo_cache_dir,
+                score_dump_dir=results_dir / "outer_scores",
             )
             result["run_id"] = run_id
             result["cache_key"] = cache_dir.name

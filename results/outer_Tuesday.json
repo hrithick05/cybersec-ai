@@ -107,12 +107,12 @@
   "unseen_family_attacks": {
     "count": 13832,
     "detected_by_stage1": 152,
-    "sent_to_unknown_anomaly": 70,
-    "fraction_of_all_unseen_attacks_sent_to_unknown": 0.005060728744939271,
-    "fraction_of_detected_unseen_attacks_sent_to_unknown": 0.4605263157894737
+    "sent_to_unknown_anomaly": 152,
+    "fraction_of_all_unseen_attacks_sent_to_unknown": 0.01098901098901099,
+    "fraction_of_detected_unseen_attacks_sent_to_unknown": 1.0
   },
-  "family_confidence_mean": 0.49338717966534207,
-  "unknown_anomaly_count": 165,
+  "family_confidence_mean": 0.493387179665342,
+  "unknown_anomaly_count": 420,
   "samples": 445641,
   "status": "complete",
   "model_version": "998c1c5ad2643ae3",
@@ -354,13 +354,13 @@
     }
   },
   "timings": {
-    "load_inner_training_seconds": 13.811011800004053,
-    "inner_grouped_cv_seconds": 774.5703072000033,
-    "final_outer_fit_seconds": 610.9851125999994,
-    "outer_day_scoring_seconds": 17.60813180000696
+    "load_inner_training_seconds": 20.785153400007403,
+    "inner_grouped_cv_seconds": 785.8792432000046,
+    "final_outer_fit_seconds": 1092.1823909999803,
+    "outer_day_scoring_seconds": 28.179081600013888
   },
-  "elapsed_seconds": 1417.2849172999995,
+  "elapsed_seconds": 1928.1670357999974,
   "run_id": "ab5419d08a3970284ab1e681f19c59afe666b03546191f2184afc7496d6daf1d",
   "cache_key": "180b5b22ba46b2cbaf9c",
-  "finished_at_epoch": 1796343637.3458176
+  "finished_at_epoch": 1796363808.8300772
 }

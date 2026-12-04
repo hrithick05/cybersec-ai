@@ -24,8 +24,8 @@
   },
   "family_confusion_matrix": [
     [
-      79744,
-      138712
+      155127,
+      65583
     ],
     [
       0,
@@ -114,8 +114,8 @@
   "family_on_shared_training_families": {
     "DoS/DDoS": {
       "precision": 1.0,
-      "recall": 0.3168077676382836,
-      "f1-score": 0.48117542351148723,
+      "recall": 0.6162901104838485,
+      "f1-score": 0.7625983806822372,
       "support": 251711.0
     },
     "UNKNOWN_ANOMALY": {
@@ -125,21 +125,21 @@
       "support": 0.0
     },
     "micro avg": {
-      "precision": 0.365034606511151,
-      "recall": 0.3168077676382836,
-      "f1-score": 0.33921564040011315,
+      "precision": 0.7028544243577545,
+      "recall": 0.6162901104838485,
+      "f1-score": 0.6567320250369904,
       "support": 251711.0
     },
     "macro avg": {
       "precision": 0.5,
-      "recall": 0.1584038838191418,
-      "f1-score": 0.24058771175574362,
+      "recall": 0.30814505524192426,
+      "f1-score": 0.3812991903411186,
       "support": 251711.0
     },
     "weighted avg": {
       "precision": 1.0,
-      "recall": 0.3168077676382836,
-      "f1-score": 0.48117542351148723,
+      "recall": 0.6162901104838485,
+      "f1-score": 0.7625983806822372,
       "support": 251711.0
     }
   },
@@ -157,7 +157,7 @@
     "fraction_of_detected_unseen_attacks_sent_to_unknown": 1.0
   },
   "family_confidence_mean": 0.8012081583628153,
-  "unknown_anomaly_count": 138803,
+  "unknown_anomaly_count": 66144,
   "samples": 691390,
   "status": "complete",
   "model_version": "ebb7f4efdd3dc064",
@@ -321,8 +321,8 @@
       "recall_at_fixed_fpr": 0.044786617402799905,
       "fixed_fpr_target": 0.01,
       "false_positive_rate": 0.00999,
-      "roc_auc": 0.7611605083937831,
-      "pr_auc": 0.7100775268713515,
+      "roc_auc": 0.7611605146223857,
+      "pr_auc": 0.710077517869319,
       "confusion_matrix": [
         [
           198002,
@@ -399,13 +399,13 @@
     }
   },
   "timings": {
-    "load_inner_training_seconds": 9.098684399999911,
-    "inner_grouped_cv_seconds": 434.0864223999961,
-    "final_outer_fit_seconds": 329.81672469999467,
-    "outer_day_scoring_seconds": 18.04866050000419
+    "load_inner_training_seconds": 7.355600200011395,
+    "inner_grouped_cv_seconds": 566.0743988000031,
+    "final_outer_fit_seconds": 1179.2576668999973,
+    "outer_day_scoring_seconds": 38.993862900009844
   },
-  "elapsed_seconds": 791.3514891000086,
+  "elapsed_seconds": 1793.0909146999766,
   "run_id": "ab5419d08a3970284ab1e681f19c59afe666b03546191f2184afc7496d6daf1d",
   "cache_key": "180b5b22ba46b2cbaf9c",
-  "finished_at_epoch": 1796344428.7142937
+  "finished_at_epoch": 1796365601.9335277
 }

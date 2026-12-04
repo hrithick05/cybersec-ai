@@ -42,10 +42,12 @@ class Detector:
         verify_artifacts: bool = True,
         dlq: Any | None = None,
         window_store: StreamingSourceWindowFeatures | None = None,
+        drift_observer: Any | None = None,
     ):
         self.model_path = Path(model_path)
         self.verify_artifacts = verify_artifacts
         self.dlq = dlq
+        self.drift_observer = drift_observer
         self.bundle: dict[str, Any] | None = None
         self.artifact_verified = False
         self.degraded = False
@@ -403,6 +405,15 @@ class Detector:
                 raw_score.reshape(-1, 1)
             )[0, 1]
         )
+        if self.drift_observer is not None:
+            try:
+                self.drift_observer.observe(
+                    feature_names=selected_names,
+                    values=np.asarray(transformed[0], dtype=np.float64),
+                    score=attack_probability,
+                )
+            except Exception:  # noqa: BLE001 - drift must never break serving
+                logger.exception("Drift observer failed")
         points = self.bundle.get("operating_points") or {}
         hp = points.get("high_precision") or {}
         hr = points.get("high_recall") or {}

@@ -20,8 +20,21 @@ from detector.features import WINDOW_FEATURE_NAMES, WINDOW_RATIO_FEATURE_NAMES
 
 
 PERMUTATION_SAMPLE_LIMIT = 20_000
-MODES = ("full", "none", "ratios_only")
+MODES = ("full", "none", "ratios_only", "log_capped")
 PERMUTATION_AUDIT_VERSION = 2
+SCORE_DUMP_DIRNAME = "scores"
+FPR_TARGETS = (0.01, 0.05)
+
+
+def _recall_at_fpr(
+    scores: np.ndarray, truth: np.ndarray, target_fpr: float
+) -> float | None:
+    benign = scores[truth == "benign"]
+    attack = scores[truth == "attack"]
+    if len(benign) == 0 or len(attack) == 0:
+        return None
+    threshold = float(np.quantile(benign, 1.0 - target_fpr))
+    return float(np.mean(attack >= threshold))
 
 
 def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
@@ -271,6 +284,24 @@ def _evaluate_day(
             "roc_auc": None,
             "pr_auc": None,
         })
+    recall_at_fpr = {
+        f"fpr_{target}": _recall_at_fpr(scores, test["y_binary"], target)
+        for target in FPR_TARGETS
+    }
+    score_path = (
+        Path(__file__).resolve().parents[1]
+        / "results" / "window_ablation" / SCORE_DUMP_DIRNAME
+        / f"{mode}_{day}.npz"
+    )
+    score_path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(
+        score_path,
+        scores=scores.astype(np.float32),
+        y_binary=(test["y_binary"] == "attack").astype(np.int8),
+        y_family=test["y_family"],
+        group_ids=test["group_ids"],
+        timestamps=test["timestamps"],
+    )
     feature_names = list(bundle["preprocessor"].feature_names_)
     return {
         "status": "complete",
@@ -292,6 +323,8 @@ def _evaluate_day(
                 "recall", "precision", "false_positive_rate", "roc_auc", "pr_auc"
             )
         },
+        "recall_at_fpr": recall_at_fpr,
+        "scores_file": str(score_path),
         "selected_features": feature_names,
         "importance_audit": _feature_importance(bundle, test, config),
         "source_ip_audit": _source_ip_audit(
