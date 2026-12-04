@@ -1,0 +1,15 @@
+rule:
+  id: AEG-004
+  version: 1
+  name: Synthetic web shell detection
+  threat_class: web_shell
+  attack_ids: ["T1505.003", "T1190"]
+  event_types: [flow, dns, http, auth, ids_alert, host, cloud, email]
+  condition:
+    type: threshold
+    count_gte: 1
+    window_seconds: 300
+  severity: MEDIUM
+  confidence: 0.75
+  false_positive_notes: Requires analyst context and allowlist review
+  enabled: true

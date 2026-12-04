@@ -1,0 +1,15 @@
+rule:
+  id: AEG-017
+  version: 1
+  name: Synthetic cloud api abuse detection
+  threat_class: cloud_api_abuse
+  attack_ids: ["T1078.004", "T1530", "T1496"]
+  event_types: [flow, dns, http, auth, ids_alert, host, cloud, email]
+  condition:
+    type: threshold
+    count_gte: 1
+    window_seconds: 300
+  severity: MEDIUM
+  confidence: 0.75
+  false_positive_notes: Requires analyst context and allowlist review
+  enabled: true

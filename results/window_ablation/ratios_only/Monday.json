@@ -1,0 +1,127 @@
+{
+  "status": "complete",
+  "run_id": "f237f00df9689f1fe71ee7192e7ffadd38011c3230e977b8e9ce0f09974d4df0",
+  "outer_day": "Monday",
+  "window_feature_mode": "ratios_only",
+  "model": "random_forest",
+  "threshold": 0.9186607106768979,
+  "training_days": [
+    "Friday",
+    "Thursday",
+    "Tuesday",
+    "Wednesday"
+  ],
+  "support": {
+    "attack": 0,
+    "benign": 529450,
+    "eligible_for_mean": false,
+    "outer_rows": 529450
+  },
+  "metrics": {
+    "recall": null,
+    "precision": null,
+    "false_positive_rate": 0.003620738502219284,
+    "roc_auc": null,
+    "pr_auc": null
+  },
+  "selected_features": [
+    "window_hosts_per_flow",
+    "window_ports_per_flow",
+    "window_short_flow_share",
+    "ratio_fwd_bwd_bytes",
+    "packet_length_variance",
+    "packet_length_mean",
+    "init_win_bytes_forward",
+    "total_length_of_fwd_packets",
+    "window_rst_or_no_reply_share",
+    "bwd_packet_length_max",
+    "fwd_packet_length_max",
+    "fwd_packet_length_mean",
+    "init_win_bytes_backward",
+    "flow_bytes_s",
+    "bwd_header_length",
+    "flow_duration",
+    "bwd_packets_s",
+    "bwd_iat_max",
+    "fwd_header_length",
+    "protocol",
+    "ratio_fwd_bwd_packets",
+    "flow_packets_s",
+    "bwd_iat_total",
+    "min_packet_length",
+    "fwd_packet_length_min",
+    "bwd_iat_mean",
+    "fwd_iat_mean",
+    "flow_iat_mean",
+    "bwd_packet_length_min",
+    "flow_iat_std",
+    "fwd_iat_std",
+    "total_fwd_packets",
+    "bwd_iat_min",
+    "act_data_pkt_fwd",
+    "active_min",
+    "active_mean",
+    "active_max",
+    "flow_iat_min",
+    "bwd_iat_std",
+    "idle_mean"
+  ],
+  "importance_audit": {
+    "method": "held-out attack-class ROC-AUC permutation importance",
+    "permutation_audit_version": 2,
+    "sample_rows": 20000,
+    "top_model_importance": [
+      {
+        "feature": "window_hosts_per_flow",
+        "importance": 0.2369459713161826
+      },
+      {
+        "feature": "window_ports_per_flow",
+        "importance": 0.06362815881996223
+      },
+      {
+        "feature": "fwd_packet_length_min",
+        "importance": 0.060926899990932905
+      },
+      {
+        "feature": "init_win_bytes_backward",
+        "importance": 0.05412084352923805
+      },
+      {
+        "feature": "init_win_bytes_forward",
+        "importance": 0.052669919212425795
+      },
+      {
+        "feature": "bwd_packet_length_max",
+        "importance": 0.05157015446068074
+      },
+      {
+        "feature": "min_packet_length",
+        "importance": 0.04674251665265919
+      },
+      {
+        "feature": "fwd_packet_length_mean",
+        "importance": 0.04308619277828046
+      },
+      {
+        "feature": "packet_length_variance",
+        "importance": 0.0369877227856373
+      },
+      {
+        "feature": "protocol",
+        "importance": 0.035470854605156484
+      }
+    ],
+    "window_permutation_importance": [],
+    "permutation_skipped_reason": "held-out sample contains one class"
+  },
+  "source_ip_audit": {
+    "unique_source_ips": 8234,
+    "source_ips_with_attack_and_benign_flows": 0,
+    "attack_flows_from_shared_source_ips": 0,
+    "benign_flows_from_shared_source_ips": 0,
+    "dominant_attacker_sources": []
+  },
+  "group_overlap": 0,
+  "elapsed_seconds": 673.9070000000065
+}

@@ -1,0 +1,15 @@
+rule:
+  id: AEG-016
+  version: 1
+  name: Synthetic valid account abuse detection
+  threat_class: valid_account_abuse
+  attack_ids: ["T1078", "T1074", "T1567"]
+  event_types: [flow, dns, http, auth, ids_alert, host, cloud, email]
+  condition:
+    type: threshold
+    count_gte: 1
+    window_seconds: 300
+  severity: MEDIUM
+  confidence: 0.75
+  false_positive_notes: Requires analyst context and allowlist review
+  enabled: true

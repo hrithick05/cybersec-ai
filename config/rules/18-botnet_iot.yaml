@@ -1,0 +1,15 @@
+rule:
+  id: AEG-018
+  version: 1
+  name: Synthetic botnet iot detection
+  threat_class: botnet_iot
+  attack_ids: ["T1583.005", "T1071", "T1110"]
+  event_types: [flow, dns, http, auth, ids_alert, host, cloud, email]
+  condition:
+    type: threshold
+    count_gte: 1
+    window_seconds: 300
+  severity: MEDIUM
+  confidence: 0.75
+  false_positive_notes: Requires analyst context and allowlist review
+  enabled: true

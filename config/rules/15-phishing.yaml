@@ -1,0 +1,15 @@
+rule:
+  id: AEG-015
+  version: 1
+  name: Synthetic phishing detection
+  threat_class: phishing
+  attack_ids: ["T1566", "T1204"]
+  event_types: [flow, dns, http, auth, ids_alert, host, cloud, email]
+  condition:
+    type: threshold
+    count_gte: 1
+    window_seconds: 300
+  severity: MEDIUM
+  confidence: 0.75
+  false_positive_notes: Requires analyst context and allowlist review
+  enabled: true

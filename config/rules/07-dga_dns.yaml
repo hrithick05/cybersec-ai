@@ -1,0 +1,15 @@
+rule:
+  id: AEG-007
+  version: 1
+  name: Synthetic dga dns detection
+  threat_class: dga_dns
+  attack_ids: ["T1568.002", "T1071.004", "T1572"]
+  event_types: [flow, dns, http, auth, ids_alert, host, cloud, email]
+  condition:
+    type: threshold
+    count_gte: 1
+    window_seconds: 300
+  severity: MEDIUM
+  confidence: 0.75
+  false_positive_notes: Requires analyst context and allowlist review
+  enabled: true

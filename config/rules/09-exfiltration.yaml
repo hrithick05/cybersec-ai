@@ -1,0 +1,15 @@
+rule:
+  id: AEG-009
+  version: 1
+  name: Synthetic exfiltration detection
+  threat_class: exfiltration
+  attack_ids: ["T1041", "T1048", "T1567", "T1030"]
+  event_types: [flow, dns, http, auth, ids_alert, host, cloud, email]
+  condition:
+    type: threshold
+    count_gte: 1
+    window_seconds: 300
+  severity: MEDIUM
+  confidence: 0.75
+  false_positive_notes: Requires analyst context and allowlist review
+  enabled: true

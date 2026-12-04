@@ -1,0 +1,211 @@
+{
+  "cache_key": "4aceb490b3810d408b6b",
+  "complete": true,
+  "cleaning_config": {
+    "chunk_size": 50000,
+    "sample_fraction": 0.02,
+    "seed": 20261201,
+    "feature_engineering_version": 2,
+    "label_cleaning_version": 1
+  },
+  "feature_names": [
+    "protocol",
+    "flow_duration",
+    "total_fwd_packets",
+    "total_backward_packets",
+    "total_length_of_fwd_packets",
+    "total_length_of_bwd_packets",
+    "fwd_packet_length_max",
+    "fwd_packet_length_min",
+    "fwd_packet_length_mean",
+    "fwd_packet_length_std",
+    "bwd_packet_length_max",
+    "bwd_packet_length_min",
+    "bwd_packet_length_mean",
+    "bwd_packet_length_std",
+    "flow_bytes_s",
+    "flow_packets_s",
+    "flow_iat_mean",
+    "flow_iat_std",
+    "flow_iat_max",
+    "flow_iat_min",
+    "fwd_iat_total",
+    "fwd_iat_mean",
+    "fwd_iat_std",
+    "fwd_iat_max",
+    "fwd_iat_min",
+    "bwd_iat_total",
+    "bwd_iat_mean",
+    "bwd_iat_std",
+    "bwd_iat_max",
+    "bwd_iat_min",
+    "fwd_psh_flags",
+    "bwd_psh_flags",
+    "fwd_urg_flags",
+    "bwd_urg_flags",
+    "fwd_header_length",
+    "bwd_header_length",
+    "fwd_packets_s",
+    "bwd_packets_s",
+    "min_packet_length",
+    "max_packet_length",
+    "packet_length_mean",
+    "packet_length_std",
+    "packet_length_variance",
+    "fin_flag_count",
+    "syn_flag_count",
+    "rst_flag_count",
+    "psh_flag_count",
+    "ack_flag_count",
+    "urg_flag_count",
+    "cwe_flag_count",
+    "ece_flag_count",
+    "down_up_ratio",
+    "average_packet_size",
+    "avg_fwd_segment_size",
+    "avg_bwd_segment_size",
+    "fwd_header_length_1",
+    "fwd_avg_bytes_bulk",
+    "fwd_avg_packets_bulk",
+    "fwd_avg_bulk_rate",
+    "bwd_avg_bytes_bulk",
+    "bwd_avg_packets_bulk",
+    "bwd_avg_bulk_rate",
+    "subflow_fwd_packets",
+    "subflow_fwd_bytes",
+    "subflow_bwd_packets",
+    "subflow_bwd_bytes",
+    "init_win_bytes_forward",
+    "init_win_bytes_backward",
+    "act_data_pkt_fwd",
+    "min_seg_size_forward",
+    "active_mean",
+    "active_std",
+    "active_max",
+    "active_min",
+    "idle_mean",
+    "idle_std",
+    "idle_max",
+    "idle_min",
+    "ratio_fwd_bwd_packets",
+    "ratio_fwd_bwd_bytes",
+    "ratio_fwd_bytes_per_packet",
+    "ratio_bwd_bytes_per_packet",
+    "ratio_syn_ack",
+    "ratio_flag_activity",
+    "window_flow_count",
+    "window_distinct_dst_ports",
+    "window_distinct_dst_ips",
+    "window_short_flow_share",
+    "window_rst_or_no_reply_share",
+    "window_mean_packets",
+    "window_mean_bytes",
+    "window_syn_only_flow_count",
+    "window_same_service_flow_count"
+  ],
+  "files_by_day": {
+    "Friday": {
+      "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv": {
+        "chunks": [
+          "Friday\\Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00000.npz",
+          "Friday\\Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00001.npz",
+          "Friday\\Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00002.npz",
+          "Friday\\Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00003.npz",
+          "Friday\\Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00004.npz"
+        ]
+      },
+      "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv": {
+        "chunks": [
+          "Friday\\Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00000.npz",
+          "Friday\\Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00001.npz",
+          "Friday\\Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00002.npz",
+          "Friday\\Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00003.npz",
+          "Friday\\Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00004.npz",
+          "Friday\\Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00005.npz"
+        ]
+      },
+      "Friday-WorkingHours-Morning.pcap_ISCX.csv": {
+        "chunks": [
+          "Friday\\Friday-WorkingHours-Morning.pcap_ISCX_00000.npz",
+          "Friday\\Friday-WorkingHours-Morning.pcap_ISCX_00001.npz",
+          "Friday\\Friday-WorkingHours-Morning.pcap_ISCX_00002.npz",
+          "Friday\\Friday-WorkingHours-Morning.pcap_ISCX_00003.npz"
+        ]
+      }
+    },
+    "Monday": {
+      "Monday-WorkingHours.pcap_ISCX.csv": {
+        "chunks": [
+          "Monday\\Monday-WorkingHours.pcap_ISCX_00000.npz",
+          "Monday\\Monday-WorkingHours.pcap_ISCX_00001.npz",
+          "Monday\\Monday-WorkingHours.pcap_ISCX_00002.npz",
+          "Monday\\Monday-WorkingHours.pcap_ISCX_00003.npz",
+          "Monday\\Monday-WorkingHours.pcap_ISCX_00004.npz",
+          "Monday\\Monday-WorkingHours.pcap_ISCX_00005.npz",
+          "Monday\\Monday-WorkingHours.pcap_ISCX_00006.npz",
+          "Monday\\Monday-WorkingHours.pcap_ISCX_00007.npz",
+          "Monday\\Monday-WorkingHours.pcap_ISCX_00008.npz",
+          "Monday\\Monday-WorkingHours.pcap_ISCX_00009.npz",
+          "Monday\\Monday-WorkingHours.pcap_ISCX_00010.npz"
+        ]
+      }
+    },
+    "Thursday": {
+      "Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv": {
+        "chunks": [
+          "Thursday\\Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00000.npz",
+          "Thursday\\Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00001.npz",
+          "Thursday\\Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00002.npz",
+          "Thursday\\Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00003.npz",
+          "Thursday\\Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00004.npz",
+          "Thursday\\Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00005.npz"
+        ]
+      },
+      "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv": {
+        "chunks": [
+          "Thursday\\Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00000.npz",
+          "Thursday\\Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00001.npz",
+          "Thursday\\Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00002.npz",
+          "Thursday\\Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00003.npz"
+        ]
+      }
+    },
+    "Tuesday": {
+      "Tuesday-WorkingHours.pcap_ISCX.csv": {
+        "chunks": [
+          "Tuesday\\Tuesday-WorkingHours.pcap_ISCX_00000.npz",
+          "Tuesday\\Tuesday-WorkingHours.pcap_ISCX_00001.npz",
+          "Tuesday\\Tuesday-WorkingHours.pcap_ISCX_00002.npz",
+          "Tuesday\\Tuesday-WorkingHours.pcap_ISCX_00003.npz",
+          "Tuesday\\Tuesday-WorkingHours.pcap_ISCX_00004.npz",
+          "Tuesday\\Tuesday-WorkingHours.pcap_ISCX_00005.npz",
+          "Tuesday\\Tuesday-WorkingHours.pcap_ISCX_00006.npz",
+          "Tuesday\\Tuesday-WorkingHours.pcap_ISCX_00007.npz",
+          "Tuesday\\Tuesday-WorkingHours.pcap_ISCX_00008.npz"
+        ]
+      }
+    },
+    "Wednesday": {
+      "Wednesday-workingHours.pcap_ISCX.csv": {
+        "chunks": [
+          "Wednesday\\Wednesday-workingHours.pcap_ISCX_00000.npz",
+          "Wednesday\\Wednesday-workingHours.pcap_ISCX_00001.npz",
+          "Wednesday\\Wednesday-workingHours.pcap_ISCX_00002.npz",
+          "Wednesday\\Wednesday-workingHours.pcap_ISCX_00003.npz",
+          "Wednesday\\Wednesday-workingHours.pcap_ISCX_00004.npz",
+          "Wednesday\\Wednesday-workingHours.pcap_ISCX_00005.npz",
+          "Wednesday\\Wednesday-workingHours.pcap_ISCX_00006.npz",
+          "Wednesday\\Wednesday-workingHours.pcap_ISCX_00007.npz",
+          "Wednesday\\Wednesday-workingHours.pcap_ISCX_00008.npz",
+          "Wednesday\\Wednesday-workingHours.pcap_ISCX_00009.npz",
+          "Wednesday\\Wednesday-workingHours.pcap_ISCX_00010.npz",
+          "Wednesday\\Wednesday-workingHours.pcap_ISCX_00011.npz",
+          "Wednesday\\Wednesday-workingHours.pcap_ISCX_00012.npz",
+          "Wednesday\\Wednesday-workingHours.pcap_ISCX_00013.npz"
+        ]
+      }
+    }
+  },
+  "duplicate_rows_removed": 5779,
+  "elapsed_seconds": 64.53887020000002
+}

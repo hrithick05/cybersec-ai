@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aegismesh.local/contracts/normalized-event.schema.json",
+  "title": "NormalizedSecurityEvent",
+  "type": "object",
+  "required": ["schema_version", "event_id", "timestamp", "source", "event_type", "src", "dst"],
+  "properties": {
+    "schema_version": {"type": "string"},
+    "event_id": {"type": "string"},
+    "timestamp": {"type": "string", "format": "date-time"},
+    "source": {"type": "string"},
+    "event_type": {"enum": ["flow","dns","http","tls","auth","ids_alert","host","cloud","email"]},
+    "src": {"type": "object"},
+    "dst": {"type": "object"},
+    "protocol": {"type": "string"},
+    "direction": {"type": "string"},
+    "data": {"type": "object", "default": {}},
+    "features": {"type": "object", "additionalProperties": {"type":"number"}},
+    "labels": {"type": "object"},
+    "raw_ref": {"type": "string"}
+  }
+}

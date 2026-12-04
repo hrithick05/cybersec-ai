@@ -1,0 +1,248 @@
+{
+  "status": "complete",
+  "source_day": "Wednesday",
+  "target_day": "Friday",
+  "name": "A1 cross-day seen-family: Wednesday -> Friday",
+  "model": "extra_trees",
+  "grouped_inner_cv": "GroupKFold by source/day/5-minute flow burst",
+  "training_rows": 100011,
+  "target_rows": 541953,
+  "attack_support": 128025,
+  "seen_family": "DoS/DDoS",
+  "excluded_unseen_target_family_support": {
+    "Botnet": 1956,
+    "Recon": 158804
+  },
+  "ml_score_metrics": {
+    "accuracy": 0.9273184206010484,
+    "macro_f1": 0.9078008421687487,
+    "precision": 0.7692812482910735,
+    "recall": 0.9889162272993556,
+    "recall_at_fixed_fpr": 0.9652099199375122,
+    "fixed_fpr_target": 0.01,
+    "false_positive_rate": 0.09173334492955297,
+    "roc_auc": 0.9973948231918248,
+    "pr_auc": 0.9938160542395732,
+    "confusion_matrix": [
+      [
+        375957,
+        37971
+      ],
+      [
+        1419,
+        126606
+      ]
+    ],
+    "support": {
+      "benign": 413928,
+      "attack": 128025
+    },
+    "recall_ci95": [
+      0.9883278906563605,
+      0.9894752244352124
+    ],
+    "predicted_attack_count": 164577
+  },
+  "ml_recall_at_1pct_fpr": {
+    "recall": 0.9652099199375122,
+    "observed_fpr": 0.00972391333758528,
+    "threshold": 0.26421272775087845
+  },
+  "ml_recall_at_5pct_fpr": {
+    "recall": 0.9878695567272017,
+    "observed_fpr": 0.04677383506310276,
+    "threshold": 0.17135670727216568
+  },
+  "group_overlap": 0,
+  "target_threshold_selected_on_source_only": true,
+  "score_cache": {
+    "path": "results\\arrays\\23743dd615a27256\\Wednesday_to_Friday_extra_trees_db34aa5642b8.npz",
+    "array_shapes": {
+      "raw_scores": [
+        541953
+      ],
+      "calibrated_scores": [
+        541953
+      ]
+    },
+    "size_bytes": 1368923
+  },
+  "thresholds": {
+    "ml": 0.12869435063845922,
+    "score_weighted": 0.2786166145751118
+  },
+  "DoS_DDoS": {
+    "ml_only": {
+      "attack_family": "DoS/DDoS",
+      "support": 128025,
+      "recall": 0.9191876586604179,
+      "precision": 0.8365666920216963,
+      "false_positive_rate": 0.055541060281015055,
+      "recall_ci95": [
+        0.9176821129728006,
+        0.9206680492015769
+      ],
+      "predicted_count": 140669
+    },
+    "rules_only": {
+      "attack_family": "DoS/DDoS",
+      "support": 128025,
+      "recall": 0.0,
+      "precision": 0.0,
+      "false_positive_rate": 0.0,
+      "recall_ci95": [
+        0.0,
+        3.0004636275098184e-05
+      ],
+      "predicted_count": 0
+    },
+    "hybrid_or": {
+      "attack_family": "DoS/DDoS",
+      "support": 128025,
+      "recall": 0.006717438000390549,
+      "precision": 0.07557117750439367,
+      "false_positive_rate": 0.025415048027676312,
+      "recall_ci95": [
+        0.006284556490631462,
+        0.007179921037856929
+      ],
+      "predicted_count": 11380
+    },
+    "hybrid_score_weighted": {
+      "attack_family": "DoS/DDoS",
+      "support": 128025,
+      "recall": 0.006147236867799258,
+      "precision": 0.13993598862019915,
+      "false_positive_rate": 0.01168560715873292,
+      "recall_ci95": [
+        0.005733649155831063,
+        0.006590460324829922
+      ],
+      "predicted_count": 5624
+    }
+  },
+  "methods": {
+    "ml_only": {
+      "binary": {
+        "attack_support": 128025,
+        "benign_support": 413928,
+        "flagged_fraction": 0.3036739348246066,
+        "recall": 0.9889162272993556,
+        "precision": 0.7692812482910735,
+        "false_positive_rate": 0.09173334492955297,
+        "recall_ci95": [
+          0.9883278906563605,
+          0.9894752244352124
+        ],
+        "true_positive": 126606,
+        "false_positive": 37971
+      },
+      "per_family": [
+        {
+          "attack_family": "DoS/DDoS",
+          "support": 128025,
+          "recall": 0.9191876586604179,
+          "precision": 0.8365666920216963,
+          "false_positive_rate": 0.055541060281015055,
+          "recall_ci95": [
+            0.9176821129728006,
+            0.9206680492015769
+          ],
+          "predicted_count": 140669
+        }
+      ]
+    },
+    "rules_only": {
+      "binary": {
+        "attack_support": 128025,
+        "benign_support": 413928,
+        "flagged_fraction": 0.2991680090339937,
+        "recall": 0.9809568443663347,
+        "precision": 0.7745829093039751,
+        "false_positive_rate": 0.08829554898436442,
+        "recall_ci95": [
+          0.9801936075313346,
+          0.9816912193309765
+        ],
+        "true_positive": 125587,
+        "false_positive": 36548
+      },
+      "per_family": [
+        {
+          "attack_family": "DoS/DDoS",
+          "support": 128025,
+          "recall": 0.0,
+          "precision": 0.0,
+          "false_positive_rate": 0.0,
+          "recall_ci95": [
+            0.0,
+            3.0004636275098184e-05
+          ],
+          "predicted_count": 0
+        }
+      ]
+    },
+    "hybrid_or": {
+      "binary": {
+        "attack_support": 128025,
+        "benign_support": 413928,
+        "flagged_fraction": 0.3227715318487027,
+        "recall": 0.9889162272993556,
+        "precision": 0.7237647704471007,
+        "false_positive_rate": 0.11673769351191511,
+        "recall_ci95": [
+          0.9883278906563605,
+          0.9894752244352124
+        ],
+        "true_positive": 126606,
+        "false_positive": 48321
+      },
+      "per_family": [
+        {
+          "attack_family": "DoS/DDoS",
+          "support": 128025,
+          "recall": 0.006717438000390549,
+          "precision": 0.07557117750439367,
+          "false_positive_rate": 0.025415048027676312,
+          "recall_ci95": [
+            0.006284556490631462,
+            0.007179921037856929
+          ],
+          "predicted_count": 11380
+        }
+      ]
+    },
+    "hybrid_score_weighted": {
+      "binary": {
+        "attack_support": 128025,
+        "benign_support": 413928,
+        "flagged_fraction": 0.3024967109694014,
+        "recall": 0.9883460261667643,
+        "precision": 0.77182976594953,
+        "false_positive_rate": 0.0903683732436559,
+        "recall_ci95": [
+          0.987743314967672,
+          0.9889194320760735
+        ],
+        "true_positive": 126533,
+        "false_positive": 37406
+      },
+      "per_family": [
+        {
+          "attack_family": "DoS/DDoS",
+          "support": 128025,
+          "recall": 0.006147236867799258,
+          "precision": 0.13993598862019915,
+          "false_positive_rate": 0.01168560715873292,
+          "recall_ci95": [
+            0.005733649155831063,
+            0.006590460324829922
+          ],
+          "predicted_count": 5624
+        }
+      ]
+    }
+  },
+  "run_key": "23743dd615a272568f7016f4739b1b08f5809292cb1ca43ecd06d52cb35e46a0",
+  "elapsed_seconds": 109.5
+}

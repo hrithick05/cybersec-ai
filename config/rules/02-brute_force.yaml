@@ -1,0 +1,15 @@
+rule:
+  id: AEG-002
+  version: 1
+  name: Synthetic brute force detection
+  threat_class: brute_force
+  attack_ids: ["T1110.001", "T1110.003", "T1110.004"]
+  event_types: [flow, dns, http, auth, ids_alert, host, cloud, email]
+  condition:
+    type: threshold
+    count_gte: 1
+    window_seconds: 300
+  severity: MEDIUM
+  confidence: 0.75
+  false_positive_notes: Requires analyst context and allowlist review
+  enabled: true

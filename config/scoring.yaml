@@ -1,0 +1,13 @@
+weights:
+  rule: 0.35
+  behavioral: 0.25
+  ml: 0.20
+  ueba: 0.15
+  intel: 0.15
+agreement_bonus: 0.12
+intel_multiplier: 1.15
+thresholds:
+  low: 20
+  medium: 40
+  high: 65
+  critical: 85

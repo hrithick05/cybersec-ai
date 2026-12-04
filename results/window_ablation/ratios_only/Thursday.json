@@ -1,0 +1,202 @@
+{
+  "status": "complete",
+  "run_id": "f237f00df9689f1fe71ee7192e7ffadd38011c3230e977b8e9ce0f09974d4df0",
+  "outer_day": "Thursday",
+  "window_feature_mode": "ratios_only",
+  "model": "random_forest",
+  "threshold": 0.7018455037156219,
+  "training_days": [
+    "Friday",
+    "Monday",
+    "Tuesday",
+    "Wednesday"
+  ],
+  "support": {
+    "attack": 2216,
+    "benign": 456267,
+    "eligible_for_mean": true,
+    "outer_rows": 458483
+  },
+  "metrics": {
+    "recall": 0.4368231046931408,
+    "precision": 0.014094350611531742,
+    "false_positive_rate": 0.1484043334275764,
+    "roc_auc": 0.8482278602047875,
+    "pr_auc": 0.01626932954057396
+  },
+  "selected_features": [
+    "window_hosts_per_flow",
+    "window_ports_per_flow",
+    "window_short_flow_share",
+    "ratio_fwd_bwd_bytes",
+    "init_win_bytes_forward",
+    "packet_length_variance",
+    "packet_length_mean",
+    "total_length_of_fwd_packets",
+    "window_rst_or_no_reply_share",
+    "fwd_packet_length_max",
+    "bwd_packet_length_max",
+    "fwd_packet_length_mean",
+    "init_win_bytes_backward",
+    "bwd_header_length",
+    "flow_bytes_s",
+    "flow_duration",
+    "bwd_packets_s",
+    "fwd_packet_length_min",
+    "min_packet_length",
+    "protocol",
+    "bwd_iat_max",
+    "fwd_header_length",
+    "ratio_fwd_bwd_packets",
+    "bwd_iat_total",
+    "flow_packets_s",
+    "bwd_iat_mean",
+    "fwd_iat_mean",
+    "bwd_packet_length_min",
+    "flow_iat_mean",
+    "flow_iat_std",
+    "total_fwd_packets",
+    "fwd_iat_std",
+    "bwd_iat_min",
+    "act_data_pkt_fwd",
+    "active_min",
+    "active_mean",
+    "psh_flag_count",
+    "active_max",
+    "flow_iat_min",
+    "bwd_iat_std"
+  ],
+  "importance_audit": {
+    "method": "held-out attack-class ROC-AUC permutation importance; diagnostic only, never used for feature/model selection",
+    "permutation_audit_version": 2,
+    "permutation_scoring": "ROC-AUC using estimator.classes_ index for 'attack'; avoids the lexicographically last class default",
+    "sample_rows": 20000,
+    "permutation_baseline_roc_auc": 0.8484346754781475,
+    "top_model_importance": [
+      {
+        "feature": "window_hosts_per_flow",
+        "importance": 0.2280787551956516
+      },
+      {
+        "feature": "bwd_packet_length_min",
+        "importance": 0.079265862042789
+      },
+      {
+        "feature": "min_packet_length",
+        "importance": 0.07686561293084394
+      },
+      {
+        "feature": "init_win_bytes_backward",
+        "importance": 0.06815460227189431
+      },
+      {
+        "feature": "window_ports_per_flow",
+        "importance": 0.06048846043438608
+      },
+      {
+        "feature": "fwd_packet_length_min",
+        "importance": 0.047562205728629826
+      },
+      {
+        "feature": "init_win_bytes_forward",
+        "importance": 0.037890862184974186
+      },
+      {
+        "feature": "window_short_flow_share",
+        "importance": 0.03412850706642357
+      },
+      {
+        "feature": "packet_length_variance",
+        "importance": 0.032567684834975325
+      },
+      {
+        "feature": "packet_length_mean",
+        "importance": 0.03243062501687801
+      }
+    ],
+    "window_permutation_importance": [
+      {
+        "feature": "window_distinct_dst_ips",
+        "mean_roc_auc_drop": null,
+        "std_roc_auc_drop": null,
+        "reason": "not selected by the training-fold preprocessor"
+      },
+      {
+        "feature": "window_distinct_dst_ports",
+        "mean_roc_auc_drop": null,
+        "std_roc_auc_drop": null,
+        "reason": "not selected by the training-fold preprocessor"
+      },
+      {
+        "feature": "window_flow_count",
+        "mean_roc_auc_drop": null,
+        "std_roc_auc_drop": null,
+        "reason": "not selected by the training-fold preprocessor"
+      },
+      {
+        "feature": "window_hosts_per_flow",
+        "mean_roc_auc_drop": 0.1878388635870745,
+        "std_roc_auc_drop": 0.018895379490409394
+      },
+      {
+        "feature": "window_mean_bytes",
+        "mean_roc_auc_drop": null,
+        "std_roc_auc_drop": null,
+        "reason": "not selected by the training-fold preprocessor"
+      },
+      {
+        "feature": "window_mean_packets",
+        "mean_roc_auc_drop": null,
+        "std_roc_auc_drop": null,
+        "reason": "not selected by the training-fold preprocessor"
+      },
+      {
+        "feature": "window_ports_per_flow",
+        "mean_roc_auc_drop": 0.05690418652822241,
+        "std_roc_auc_drop": 0.0021796090789711364
+      },
+      {
+        "feature": "window_rst_or_no_reply_share",
+        "mean_roc_auc_drop": 0.019650215323605263,
+        "std_roc_auc_drop": 0.0039716552447334715
+      },
+      {
+        "feature": "window_same_service_flow_count",
+        "mean_roc_auc_drop": null,
+        "std_roc_auc_drop": null,
+        "reason": "not selected by the training-fold preprocessor"
+      },
+      {
+        "feature": "window_short_flow_share",
+        "mean_roc_auc_drop": 0.0668774852630896,
+        "std_roc_auc_drop": 0.0021753539575078275
+      },
+      {
+        "feature": "window_syn_only_flow_count",
+        "mean_roc_auc_drop": null,
+        "std_roc_auc_drop": null,
+        "reason": "not selected by the training-fold preprocessor"
+      }
+    ]
+  },
+  "source_ip_audit": {
+    "unique_source_ips": 7230,
+    "source_ips_with_attack_and_benign_flows": 2,
+    "attack_flows_from_shared_source_ips": 2216,
+    "benign_flows_from_shared_source_ips": 93678,
+    "dominant_attacker_sources": [
+      {
+        "source_id": "f9863b6fa829",
+        "attack_flows": 2180,
+        "benign_flows": 1088
+      },
+      {
+        "source_id": "7b4dffb4895e",
+        "attack_flows": 36,
+        "benign_flows": 92590
+      }
+    ]
+  },
+  "group_overlap": 0,
+  "elapsed_seconds": 636.875
+}

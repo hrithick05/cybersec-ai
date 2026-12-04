@@ -1,0 +1,32 @@
+{
+  "binary_estimators": 40,
+  "chunk_size": 50000,
+  "correlation_threshold": 0.95,
+  "evaluation_log": "results/evaluation.log",
+  "evaluation_protocols": [
+    "nested_leave_one_day_out",
+    "within_day_grouped_time_gap"
+  ],
+  "fallback_data_dir": "data/MachineLearningCVE",
+  "family_estimators": 100,
+  "final_holdout_day": "Wednesday",
+  "hyperparameter_search_trials": 2,
+  "lofo_max_family_estimators": 40,
+  "lofo_max_family_train_rows": 50000,
+  "lofo_preprocessor_fit_rows": 100000,
+  "max_candidate_models": 3,
+  "max_false_positive_rate": 0.01,
+  "max_hyperparameter_trials": 10,
+  "max_inner_cv_estimators": 40,
+  "max_outer_train_samples_per_day_family": 100000,
+  "max_samples_per_day_family": 50000,
+  "max_selected_features": 40,
+  "model_version": "3017d0c7a10d3913",
+  "near_constant_variance": 1e-08,
+  "outer_fit_estimators": 40,
+  "primary_data_dir": "data/TrafficLabelling",
+  "protocol_b_estimators": 60,
+  "seed": 20261201,
+  "smoke_fraction": 0.02,
+  "unknown_family_confidence": 0.35
+}

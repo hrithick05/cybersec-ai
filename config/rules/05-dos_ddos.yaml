@@ -1,0 +1,15 @@
+rule:
+  id: AEG-005
+  version: 1
+  name: Synthetic dos ddos detection
+  threat_class: dos_ddos
+  attack_ids: ["T1498.001", "T1498.002", "T1499.002", "T1499.003"]
+  event_types: [flow, dns, http, auth, ids_alert, host, cloud, email]
+  condition:
+    type: threshold
+    count_gte: 1
+    window_seconds: 300
+  severity: MEDIUM
+  confidence: 0.75
+  false_positive_notes: Requires analyst context and allowlist review
+  enabled: true

@@ -1,0 +1,917 @@
+{
+  "diagnostic_version": 11,
+  "status": "complete",
+  "run_key": "f5eb8ac8af6ffed2608bf5f4604054650f82fbc0db2cf25b14855fdfbad98d67",
+  "outer_day": "Tuesday",
+  "config": {
+    "inner_cap_per_day_family": 1000,
+    "outer_training_cap_per_day_family": 1000,
+    "target_false_positive_rate": 0.01,
+    "seed": 20261201,
+    "window_seconds": 60,
+    "burst_group_seconds": 300
+  },
+  "training_days": [
+    "Friday",
+    "Monday",
+    "Thursday",
+    "Wednesday"
+  ],
+  "stage1_model": "extra_trees",
+  "threshold": 0.920303882040639,
+  "support": {
+    "attack": 282,
+    "benign": 8626,
+    "eligible_for_mean": false,
+    "quantile_rows_sampled": 8908,
+    "total_outer_rows": 8908
+  },
+  "score_quantiles_5_50_95": {
+    "quantile_sample_limit_per_day": 200000,
+    "training_oof": {
+      "raw_benign": {
+        "values_5_50_95": [
+          0.0,
+          0.0,
+          0.15618369547654687
+        ],
+        "sample_rows": 4000
+      },
+      "raw_attack": {
+        "values_5_50_95": [
+          0.03284315311524496,
+          0.6152706193071107,
+          0.9043056541282234
+        ],
+        "sample_rows": 3090
+      },
+      "calibrated_benign": {
+        "values_5_50_95": [
+          0.07846184319484152,
+          0.07846184319484152,
+          0.3380816044330481
+        ],
+        "sample_rows": 4000
+      },
+      "calibrated_attack": {
+        "values_5_50_95": [
+          0.1103972949078687,
+          0.9899919936446643,
+          0.9996330141020641
+        ],
+        "sample_rows": 3090
+      }
+    },
+    "outer_day": {
+      "raw_benign": {
+        "values_5_50_95": [
+          0.0,
+          0.0,
+          0.13538955405170916
+        ],
+        "sample_rows": 8626
+      },
+      "raw_attack": {
+        "values_5_50_95": [
+          0.14251749345667164,
+          0.2217837051604047,
+          0.2687982796785053
+        ],
+        "sample_rows": 282
+      },
+      "calibrated_benign": {
+        "values_5_50_95": [
+          0.07846184319484152,
+          0.07846184319484152,
+          0.2869212829471185
+        ],
+        "sample_rows": 8626
+      },
+      "calibrated_attack": {
+        "values_5_50_95": [
+          0.3039370226356612,
+          0.520149015415168,
+          0.6502053398652735
+        ],
+        "sample_rows": 282
+      }
+    },
+    "rank_normalized_training_oof": {
+      "raw_benign": {
+        "values_5_50_95": [
+          0.0,
+          0.07123287671232877,
+          0.5044265796125574
+        ],
+        "sample_rows": 4000
+      },
+      "raw_attack": {
+        "values_5_50_95": [
+          0.0,
+          0.125,
+          0.7442596353908615
+        ],
+        "sample_rows": 3090
+      },
+      "calibrated_benign": {
+        "values_5_50_95": [
+          0.34587736214638953,
+          0.3829233356782064,
+          0.6215607649906548
+        ],
+        "sample_rows": 4000
+      },
+      "calibrated_attack": {
+        "values_5_50_95": [
+          0.34587736214638953,
+          0.411843438799067,
+          0.7378855019478702
+        ],
+        "sample_rows": 3090
+      }
+    },
+    "rank_normalized_outer_day": {
+      "raw_benign": {
+        "values_5_50_95": [
+          0.0,
+          0.08222930038677788,
+          0.24195045618502017
+        ],
+        "sample_rows": 8626
+      },
+      "raw_attack": {
+        "values_5_50_95": [
+          0.16666666666666666,
+          0.176455034921407,
+          0.42766807710390226
+        ],
+        "sample_rows": 282
+      },
+      "calibrated_benign": {
+        "values_5_50_95": [
+          0.34587736214638953,
+          0.38877823332418204,
+          0.476623151871893
+        ],
+        "sample_rows": 8626
+      },
+      "calibrated_attack": {
+        "values_5_50_95": [
+          0.43469281370249835,
+          0.4401049024918039,
+          0.5802282901288686
+        ],
+        "sample_rows": 282
+      }
+    }
+  },
+  "before": {
+    "binary": {
+      "accuracy": 0.9663224068253256,
+      "macro_f1": 0.49143640100479563,
+      "precision": 0.0,
+      "recall": 0.0,
+      "recall_at_fixed_fpr": 0.04964539007092199,
+      "fixed_fpr_target": 0.01,
+      "false_positive_rate": 0.0020867145838163693,
+      "roc_auc": 0.9760426584316261,
+      "pr_auc": 0.42704086573642597,
+      "confusion_matrix": [
+        [
+          8608,
+          18
+        ],
+        [
+          282,
+          0
+        ]
+      ],
+      "support": {
+        "benign": 8626,
+        "attack": 282
+      },
+      "recall_ci95": [
+        0.0,
+        0.013439124039399194
+      ],
+      "predicted_attack_count": 18
+    },
+    "recall_at_1pct_fpr": {
+      "recall": 0.04964539007092199,
+      "observed_fpr": 0.008578715511245073,
+      "threshold": 0.30154222204916675
+    },
+    "recall_at_5pct_fpr": {
+      "recall": 0.9645390070921985,
+      "observed_fpr": 0.049733364247623466,
+      "threshold": 0.1354643124720476
+    },
+    "roc_analysis": {
+      "recall_at_1pct_fpr": 0.04964539007092199,
+      "recall_at_5pct_fpr": 0.9645390070921985
+    },
+    "family_metrics": [
+      {
+        "attack_family": "BruteForce",
+        "support": 282,
+        "recall": 0.0,
+        "recall_ci95": [
+          0.0,
+          0.013439124039399194
+        ],
+        "precision": 0.0,
+        "false_positive_rate": 0.0,
+        "stage1_model_family_seen_in_training": false,
+        "stage1_binary_recall": 0.0,
+        "training_score_quantiles_calibrated_5_50_95": null,
+        "training_score_quantiles_raw_5_50_95": null,
+        "outer_score_quantiles_calibrated_5_50_95": {
+          "values_5_50_95": [
+            0.3039370226356612,
+            0.520149015415168,
+            0.6502053398652735
+          ],
+          "sample_rows": 282
+        },
+        "outer_score_quantiles_raw_5_50_95": {
+          "values_5_50_95": [
+            0.14251749345667164,
+            0.2217837051604047,
+            0.2687982796785053
+          ],
+          "sample_rows": 282
+        },
+        "recall_at_1pct_fpr_threshold": 0.04964539007092199,
+        "recall_at_5pct_fpr_threshold": 0.9645390070921985
+      }
+    ]
+  },
+  "flow_rule_methods": {
+    "score_weighted_policy": {
+      "ml_weight": 0.7,
+      "rule_weight": 0.3,
+      "threshold": 0.6459937181171108,
+      "threshold_source": "training-fold OOF combined scores at target FPR"
+    },
+    "methods": {
+      "ml_only": {
+        "binary": {
+          "attack_support": 282,
+          "benign_support": 8626,
+          "flagged_fraction": 0.002020655590480467,
+          "recall": 0.0,
+          "precision": 0.0,
+          "false_positive_rate": 0.0020867145838163693,
+          "recall_ci95": [
+            0.0,
+            0.013439124039399194
+          ],
+          "true_positive": 0,
+          "false_positive": 18
+        },
+        "per_family": [
+          {
+            "attack_family": "BruteForce",
+            "support": 282,
+            "recall": 0.0,
+            "precision": 0.0,
+            "false_positive_rate": 0.0,
+            "recall_ci95": [
+              0.0,
+              0.013439124039399194
+            ],
+            "predicted_count": 0
+          }
+        ]
+      },
+      "rules_only": {
+        "binary": {
+          "attack_support": 282,
+          "benign_support": 8626,
+          "flagged_fraction": 0.03367759317467445,
+          "recall": 0.0,
+          "precision": 0.0,
+          "false_positive_rate": 0.03477857639693949,
+          "recall_ci95": [
+            0.0,
+            0.013439124039399194
+          ],
+          "true_positive": 0,
+          "false_positive": 300
+        },
+        "per_family": [
+          {
+            "attack_family": "BruteForce",
+            "support": 282,
+            "recall": 0.0,
+            "precision": 0.0,
+            "false_positive_rate": 0.010665430095061441,
+            "recall_ci95": [
+              0.0,
+              0.013439124039399194
+            ],
+            "predicted_count": 92
+          }
+        ]
+      },
+      "hybrid_or": {
+        "binary": {
+          "attack_support": 282,
+          "benign_support": 8626,
+          "flagged_fraction": 0.035698248765154914,
+          "recall": 0.0,
+          "precision": 0.0,
+          "false_positive_rate": 0.036865290980755853,
+          "recall_ci95": [
+            0.0,
+            0.013439124039399194
+          ],
+          "true_positive": 0,
+          "false_positive": 318
+        },
+        "per_family": [
+          {
+            "attack_family": "BruteForce",
+            "support": 282,
+            "recall": 0.0,
+            "precision": 0.0,
+            "false_positive_rate": 0.010665430095061441,
+            "recall_ci95": [
+              0.0,
+              0.013439124039399194
+            ],
+            "predicted_count": 92
+          }
+        ]
+      },
+      "hybrid_score_weighted": {
+        "binary": {
+          "attack_support": 282,
+          "benign_support": 8626,
+          "flagged_fraction": 0.00224517287831163,
+          "recall": 0.0,
+          "precision": 0.0,
+          "false_positive_rate": 0.002318571759795966,
+          "recall_ci95": [
+            0.0,
+            0.013439124039399194
+          ],
+          "true_positive": 0,
+          "false_positive": 20
+        },
+        "per_family": [
+          {
+            "attack_family": "BruteForce",
+            "support": 282,
+            "recall": 0.0,
+            "precision": 0.0,
+            "false_positive_rate": 0.0,
+            "recall_ci95": [
+              0.0,
+              0.013439124039399194
+            ],
+            "predicted_count": 0
+          }
+        ]
+      }
+    },
+    "rule_fired_counts": {
+      "syn_flood_rate": 0,
+      "scan_breadth": 21,
+      "brute_force_service_rate": 92,
+      "high_request_rate": 208
+    },
+    "rule_calibration": {
+      "policy": "training-only per-rule benign FPR calibration",
+      "target_fpr": 0.01,
+      "benign_rows": 4000,
+      "thresholds": {
+        "syn_flood_rate": 20.0,
+        "scan_breadth": 9.350001335144043,
+        "brute_force_service_rate": 1.9259260892868042,
+        "high_request_rate": 1247.0001220703125
+      },
+      "training_benign_fpr_by_rule": {
+        "syn_flood_rate": 0.0,
+        "scan_breadth": 0.00975,
+        "brute_force_service_rate": 0.00975,
+        "high_request_rate": 0.00925
+      }
+    }
+  },
+  "a1_lodo_seen_family": {
+    "family": "DoS/DDoS",
+    "eligible": false,
+    "reason": "Not a requested A1 day"
+  },
+  "a2_unseen_family_routing": {
+    "support": 282,
+    "fraction_flagged_stage1": 0.0,
+    "methods": {
+      "ml_only": {
+        "fraction_routed_unknown": 0.0,
+        "fraction_misclassified_known_family": 0.0
+      },
+      "rules_only": {
+        "fraction_routed_unknown": 0.0,
+        "fraction_misclassified_known_family": 0.0
+      },
+      "hybrid_or": {
+        "fraction_routed_unknown": 0.0,
+        "fraction_misclassified_known_family": 0.0
+      },
+      "hybrid_score_weighted": {
+        "fraction_routed_unknown": 0.0,
+        "fraction_misclassified_known_family": 0.0
+      }
+    },
+    "per_family": [
+      {
+        "attack_family": "BruteForce",
+        "support": 282,
+        "fraction_flagged_stage1": 0.0,
+        "methods": {
+          "ml_only": {
+            "fraction_routed_unknown": 0.0,
+            "fraction_misclassified_known_family": 0.0
+          },
+          "rules_only": {
+            "fraction_routed_unknown": 0.0,
+            "fraction_misclassified_known_family": 0.0
+          },
+          "hybrid_or": {
+            "fraction_routed_unknown": 0.0,
+            "fraction_misclassified_known_family": 0.0
+          },
+          "hybrid_score_weighted": {
+            "fraction_routed_unknown": 0.0,
+            "fraction_misclassified_known_family": 0.0
+          }
+        }
+      }
+    ],
+    "lofo_training_calibration": {
+      "policy": "LOFO training-family confidence threshold; threshold is just above the maximum per-family 95th percentile of held-out-family maximum probabilities",
+      "confidence_threshold": 0.9331800682366443,
+      "target_heldout_family_routing_rate": 0.95,
+      "family_model": "extra_trees_balanced",
+      "family_estimators": 16,
+      "family_train_row_cap": 50000,
+      "preprocessor_fit_rows": 100000,
+      "model_cache_dir": "C:\\Users\\hrith\\OneDrive\\Pictures\\Desktop\\cybersec-ai\\results\\smoke\\lofo_models",
+      "per_family": {
+        "DoS/DDoS": {
+          "support": 2000,
+          "maximum_confidence_p95": 0.9331800682366442,
+          "calibration_fraction_routed_unknown": 0.954
+        },
+        "Other attack": {
+          "support": 90,
+          "maximum_confidence_p95": 0.9093749999999998,
+          "calibration_fraction_routed_unknown": 0.9444444444444444
+        },
+        "Recon": {
+          "support": 1000,
+          "maximum_confidence_p95": 0.8709333068167195,
+          "calibration_fraction_routed_unknown": 0.999
+        }
+      },
+      "training_families": [
+        "DoS/DDoS",
+        "Other attack",
+        "Recon"
+      ],
+      "isolation_forest_threshold": 0.5951994548353151,
+      "methods": {
+        "support": 282,
+        "fraction_flagged_stage1": 0.0,
+        "methods": {
+          "lofo_confidence_only": {
+            "fraction_routed_unknown": 0.0,
+            "fraction_misclassified_known_family": 0.0
+          },
+          "lofo_confidence_plus_isolation_forest": {
+            "fraction_routed_unknown": 0.0,
+            "fraction_misclassified_known_family": 0.0
+          }
+        },
+        "per_family": [
+          {
+            "attack_family": "BruteForce",
+            "support": 282,
+            "fraction_flagged_stage1": 0.0,
+            "methods": {
+              "lofo_confidence_only": {
+                "fraction_routed_unknown": 0.0,
+                "fraction_misclassified_known_family": 0.0
+              },
+              "lofo_confidence_plus_isolation_forest": {
+                "fraction_routed_unknown": 0.0,
+                "fraction_misclassified_known_family": 0.0
+              }
+            }
+          }
+        ],
+        "seen_family_diagnostic": {
+          "support": 0,
+          "methods": {
+            "lofo_confidence_only": {
+              "fraction_routed_unknown": null,
+              "family_recall": null
+            },
+            "lofo_confidence_plus_isolation_forest": {
+              "fraction_routed_unknown": null,
+              "family_recall": null
+            }
+          }
+        }
+      }
+    }
+  },
+  "monday_benign_deployment_baseline": {
+    "policy": "deployment-baseline policy: p99 of Monday benign scores",
+    "threshold": 0.9536447375661596,
+    "reference_source": "Monday benign out-of-fold training scores",
+    "reference_rows": 1000,
+    "uses_scored_outer_day_as_reference": false,
+    "metrics": {
+      "accuracy": 0.9675572519083969,
+      "macro_f1": 0.4917555771096023,
+      "precision": 0.0,
+      "recall": 0.0,
+      "recall_at_fixed_fpr": 0.04964539007092199,
+      "fixed_fpr_target": 0.01,
+      "false_positive_rate": 0.000811500115928588,
+      "roc_auc": 0.9760426584316261,
+      "pr_auc": 0.42704086573642597,
+      "confusion_matrix": [
+        [
+          8619,
+          7
+        ],
+        [
+          282,
+          0
+        ]
+      ],
+      "support": {
+        "benign": 8626,
+        "attack": 282
+      },
+      "recall_ci95": [
+        0.0,
+        0.013439124039399194
+      ],
+      "predicted_attack_count": 7
+    }
+  },
+  "after_label_free_per_day_calibration": {
+    "calibration_name": "label-free per-day calibration",
+    "method": "Unlabeled outer-score 99th percentile; this limits alert volume to about 1% of all rows, not benign FPR.",
+    "threshold": 0.7229386359904675,
+    "binary": {
+      "accuracy": 0.96138302649304,
+      "macro_f1": 0.5277742847773397,
+      "precision": 0.15555555555555556,
+      "recall": 0.04964539007092199,
+      "recall_at_fixed_fpr": 0.04964539007092199,
+      "fixed_fpr_target": 0.01,
+      "false_positive_rate": 0.00881057268722467,
+      "roc_auc": 0.9760426584316261,
+      "pr_auc": 0.42704086573642597,
+      "confusion_matrix": [
+        [
+          8550,
+          76
+        ],
+        [
+          268,
+          14
+        ]
+      ],
+      "support": {
+        "benign": 8626,
+        "attack": 282
+      },
+      "recall_ci95": [
+        0.029799907953942082,
+        0.08159561511700612
+      ],
+      "predicted_attack_count": 90
+    },
+    "family_metrics": [
+      {
+        "attack_family": "BruteForce",
+        "support": 282,
+        "recall": 0.0,
+        "recall_ci95": [
+          0.0,
+          0.013439124039399194
+        ],
+        "precision": 0.0,
+        "false_positive_rate": 0.0,
+        "stage1_model_family_seen_in_training": false,
+        "stage1_binary_recall": 0.04964539007092199,
+        "training_score_quantiles_calibrated_5_50_95": null,
+        "training_score_quantiles_raw_5_50_95": null,
+        "outer_score_quantiles_calibrated_5_50_95": {
+          "values_5_50_95": [
+            0.3039370226356612,
+            0.520149015415168,
+            0.6502053398652735
+          ],
+          "sample_rows": 282
+        },
+        "outer_score_quantiles_raw_5_50_95": {
+          "values_5_50_95": [
+            0.14251749345667164,
+            0.2217837051604047,
+            0.2687982796785053
+          ],
+          "sample_rows": 282
+        },
+        "recall_at_1pct_fpr_threshold": 0.04964539007092199,
+        "recall_at_5pct_fpr_threshold": 0.9645390070921985
+      }
+    ]
+  },
+  "after_per_day_rank_normalization": {
+    "method": "Unlabeled empirical percentile ranks, fitted independently within each capture day before fold-fitted preprocessing.",
+    "stage1_model": "random_forest",
+    "threshold": 0.7028096154488228,
+    "binary": {
+      "accuracy": 0.968343062415806,
+      "macro_f1": 0.49195848066613435,
+      "precision": 0.0,
+      "recall": 0.0,
+      "recall_at_fixed_fpr": 0.19148936170212766,
+      "fixed_fpr_target": 0.01,
+      "false_positive_rate": 0.0,
+      "roc_auc": 0.9158892873762811,
+      "pr_auc": 0.30378786495399773,
+      "confusion_matrix": [
+        [
+          8626,
+          0
+        ],
+        [
+          282,
+          0
+        ]
+      ],
+      "support": {
+        "benign": 8626,
+        "attack": 282
+      },
+      "recall_ci95": [
+        0.0,
+        0.013439124039399194
+      ],
+      "predicted_attack_count": 0
+    },
+    "recall_at_1pct_fpr": {
+      "recall": 0.19148936170212766,
+      "observed_fpr": 0.006144215163459309,
+      "threshold": 0.34312170158807365
+    },
+    "recall_at_5pct_fpr": {
+      "recall": 0.20921985815602837,
+      "observed_fpr": 0.031532575933225136,
+      "threshold": 0.25978836825474033
+    },
+    "roc_analysis": {
+      "recall_at_1pct_fpr": 0.19148936170212766,
+      "recall_at_5pct_fpr": 0.20921985815602837
+    },
+    "family_metrics": [
+      {
+        "attack_family": "BruteForce",
+        "support": 282,
+        "recall": 0.0,
+        "recall_ci95": [
+          0.0,
+          0.013439124039399194
+        ],
+        "precision": 0.0,
+        "false_positive_rate": 0.0,
+        "stage1_model_family_seen_in_training": false,
+        "stage1_binary_recall": 0.0,
+        "training_score_quantiles_calibrated_5_50_95": null,
+        "training_score_quantiles_raw_5_50_95": null,
+        "outer_score_quantiles_calibrated_5_50_95": {
+          "values_5_50_95": [
+            0.43469281370249835,
+            0.4401049024918039,
+            0.5802282901288686
+          ],
+          "sample_rows": 282
+        },
+        "outer_score_quantiles_raw_5_50_95": {
+          "values_5_50_95": [
+            0.16666666666666666,
+            0.176455034921407,
+            0.42766807710390226
+          ],
+          "sample_rows": 282
+        },
+        "recall_at_1pct_fpr_threshold": 0.19148936170212766,
+        "recall_at_5pct_fpr_threshold": 0.20921985815602837
+      }
+    ]
+  },
+  "after_rank_normalization_and_label_free_calibration": {
+    "calibration_name": "label-free per-day calibration",
+    "threshold": 0.5488114149212568,
+    "binary": {
+      "accuracy": 0.9698024247867085,
+      "macro_f1": 0.6316993581084248,
+      "precision": 0.5714285714285714,
+      "recall": 0.18439716312056736,
+      "recall_at_fixed_fpr": 0.19148936170212766,
+      "fixed_fpr_target": 0.01,
+      "false_positive_rate": 0.004521214931602133,
+      "roc_auc": 0.9158892873762811,
+      "pr_auc": 0.30378786495399773,
+      "confusion_matrix": [
+        [
+          8587,
+          39
+        ],
+        [
+          230,
+          52
+        ]
+      ],
+      "support": {
+        "benign": 8626,
+        "attack": 282
+      },
+      "recall_ci95": [
+        0.1434814772033516,
+        0.233795700381801
+      ],
+      "predicted_attack_count": 91
+    },
+    "family_metrics": [
+      {
+        "attack_family": "BruteForce",
+        "support": 282,
+        "recall": 0.0,
+        "recall_ci95": [
+          0.0,
+          0.013439124039399194
+        ],
+        "precision": 0.0,
+        "false_positive_rate": 0.0,
+        "stage1_model_family_seen_in_training": false,
+        "stage1_binary_recall": 0.18439716312056736,
+        "training_score_quantiles_calibrated_5_50_95": null,
+        "training_score_quantiles_raw_5_50_95": null,
+        "outer_score_quantiles_calibrated_5_50_95": {
+          "values_5_50_95": [
+            0.43469281370249835,
+            0.4401049024918039,
+            0.5802282901288686
+          ],
+          "sample_rows": 282
+        },
+        "outer_score_quantiles_raw_5_50_95": {
+          "values_5_50_95": [
+            0.16666666666666666,
+            0.176455034921407,
+            0.42766807710390226
+          ],
+          "sample_rows": 282
+        },
+        "recall_at_1pct_fpr_threshold": 0.19148936170212766,
+        "recall_at_5pct_fpr_threshold": 0.20921985815602837
+      }
+    ]
+  },
+  "feature_shift": {
+    "selected_feature_count": 40,
+    "features_psi_ge_0_20": 22,
+    "fraction_psi_ge_0_20": 0.55,
+    "broad_shift_rule": "broad shift if >=20% of selected features have PSI >=0.20",
+    "broad_feature_shift": true,
+    "top_features": [
+      {
+        "feature": "window_flow_count",
+        "median_shift_in_training_iqr": -0.020376419231033675,
+        "psi": 6.5852931049408365
+      },
+      {
+        "feature": "window_same_service_flow_count",
+        "median_shift_in_training_iqr": -0.008613618002506162,
+        "psi": 4.312623466523143
+      },
+      {
+        "feature": "window_short_flow_share",
+        "median_shift_in_training_iqr": 0.12471093982458115,
+        "psi": 3.0482075260593144
+      },
+      {
+        "feature": "window_distinct_dst_ports",
+        "median_shift_in_training_iqr": 0.25,
+        "psi": 2.6432405837918687
+      },
+      {
+        "feature": "fwd_packet_length_min",
+        "median_shift_in_training_iqr": -0.0625,
+        "psi": 2.41782613836062
+      },
+      {
+        "feature": "min_packet_length",
+        "median_shift_in_training_iqr": -0.0625,
+        "psi": 2.3451047508432565
+      },
+      {
+        "feature": "packet_length_variance",
+        "median_shift_in_training_iqr": 0.03464568895031214,
+        "psi": 1.1581559845565725
+      },
+      {
+        "feature": "packet_length_mean",
+        "median_shift_in_training_iqr": 0.09084946179063991,
+        "psi": 1.0343709477300183
+      },
+      {
+        "feature": "fwd_packet_length_max",
+        "median_shift_in_training_iqr": 0.46511630609978155,
+        "psi": 0.8893118291076654
+      },
+      {
+        "feature": "bwd_packet_length_max",
+        "median_shift_in_training_iqr": 0.1180555577286416,
+        "psi": 0.865168858873764
+      }
+    ]
+  },
+  "causes": {
+    "under_500_attack_flows": true,
+    "unseen_families": [
+      "BruteForce"
+    ],
+    "unseen_families_after_rank_normalization": [
+      "BruteForce"
+    ],
+    "broad_unlabeled_feature_shift": true,
+    "threshold_or_score_shift_evidence": false,
+    "recall_gap_roc_1pct_minus_selected_threshold": 0.04964539007092199,
+    "interpretation": "ROC recall is descriptive only and does not change model selection or the scored threshold."
+  },
+  "group_overlap": 0,
+  "score_cache": {
+    "path": "results\\smoke\\arrays\\f5eb8ac8af6ffed2\\Tuesday_extra_trees_5781cd64faf4.npz",
+    "array_shapes": {
+      "raw_scores": [
+        8908
+      ],
+      "calibrated_scores": [
+        8908
+      ],
+      "family_predictions": [
+        8908
+      ]
+    },
+    "size_bytes": 36337
+  },
+  "rank_score_cache": {
+    "path": "results\\smoke\\arrays\\f5eb8ac8af6ffed2\\Tuesday_random_forest_5af5772405a5.npz",
+    "array_shapes": {
+      "raw_scores": [
+        8908
+      ],
+      "calibrated_scores": [
+        8908
+      ],
+      "family_predictions": [
+        8908
+      ]
+    },
+    "size_bytes": 24707
+  },
+  "score_cache_hit": false,
+  "timings_seconds": {
+    "load_training": 0.2894069000030868,
+    "feature_selection_and_grouped_validation": 6.698139699976309,
+    "threshold_tuning": 0.001854000031016767,
+    "load_outer_training": 0.2556834999995772,
+    "fit_outer_model": 2.1773792000021785,
+    "lofo_unknown_routing_calibration": 4.941369199994369,
+    "load_outer_day": 0.056749800001853146,
+    "score_outer_day": 0.02599239999835845,
+    "family_inference": 0.028004699997836724,
+    "label_free_threshold_calibration": 0.05885119999584276,
+    "rank_normalization": 0.1861124999995809,
+    "rank_feature_selection_and_grouped_validation": 6.214942699967651,
+    "rank_threshold_tuning": 0.0024211000272771344,
+    "fit_rank_normalized_outer_model": 2.4709580000053393,
+    "rank_family_inference": 0.038521900001796894,
+    "score_rank_normalized_outer_day": 0.02429019998817239,
+    "roc_analysis": 0.008023500005947426,
+    "family_metrics_and_quantiles": 0.14828969999507535
+  },
+  "histogram_path": "results\\smoke\\diagnose_Tuesday_benign_scores.png",
+  "elapsed_seconds": 24.04927209999005
+}

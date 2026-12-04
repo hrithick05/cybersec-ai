@@ -1,0 +1,1220 @@
+{
+  "diagnostic_version": 11,
+  "status": "complete",
+  "run_key": "23743dd615a272568f7016f4739b1b08f5809292cb1ca43ecd06d52cb35e46a0",
+  "outer_day": "Wednesday",
+  "config": {
+    "inner_cap_per_day_family": 50000,
+    "outer_training_cap_per_day_family": 100000,
+    "target_false_positive_rate": 0.01,
+    "seed": 20261201,
+    "window_seconds": 60,
+    "burst_group_seconds": 300
+  },
+  "training_days": [
+    "Friday",
+    "Monday",
+    "Thursday",
+    "Tuesday"
+  ],
+  "stage1_model": "lightgbm",
+  "threshold": 0.5496157923628403,
+  "support": {
+    "attack": 251722,
+    "benign": 439668,
+    "eligible_for_mean": true,
+    "quantile_rows_sampled": 200000,
+    "total_outer_rows": 691390
+  },
+  "score_quantiles_5_50_95": {
+    "quantile_sample_limit_per_day": 200000,
+    "training_oof": {
+      "raw_benign": {
+        "values_5_50_95": [
+          0.08172419382398266,
+          0.08595820929604814,
+          0.31923778964578053
+        ],
+        "sample_rows": 125728
+      },
+      "raw_attack": {
+        "values_5_50_95": [
+          0.11836750848792565,
+          0.3506922595221156,
+          0.6512825435717977
+        ],
+        "sample_rows": 74272
+      },
+      "calibrated_benign": {
+        "values_5_50_95": [
+          0.05517940621364265,
+          0.05799276286242132,
+          0.5290852066404855
+        ],
+        "sample_rows": 125728
+      },
+      "calibrated_attack": {
+        "values_5_50_95": [
+          0.08438381060854151,
+          0.6243512061044857,
+          0.98593909682267
+        ],
+        "sample_rows": 74272
+      }
+    },
+    "outer_day": {
+      "raw_benign": {
+        "values_5_50_95": [
+          0.08187815951163468,
+          0.08402297767867917,
+          0.10725842150839238
+        ],
+        "sample_rows": 127095
+      },
+      "raw_attack": {
+        "values_5_50_95": [
+          0.15331909917014763,
+          0.6998889917571847,
+          0.821938775539131
+        ],
+        "sample_rows": 72905
+      },
+      "calibrated_benign": {
+        "values_5_50_95": [
+          0.0552794212965954,
+          0.05669054172590482,
+          0.07429430638151596
+        ],
+        "sample_rows": 127095
+      },
+      "calibrated_attack": {
+        "values_5_50_95": [
+          0.12465164391580649,
+          0.9922732687115497,
+          0.9982988476066034
+        ],
+        "sample_rows": 72905
+      }
+    },
+    "rank_normalized_training_oof": {
+      "raw_benign": {
+        "values_5_50_95": [
+          0.0,
+          0.02467742396572654,
+          0.22090635811133197
+        ],
+        "sample_rows": 125728
+      },
+      "raw_attack": {
+        "values_5_50_95": [
+          0.0,
+          0.1,
+          0.545754618075914
+        ],
+        "sample_rows": 74272
+      },
+      "calibrated_benign": {
+        "values_5_50_95": [
+          0.2536898083410008,
+          0.2820914358734888,
+          0.5543451344198669
+        ],
+        "sample_rows": 125728
+      },
+      "calibrated_attack": {
+        "values_5_50_95": [
+          0.2536898083410008,
+          0.37947446914345734,
+          0.8933963685948273
+        ],
+        "sample_rows": 74272
+      }
+    },
+    "rank_normalized_outer_day": {
+      "raw_benign": {
+        "values_5_50_95": [
+          0.0,
+          0.025,
+          0.14492461515117583
+        ],
+        "sample_rows": 127095
+      },
+      "raw_attack": {
+        "values_5_50_95": [
+          0.0777437484114393,
+          0.2265119945314978,
+          0.5232528521081832
+        ],
+        "sample_rows": 72905
+      },
+      "calibrated_benign": {
+        "values_5_50_95": [
+          0.2536898083410008,
+          0.2824752253310299,
+          0.44325556554323087
+        ],
+        "sample_rows": 127095
+      },
+      "calibrated_attack": {
+        "values_5_50_95": [
+          0.3492178114001062,
+          0.5624624259552168,
+          0.8801415451279296
+        ],
+        "sample_rows": 72905
+      }
+    }
+  },
+  "before": {
+    "binary": {
+      "accuracy": 0.9542790610219991,
+      "macro_f1": 0.94921441691401,
+      "precision": 0.9972439468488372,
+      "recall": 0.8768442964858058,
+      "recall_at_fixed_fpr": 0.9262480037501688,
+      "fixed_fpr_target": 0.01,
+      "false_positive_rate": 0.0013874105006504908,
+      "roc_auc": 0.9973733160991685,
+      "pr_auc": 0.9958587011774691,
+      "confusion_matrix": [
+        [
+          439058,
+          610
+        ],
+        [
+          31001,
+          220721
+        ]
+      ],
+      "support": {
+        "benign": 439668,
+        "attack": 251722
+      },
+      "recall_ci95": [
+        0.8755548057175779,
+        0.8781222855993891
+      ],
+      "predicted_attack_count": 221331
+    },
+    "recall_at_1pct_fpr": {
+      "recall": 0.9262480037501688,
+      "observed_fpr": 0.009955238953028194,
+      "threshold": 0.1595385632159554
+    },
+    "recall_at_5pct_fpr": {
+      "recall": 0.9863023494172142,
+      "observed_fpr": 0.04796801222740795,
+      "threshold": 0.10768642113005422
+    },
+    "roc_analysis": {
+      "recall_at_1pct_fpr": 0.9262480037501688,
+      "recall_at_5pct_fpr": 0.9863023494172142
+    },
+    "family_metrics": [
+      {
+        "attack_family": "DoS/DDoS",
+        "support": 251711,
+        "recall": 0.3168077676382836,
+        "recall_ci95": [
+          0.3149931087923128,
+          0.3186280179337916
+        ],
+        "precision": 0.9993733864701607,
+        "false_positive_rate": 0.00011371932705451022,
+        "stage1_model_family_seen_in_training": true,
+        "stage1_binary_recall": 0.8768428872794594,
+        "training_score_quantiles_calibrated_5_50_95": {
+          "values_5_50_95": [
+            0.98593909682267,
+            0.98593909682267,
+            0.98593909682267
+          ],
+          "sample_rows": 31586
+        },
+        "training_score_quantiles_raw_5_50_95": {
+          "values_5_50_95": [
+            0.6512825435717977,
+            0.6512825435717977,
+            0.6512825435717977
+          ],
+          "sample_rows": 31586
+        },
+        "outer_score_quantiles_calibrated_5_50_95": {
+          "values_5_50_95": [
+            0.12465164391580649,
+            0.9922732687115497,
+            0.9982988476066034
+          ],
+          "sample_rows": 72899
+        },
+        "outer_score_quantiles_raw_5_50_95": {
+          "values_5_50_95": [
+            0.15331909917014763,
+            0.6998889917571847,
+            0.821938775539131
+          ],
+          "sample_rows": 72899
+        },
+        "recall_at_1pct_fpr_threshold": 0.9262447807207472,
+        "recall_at_5pct_fpr_threshold": 0.9863017508174057
+      },
+      {
+        "attack_family": "Heartbleed",
+        "support": 11,
+        "recall": 0.0,
+        "recall_ci95": [
+          0.0,
+          0.2588329669680317
+        ],
+        "precision": 0.0,
+        "false_positive_rate": 0.0,
+        "stage1_model_family_seen_in_training": false,
+        "stage1_binary_recall": 0.9090909090909091,
+        "training_score_quantiles_calibrated_5_50_95": null,
+        "training_score_quantiles_raw_5_50_95": null,
+        "outer_score_quantiles_calibrated_5_50_95": {
+          "values_5_50_95": [
+            0.29906963173497,
+            0.927107843654146,
+            0.927107843654146
+          ],
+          "sample_rows": 6
+        },
+        "outer_score_quantiles_raw_5_50_95": {
+          "values_5_50_95": [
+            0.23169838077041602,
+            0.5141577366676406,
+            0.5141577366676406
+          ],
+          "sample_rows": 6
+        },
+        "recall_at_1pct_fpr_threshold": 1.0,
+        "recall_at_5pct_fpr_threshold": 1.0
+      }
+    ]
+  },
+  "flow_rule_methods": {
+    "score_weighted_policy": {
+      "ml_weight": 0.7,
+      "rule_weight": 0.3,
+      "threshold": 0.4483376085820517,
+      "threshold_source": "training-fold OOF combined scores at target FPR"
+    },
+    "methods": {
+      "ml_only": {
+        "binary": {
+          "attack_support": 251722,
+          "benign_support": 439668,
+          "flagged_fraction": 0.3201246763765747,
+          "recall": 0.8768442964858058,
+          "precision": 0.9972439468488372,
+          "false_positive_rate": 0.0013874105006504908,
+          "recall_ci95": [
+            0.8755548057175779,
+            0.8781222855993891
+          ],
+          "true_positive": 220721,
+          "false_positive": 610
+        },
+        "per_family": [
+          {
+            "attack_family": "DoS/DDoS",
+            "support": 251711,
+            "recall": 0.3168077676382836,
+            "precision": 0.9993733864701607,
+            "false_positive_rate": 0.00011371932705451022,
+            "recall_ci95": [
+              0.3149931087923128,
+              0.3186280179337916
+            ],
+            "predicted_count": 79794
+          },
+          {
+            "attack_family": "Heartbleed",
+            "support": 11,
+            "recall": 0.0,
+            "precision": 0.0,
+            "false_positive_rate": 0.0,
+            "recall_ci95": [
+              0.0,
+              0.2588329669680317
+            ],
+            "predicted_count": 0
+          }
+        ]
+      },
+      "rules_only": {
+        "binary": {
+          "attack_support": 251722,
+          "benign_support": 439668,
+          "flagged_fraction": 0.34268502581755594,
+          "recall": 0.8638776110153265,
+          "precision": 0.917815041636946,
+          "false_positive_rate": 0.04428796273551862,
+          "recall_ci95": [
+            0.8625324467355842,
+            0.865211669396283
+          ],
+          "true_positive": 217457,
+          "false_positive": 19472
+        },
+        "per_family": [
+          {
+            "attack_family": "DoS/DDoS",
+            "support": 251711,
+            "recall": 0.0,
+            "precision": 0.0,
+            "false_positive_rate": 0.0,
+            "recall_ci95": [
+              0.0,
+              1.526115344820686e-05
+            ],
+            "predicted_count": 0
+          },
+          {
+            "attack_family": "Heartbleed",
+            "support": 11,
+            "recall": 0.0,
+            "precision": 0.0,
+            "false_positive_rate": 0.0,
+            "recall_ci95": [
+              0.0,
+              0.2588329669680317
+            ],
+            "predicted_count": 0
+          }
+        ]
+      },
+      "hybrid_or": {
+        "binary": {
+          "attack_support": 251722,
+          "benign_support": 439668,
+          "flagged_fraction": 0.35568492457223855,
+          "recall": 0.897414608178864,
+          "precision": 0.9185985515438135,
+          "false_positive_rate": 0.04552980885577299,
+          "recall_ci95": [
+            0.8962232409301943,
+            0.898593845946959
+          ],
+          "true_positive": 225899,
+          "false_positive": 20018
+        },
+        "per_family": [
+          {
+            "attack_family": "DoS/DDoS",
+            "support": 251711,
+            "recall": 0.004441601678114981,
+            "precision": 0.9876325088339223,
+            "false_positive_rate": 3.184141157526286e-05,
+            "recall_ci95": [
+              0.0041892797055874805,
+              0.004709049236161156
+            ],
+            "predicted_count": 1132
+          },
+          {
+            "attack_family": "Heartbleed",
+            "support": 11,
+            "recall": 0.0,
+            "precision": 0.0,
+            "false_positive_rate": 0.0,
+            "recall_ci95": [
+              0.0,
+              0.2588329669680317
+            ],
+            "predicted_count": 0
+          }
+        ]
+      },
+      "hybrid_score_weighted": {
+        "binary": {
+          "attack_support": 251722,
+          "benign_support": 439668,
+          "flagged_fraction": 0.3170366941957506,
+          "recall": 0.8685534041521996,
+          "precision": 0.9974360846000839,
+          "false_positive_rate": 0.001278237215353403,
+          "recall_ci95": [
+            0.8672278189439692,
+            0.8698677407518877
+          ],
+          "true_positive": 218634,
+          "false_positive": 562
+        },
+        "per_family": [
+          {
+            "attack_family": "DoS/DDoS",
+            "support": 251711,
+            "recall": 0.0032497586517871687,
+            "precision": 0.9831730769230769,
+            "false_positive_rate": 3.184141157526286e-05,
+            "recall_ci95": [
+              0.0030348730859731158,
+              0.0034798061809185187
+            ],
+            "predicted_count": 832
+          },
+          {
+            "attack_family": "Heartbleed",
+            "support": 11,
+            "recall": 0.0,
+            "precision": 0.0,
+            "false_positive_rate": 0.0,
+            "recall_ci95": [
+              0.0,
+              0.2588329669680317
+            ],
+            "predicted_count": 0
+          }
+        ]
+      }
+    },
+    "rule_fired_counts": {
+      "syn_flood_rate": 0,
+      "scan_breadth": 14333,
+      "brute_force_service_rate": 3089,
+      "high_request_rate": 224283
+    },
+    "rule_calibration": {
+      "policy": "training-only per-rule benign FPR calibration",
+      "target_fpr": 0.01,
+      "benign_rows": 200000,
+      "thresholds": {
+        "syn_flood_rate": 20.0,
+        "scan_breadth": 8.500000953674316,
+        "brute_force_service_rate": 1.933333396911621,
+        "high_request_rate": 1303.0001220703125
+      },
+      "training_benign_fpr_by_rule": {
+        "syn_flood_rate": 0.0,
+        "scan_breadth": 0.00995,
+        "brute_force_service_rate": 0.009985,
+        "high_request_rate": 0.0093
+      }
+    }
+  },
+  "a1_lodo_seen_family": {
+    "family": "DoS/DDoS",
+    "eligible": true,
+    "methods": {
+      "ml_only": {
+        "attack_family": "DoS/DDoS",
+        "support": 251711,
+        "recall": 0.3168077676382836,
+        "precision": 0.9993733864701607,
+        "false_positive_rate": 0.00011371932705451022,
+        "recall_ci95": [
+          0.3149931087923128,
+          0.3186280179337916
+        ],
+        "predicted_count": 79794
+      },
+      "rules_only": {
+        "attack_family": "DoS/DDoS",
+        "support": 251711,
+        "recall": 0.0,
+        "precision": 0.0,
+        "false_positive_rate": 0.0,
+        "recall_ci95": [
+          0.0,
+          1.526115344820686e-05
+        ],
+        "predicted_count": 0
+      },
+      "hybrid_or": {
+        "attack_family": "DoS/DDoS",
+        "support": 251711,
+        "recall": 0.004441601678114981,
+        "precision": 0.9876325088339223,
+        "false_positive_rate": 3.184141157526286e-05,
+        "recall_ci95": [
+          0.0041892797055874805,
+          0.004709049236161156
+        ],
+        "predicted_count": 1132
+      },
+      "hybrid_score_weighted": {
+        "attack_family": "DoS/DDoS",
+        "support": 251711,
+        "recall": 0.0032497586517871687,
+        "precision": 0.9831730769230769,
+        "false_positive_rate": 3.184141157526286e-05,
+        "recall_ci95": [
+          0.0030348730859731158,
+          0.0034798061809185187
+        ],
+        "predicted_count": 832
+      }
+    }
+  },
+  "a2_unseen_family_routing": {
+    "support": 11,
+    "fraction_flagged_stage1": 0.9090909090909091,
+    "methods": {
+      "ml_only": {
+        "fraction_routed_unknown": 0.9090909090909091,
+        "fraction_misclassified_known_family": 0.0
+      },
+      "rules_only": {
+        "fraction_routed_unknown": 0.0,
+        "fraction_misclassified_known_family": 0.0
+      },
+      "hybrid_or": {
+        "fraction_routed_unknown": 0.9090909090909091,
+        "fraction_misclassified_known_family": 0.0
+      },
+      "hybrid_score_weighted": {
+        "fraction_routed_unknown": 0.9090909090909091,
+        "fraction_misclassified_known_family": 0.0
+      }
+    },
+    "per_family": [
+      {
+        "attack_family": "Heartbleed",
+        "support": 11,
+        "fraction_flagged_stage1": 0.9090909090909091,
+        "methods": {
+          "ml_only": {
+            "fraction_routed_unknown": 0.9090909090909091,
+            "fraction_misclassified_known_family": 0.0
+          },
+          "rules_only": {
+            "fraction_routed_unknown": 0.0,
+            "fraction_misclassified_known_family": 0.0
+          },
+          "hybrid_or": {
+            "fraction_routed_unknown": 0.9090909090909091,
+            "fraction_misclassified_known_family": 0.0
+          },
+          "hybrid_score_weighted": {
+            "fraction_routed_unknown": 0.9090909090909091,
+            "fraction_misclassified_known_family": 0.0
+          }
+        }
+      }
+    ],
+    "lofo_training_calibration": {
+      "policy": "LOFO training-family confidence threshold; threshold is just above the maximum per-family 95th percentile of held-out-family maximum probabilities",
+      "confidence_threshold": 0.726582060659426,
+      "target_heldout_family_routing_rate": 0.95,
+      "family_model": "extra_trees_balanced",
+      "family_estimators": 40,
+      "family_train_row_cap": 50000,
+      "preprocessor_fit_rows": 100000,
+      "model_cache_dir": "C:\\Users\\hrith\\OneDrive\\Pictures\\Desktop\\cybersec-ai\\results\\lofo_models",
+      "per_family": {
+        "Botnet": {
+          "support": 1956,
+          "maximum_confidence_p95": 0.6805603734325445,
+          "calibration_fraction_routed_unknown": 0.9994887525562373
+        },
+        "BruteForce": {
+          "support": 13832,
+          "maximum_confidence_p95": 0.6249751237193492,
+          "calibration_fraction_routed_unknown": 0.9959514170040485
+        },
+        "DoS/DDoS": {
+          "support": 100000,
+          "maximum_confidence_p95": 0.5752546258656406,
+          "calibration_fraction_routed_unknown": 1.0
+        },
+        "Other attack": {
+          "support": 57,
+          "maximum_confidence_p95": 0.7265820606594259,
+          "calibration_fraction_routed_unknown": 0.9473684210526315
+        },
+        "Recon": {
+          "support": 100000,
+          "maximum_confidence_p95": 0.4749829489032038,
+          "calibration_fraction_routed_unknown": 0.99986
+        },
+        "WebAttack": {
+          "support": 2159,
+          "maximum_confidence_p95": 0.6117461898646998,
+          "calibration_fraction_routed_unknown": 0.9949050486336267
+        }
+      },
+      "training_families": [
+        "Botnet",
+        "BruteForce",
+        "DoS/DDoS",
+        "Other attack",
+        "Recon",
+        "WebAttack"
+      ],
+      "isolation_forest_threshold": 0.6064467659510077,
+      "methods": {
+        "support": 11,
+        "fraction_flagged_stage1": 0.9090909090909091,
+        "methods": {
+          "lofo_confidence_only": {
+            "fraction_routed_unknown": 0.9090909090909091,
+            "fraction_misclassified_known_family": 0.0
+          },
+          "lofo_confidence_plus_isolation_forest": {
+            "fraction_routed_unknown": 0.9090909090909091,
+            "fraction_misclassified_known_family": 0.0
+          }
+        },
+        "per_family": [
+          {
+            "attack_family": "Heartbleed",
+            "support": 11,
+            "fraction_flagged_stage1": 0.9090909090909091,
+            "methods": {
+              "lofo_confidence_only": {
+                "fraction_routed_unknown": 0.9090909090909091,
+                "fraction_misclassified_known_family": 0.0
+              },
+              "lofo_confidence_plus_isolation_forest": {
+                "fraction_routed_unknown": 0.9090909090909091,
+                "fraction_misclassified_known_family": 0.0
+              }
+            }
+          }
+        ],
+        "seen_family_diagnostic": {
+          "support": 251711,
+          "methods": {
+            "lofo_confidence_only": {
+              "fraction_routed_unknown": 0.2605488039855231,
+              "family_recall": 0.6162901104838485
+            },
+            "lofo_confidence_plus_isolation_forest": {
+              "fraction_routed_unknown": 0.6229088120900557,
+              "family_recall": 0.25393010237931596
+            }
+          }
+        }
+      }
+    }
+  },
+  "monday_benign_deployment_baseline": {
+    "policy": "deployment-baseline policy: p99 of Monday benign scores",
+    "threshold": 0.19146446216216909,
+    "reference_source": "Monday benign out-of-fold training scores",
+    "reference_rows": 50000,
+    "uses_scored_outer_day_as_reference": false,
+    "metrics": {
+      "accuracy": 0.9593152923820131,
+      "macro_f1": 0.9551031541128718,
+      "precision": 0.9905571376542912,
+      "recall": 0.8968028221609553,
+      "recall_at_fixed_fpr": 0.9262480037501688,
+      "fixed_fpr_target": 0.01,
+      "false_positive_rate": 0.004894602290819437,
+      "roc_auc": 0.9973733160991685,
+      "pr_auc": 0.9958587011774691,
+      "confusion_matrix": [
+        [
+          437516,
+          2152
+        ],
+        [
+          25977,
+          225745
+        ]
+      ],
+      "support": {
+        "benign": 439668,
+        "attack": 251722
+      },
+      "recall_ci95": [
+        0.8956083405461893,
+        0.8979851929674513
+      ],
+      "predicted_attack_count": 227897
+    }
+  },
+  "after_label_free_per_day_calibration": {
+    "calibration_name": "label-free per-day calibration",
+    "method": "Unlabeled outer-score 99th percentile; this limits alert volume to about 1% of all rows, not benign FPR.",
+    "threshold": 0.9993643137533998,
+    "binary": {
+      "accuracy": 0.649701326313658,
+      "macro_f1": 0.4285000309664872,
+      "precision": 1.0,
+      "recall": 0.037855253017217406,
+      "recall_at_fixed_fpr": 0.9262480037501688,
+      "fixed_fpr_target": 0.01,
+      "false_positive_rate": 0.0,
+      "roc_auc": 0.9973733160991685,
+      "pr_auc": 0.9958587011774691,
+      "confusion_matrix": [
+        [
+          439668,
+          0
+        ],
+        [
+          242193,
+          9529
+        ]
+      ],
+      "support": {
+        "benign": 439668,
+        "attack": 251722
+      },
+      "recall_ci95": [
+        0.03711673818077788,
+        0.03860787296105827
+      ],
+      "predicted_attack_count": 9529
+    },
+    "family_metrics": [
+      {
+        "attack_family": "DoS/DDoS",
+        "support": 251711,
+        "recall": 0.03748743598809746,
+        "recall_ci95": [
+          0.036752399647116296,
+          0.03823658927950083
+        ],
+        "precision": 1.0,
+        "false_positive_rate": 0.0,
+        "stage1_model_family_seen_in_training": true,
+        "stage1_binary_recall": 0.037856907326259084,
+        "training_score_quantiles_calibrated_5_50_95": {
+          "values_5_50_95": [
+            0.98593909682267,
+            0.98593909682267,
+            0.98593909682267
+          ],
+          "sample_rows": 31586
+        },
+        "training_score_quantiles_raw_5_50_95": {
+          "values_5_50_95": [
+            0.6512825435717977,
+            0.6512825435717977,
+            0.6512825435717977
+          ],
+          "sample_rows": 31586
+        },
+        "outer_score_quantiles_calibrated_5_50_95": {
+          "values_5_50_95": [
+            0.12465164391580649,
+            0.9922732687115497,
+            0.9982988476066034
+          ],
+          "sample_rows": 72899
+        },
+        "outer_score_quantiles_raw_5_50_95": {
+          "values_5_50_95": [
+            0.15331909917014763,
+            0.6998889917571847,
+            0.821938775539131
+          ],
+          "sample_rows": 72899
+        },
+        "recall_at_1pct_fpr_threshold": 0.9262447807207472,
+        "recall_at_5pct_fpr_threshold": 0.9863017508174057
+      },
+      {
+        "attack_family": "Heartbleed",
+        "support": 11,
+        "recall": 0.0,
+        "recall_ci95": [
+          0.0,
+          0.2588329669680317
+        ],
+        "precision": 0.0,
+        "false_positive_rate": 0.0,
+        "stage1_model_family_seen_in_training": false,
+        "stage1_binary_recall": 0.0,
+        "training_score_quantiles_calibrated_5_50_95": null,
+        "training_score_quantiles_raw_5_50_95": null,
+        "outer_score_quantiles_calibrated_5_50_95": {
+          "values_5_50_95": [
+            0.29906963173497,
+            0.927107843654146,
+            0.927107843654146
+          ],
+          "sample_rows": 6
+        },
+        "outer_score_quantiles_raw_5_50_95": {
+          "values_5_50_95": [
+            0.23169838077041602,
+            0.5141577366676406,
+            0.5141577366676406
+          ],
+          "sample_rows": 6
+        },
+        "recall_at_1pct_fpr_threshold": 1.0,
+        "recall_at_5pct_fpr_threshold": 1.0
+      }
+    ]
+  },
+  "after_per_day_rank_normalization": {
+    "method": "Unlabeled empirical percentile ranks, fitted independently within each capture day before fold-fitted preprocessing.",
+    "stage1_model": "random_forest",
+    "threshold": 0.74253564657712,
+    "binary": {
+      "accuracy": 0.6959386164104195,
+      "macro_f1": 0.5452176077860229,
+      "precision": 0.9982230759995198,
+      "recall": 0.16514647110701489,
+      "recall_at_fixed_fpr": 0.5844105799254733,
+      "fixed_fpr_target": 0.01,
+      "false_positive_rate": 0.00016830881483301035,
+      "roc_auc": 0.963575254220994,
+      "pr_auc": 0.940377916306365,
+      "confusion_matrix": [
+        [
+          439594,
+          74
+        ],
+        [
+          210151,
+          41571
+        ]
+      ],
+      "support": {
+        "benign": 439668,
+        "attack": 251722
+      },
+      "recall_ci95": [
+        0.16370105125967718,
+        0.16660211100990788
+      ],
+      "predicted_attack_count": 41645
+    },
+    "recall_at_1pct_fpr": {
+      "recall": 0.5844105799254733,
+      "observed_fpr": 0.009689129070116542,
+      "threshold": 0.20105085164355696
+    },
+    "recall_at_5pct_fpr": {
+      "recall": 0.7917385051763454,
+      "observed_fpr": 0.04912797838368951,
+      "threshold": 0.14506189632212063
+    },
+    "roc_analysis": {
+      "recall_at_1pct_fpr": 0.5844105799254733,
+      "recall_at_5pct_fpr": 0.7917385051763454
+    },
+    "family_metrics": [
+      {
+        "attack_family": "DoS/DDoS",
+        "support": 251711,
+        "recall": 0.009109653531232246,
+        "recall_ci95": [
+          0.008745912697444526,
+          0.009488377470827371
+        ],
+        "precision": 1.0,
+        "false_positive_rate": 0.0,
+        "stage1_model_family_seen_in_training": true,
+        "stage1_binary_recall": 0.16515368815824497,
+        "training_score_quantiles_calibrated_5_50_95": {
+          "values_5_50_95": [
+            0.37947446914345734,
+            0.6643454498992432,
+            0.9201560047028665
+          ],
+          "sample_rows": 31586
+        },
+        "training_score_quantiles_raw_5_50_95": {
+          "values_5_50_95": [
+            0.1,
+            0.3,
+            0.6
+          ],
+          "sample_rows": 31586
+        },
+        "outer_score_quantiles_calibrated_5_50_95": {
+          "values_5_50_95": [
+            0.3492178114001062,
+            0.5624624259552168,
+            0.8801415451279296
+          ],
+          "sample_rows": 72899
+        },
+        "outer_score_quantiles_raw_5_50_95": {
+          "values_5_50_95": [
+            0.0777437484114393,
+            0.2265119945314978,
+            0.5232528521081832
+          ],
+          "sample_rows": 72899
+        },
+        "recall_at_1pct_fpr_threshold": 0.5844361192001939,
+        "recall_at_5pct_fpr_threshold": 0.7917373495794781
+      },
+      {
+        "attack_family": "Heartbleed",
+        "support": 11,
+        "recall": 0.0,
+        "recall_ci95": [
+          0.0,
+          0.2588329669680317
+        ],
+        "precision": 0.0,
+        "false_positive_rate": 0.0,
+        "stage1_model_family_seen_in_training": false,
+        "stage1_binary_recall": 0.0,
+        "training_score_quantiles_calibrated_5_50_95": null,
+        "training_score_quantiles_raw_5_50_95": null,
+        "outer_score_quantiles_calibrated_5_50_95": {
+          "values_5_50_95": [
+            0.49244527710193187,
+            0.5023989772175219,
+            0.5128329743262758
+          ],
+          "sample_rows": 6
+        },
+        "outer_score_quantiles_raw_5_50_95": {
+          "values_5_50_95": [
+            0.17859612276521095,
+            0.18537688490612997,
+            0.19248686037977503
+          ],
+          "sample_rows": 6
+        },
+        "recall_at_1pct_fpr_threshold": 0.0,
+        "recall_at_5pct_fpr_threshold": 0.8181818181818182
+      }
+    ]
+  },
+  "after_rank_normalization_and_label_free_calibration": {
+    "calibration_name": "label-free per-day calibration",
+    "threshold": 0.9104249348128248,
+    "binary": {
+      "accuracy": 0.6470906434863102,
+      "macro_f1": 0.42116674112564956,
+      "precision": 1.0,
+      "recall": 0.030684644170950494,
+      "recall_at_fixed_fpr": 0.5844105799254733,
+      "fixed_fpr_target": 0.01,
+      "false_positive_rate": 0.0,
+      "roc_auc": 0.963575254220994,
+      "pr_auc": 0.940377916306365,
+      "confusion_matrix": [
+        [
+          439668,
+          0
+        ],
+        [
+          243998,
+          7724
+        ]
+      ],
+      "support": {
+        "benign": 439668,
+        "attack": 251722
+      },
+      "recall_ci95": [
+        0.03001805143163716,
+        0.03136556087162504
+      ],
+      "predicted_attack_count": 7724
+    },
+    "family_metrics": [
+      {
+        "attack_family": "DoS/DDoS",
+        "support": 251711,
+        "recall": 0.0,
+        "recall_ci95": [
+          0.0,
+          1.526115344820686e-05
+        ],
+        "precision": 0.0,
+        "false_positive_rate": 0.0,
+        "stage1_model_family_seen_in_training": true,
+        "stage1_binary_recall": 0.03068598511785341,
+        "training_score_quantiles_calibrated_5_50_95": {
+          "values_5_50_95": [
+            0.37947446914345734,
+            0.6643454498992432,
+            0.9201560047028665
+          ],
+          "sample_rows": 31586
+        },
+        "training_score_quantiles_raw_5_50_95": {
+          "values_5_50_95": [
+            0.1,
+            0.3,
+            0.6
+          ],
+          "sample_rows": 31586
+        },
+        "outer_score_quantiles_calibrated_5_50_95": {
+          "values_5_50_95": [
+            0.3492178114001062,
+            0.5624624259552168,
+            0.8801415451279296
+          ],
+          "sample_rows": 72899
+        },
+        "outer_score_quantiles_raw_5_50_95": {
+          "values_5_50_95": [
+            0.0777437484114393,
+            0.2265119945314978,
+            0.5232528521081832
+          ],
+          "sample_rows": 72899
+        },
+        "recall_at_1pct_fpr_threshold": 0.5844361192001939,
+        "recall_at_5pct_fpr_threshold": 0.7917373495794781
+      },
+      {
+        "attack_family": "Heartbleed",
+        "support": 11,
+        "recall": 0.0,
+        "recall_ci95": [
+          0.0,
+          0.2588329669680317
+        ],
+        "precision": 0.0,
+        "false_positive_rate": 0.0,
+        "stage1_model_family_seen_in_training": false,
+        "stage1_binary_recall": 0.0,
+        "training_score_quantiles_calibrated_5_50_95": null,
+        "training_score_quantiles_raw_5_50_95": null,
+        "outer_score_quantiles_calibrated_5_50_95": {
+          "values_5_50_95": [
+            0.49244527710193187,
+            0.5023989772175219,
+            0.5128329743262758
+          ],
+          "sample_rows": 6
+        },
+        "outer_score_quantiles_raw_5_50_95": {
+          "values_5_50_95": [
+            0.17859612276521095,
+            0.18537688490612997,
+            0.19248686037977503
+          ],
+          "sample_rows": 6
+        },
+        "recall_at_1pct_fpr_threshold": 0.0,
+        "recall_at_5pct_fpr_threshold": 0.8181818181818182
+      }
+    ]
+  },
+  "feature_shift": {
+    "selected_feature_count": 40,
+    "features_psi_ge_0_20": 31,
+    "fraction_psi_ge_0_20": 0.775,
+    "broad_shift_rule": "broad shift if >=20% of selected features have PSI >=0.20",
+    "broad_feature_shift": true,
+    "top_features": [
+      {
+        "feature": "window_flow_count",
+        "median_shift_in_training_iqr": -0.0026020815518413083,
+        "psi": 2.962812693879579
+      },
+      {
+        "feature": "window_distinct_dst_ports",
+        "median_shift_in_training_iqr": -0.25,
+        "psi": 2.6875696772319646
+      },
+      {
+        "feature": "min_packet_length",
+        "median_shift_in_training_iqr": -0.058823529411764705,
+        "psi": 2.214253014837743
+      },
+      {
+        "feature": "fwd_packet_length_min",
+        "median_shift_in_training_iqr": -0.058823529411764705,
+        "psi": 2.192195234904666
+      },
+      {
+        "feature": "window_mean_packets",
+        "median_shift_in_training_iqr": 0.22965577685300534,
+        "psi": 1.3814848743019574
+      },
+      {
+        "feature": "window_short_flow_share",
+        "median_shift_in_training_iqr": -0.21043233793933266,
+        "psi": 1.345624263138142
+      },
+      {
+        "feature": "total_length_of_fwd_packets",
+        "median_shift_in_training_iqr": 0.6538461446762085,
+        "psi": 1.290569254922147
+      },
+      {
+        "feature": "fwd_header_length",
+        "median_shift_in_training_iqr": 0.10000000149011612,
+        "psi": 1.0416853019559118
+      },
+      {
+        "feature": "fwd_packet_length_max",
+        "median_shift_in_training_iqr": 0.6341463327407837,
+        "psi": 1.0137310757136846
+      },
+      {
+        "feature": "ratio_fwd_bwd_bytes",
+        "median_shift_in_training_iqr": -0.08850705732384154,
+        "psi": 0.6781361248255355
+      }
+    ]
+  },
+  "causes": {
+    "under_500_attack_flows": false,
+    "unseen_families": [
+      "Heartbleed"
+    ],
+    "unseen_families_after_rank_normalization": [
+      "Heartbleed"
+    ],
+    "broad_unlabeled_feature_shift": true,
+    "threshold_or_score_shift_evidence": false,
+    "recall_gap_roc_1pct_minus_selected_threshold": 0.04940370726436305,
+    "interpretation": "ROC recall is descriptive only and does not change model selection or the scored threshold."
+  },
+  "group_overlap": 0,
+  "score_cache": {
+    "path": "results\\arrays\\23743dd615a27256\\Wednesday_lightgbm_2fac069fc4a5.npz",
+    "array_shapes": {
+      "raw_scores": [
+        691390
+      ],
+      "calibrated_scores": [
+        691390
+      ],
+      "family_predictions": [
+        691390
+      ]
+    },
+    "size_bytes": 1671278
+  },
+  "rank_score_cache": {
+    "path": "results\\arrays\\23743dd615a27256\\Wednesday_random_forest_a7da1b48b8e0.npz",
+    "array_shapes": {
+      "raw_scores": [
+        691390
+      ],
+      "calibrated_scores": [
+        691390
+      ],
+      "family_predictions": [
+        691390
+      ]
+    },
+    "size_bytes": 2666635
+  },
+  "score_cache_hit": false,
+  "timings_seconds": {
+    "load_training": 10.647732199999155,
+    "feature_selection_and_grouped_validation": 439.63863749995653,
+    "threshold_tuning": 0.0858682000398403,
+    "load_outer_training": 15.623276599988458,
+    "fit_outer_model": 364.26763510001183,
+    "lofo_unknown_routing_calibration": 198.32642769999802,
+    "load_outer_day": 3.842885699996259,
+    "score_outer_day": 2.073643899988383,
+    "family_inference": 11.515683799996623,
+    "label_free_threshold_calibration": 6.419557899993379,
+    "rank_normalization": 17.045896800002083,
+    "rank_feature_selection_and_grouped_validation": 797.2118481000216,
+    "rank_threshold_tuning": 0.2503846999752568,
+    "fit_rank_normalized_outer_model": 767.0742272000061,
+    "rank_family_inference": 8.826528899997356,
+    "score_rank_normalized_outer_day": 5.8514358999964315,
+    "roc_analysis": 1.2055683999933535,
+    "family_metrics_and_quantiles": 33.819073599996045
+  },
+  "histogram_path": "results\\diagnose_Wednesday_benign_scores.png",
+  "elapsed_seconds": 2706.055096199998
+}

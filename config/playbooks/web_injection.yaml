@@ -1,0 +1,11 @@
+threat_class: web_injection
+attack_ids: ["T1190", "T1059"]
+min_risk_score_to_propose: 55
+candidate_actions:
+  - action_type: WAF_RULE
+    preconditions: [not_protected]
+    expiry_ttl: 24h
+never_do: []
+required_evidence: [detector_corroboration]
+false_positive_checks: [allowlist, business_context]
+escalation_conditions: [unknown_anomaly, critical_asset]

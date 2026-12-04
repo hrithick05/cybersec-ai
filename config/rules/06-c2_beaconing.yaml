@@ -1,0 +1,15 @@
+rule:
+  id: AEG-006
+  version: 1
+  name: Synthetic c2 beaconing detection
+  threat_class: c2_beaconing
+  attack_ids: ["T1071.001", "T1573", "T1571", "T1105"]
+  event_types: [flow, dns, http, auth, ids_alert, host, cloud, email]
+  condition:
+    type: threshold
+    count_gte: 1
+    window_seconds: 300
+  severity: MEDIUM
+  confidence: 0.75
+  false_positive_notes: Requires analyst context and allowlist review
+  enabled: true
