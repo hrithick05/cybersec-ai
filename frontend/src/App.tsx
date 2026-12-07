@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ApiError,
   clearSession,
+  getRole,
   getToken,
   getUser,
   login as apiLogin,
@@ -46,6 +47,7 @@ import History from './views/History';
 import Admin from './views/Admin';
 import Reports from './views/Reports';
 import { Coverage, HealthView, Models } from './views/Misc';
+import ExternalValidation from './views/ExternalValidation';
 
 const NAV: [ViewId, string][] = [
   ['overview', 'Overview'],
@@ -57,6 +59,7 @@ const NAV: [ViewId, string][] = [
   ['coverage', 'Detection Coverage'],
   ['models', 'Models'],
   ['health', 'System Health'],
+  ['eval', 'External Validation'],
   ['adminv', 'Admin'],
 ];
 
@@ -453,6 +456,7 @@ function CtaBar({ ctx }: { ctx: AppCtx }) {
 
 export default function App() {
   const [user, setUser] = useState<string | null>(getToken() ? getUser() : null);
+  const [role, setRole] = useState<string | null>(getToken() ? getRole() : null);
   const [view, setView] = useState<ViewId>('overview');
   const [side, setSide] = useState<'analyst' | 'admin'>('analyst');
   const [streamOn, setStreamOn] = useState(true);
@@ -643,6 +647,7 @@ export default function App() {
     logout: () => {
       clearSession();
       setUser(null);
+      setRole(null);
     },
   };
 
@@ -654,6 +659,7 @@ export default function App() {
   async function handleLogin(u: string, p: string) {
     await apiLogin(u, p);
     setUser(getUser());
+    setRole(getRole());
     setView('overview');
   }
 
@@ -707,7 +713,9 @@ export default function App() {
       </header>
 
       <nav className="side">
-        {NAV.map(([id, label]) => (
+        {NAV.filter(([id]) =>
+          id !== 'eval' || role === 'ANALYST' || role === 'ADMIN'
+        ).map(([id, label]) => (
           <div
             key={id}
             className={`nav ${view === id ? 'act' : ''}`}
@@ -735,6 +743,7 @@ export default function App() {
         {view === 'coverage' && <Coverage />}
         {view === 'models' && <Models />}
         {view === 'health' && <HealthView ctx={ctx} />}
+        {view === 'eval' && <ExternalValidation ctx={ctx} />}
         {view === 'adminv' && <Admin ctx={ctx} />}
       </main>
 

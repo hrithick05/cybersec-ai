@@ -334,9 +334,19 @@ Feature-poisoning: the pipeline consumes only declared numeric features; free-te
 
 Artifact: `results/adversarial_evasion.json`.
 
-## External validation (CIC-IDS-2018 slice)
+## External validation
 
-No external-validation result is recorded (`results/external_cic2018.json` absent). The gate row above is PENDING.
+## External validation — live application replay (CIC-IDS-2018)
+
+Input mode: **no-history**. no-history mode: the deployed model was trained with per-source and per-destination history; here every flow looks like a first-time source, so this is not the model at its best and the window-feature path is NOT externally validated.
+
+Gate result: **FAIL** (rule pre-registered in `docs/external_validation.md` before results were computed; unchanged).
+
+- Mean recall @1% FPR: 0.56% · worst-file: 0.05% · max benign FPR @high-precision: 0.00%
+- Events: 15,000 sent / 14,559 scored / 0 alerts (high-precision) / None DLQ
+- Offline/online parity agreement: 100.00%
+
+The window-feature path was **not** externally validated in no-history mode (every flow is first-seen). The sample is stratified, not the natural class mix — recall/FPR valid, precision and alert counts mix-dependent. Report: `results/external_run/cic2018-testbuild/comparison.json`; run files under `results/external_run/`.
 
 ## Release gate
 
@@ -352,7 +362,7 @@ Artifact-hash, benchmark-lag, drift, and adversarial rows are measured from JSON
 | Drift baseline recorded | PASS |
 | Adversarial eval recorded | PASS |
 | Model card present | PASS |
-| External validation | PENDING |
+| External validation | FAIL |
 
 Headline measured result (this run): mean attack recall 99.23% at mean FPR 2.703%. Per-day values are in the Protocol A table above. 'Production-ready' is not claimed while any gate is FAIL/PENDING.
 

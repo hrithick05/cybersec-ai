@@ -26,3 +26,11 @@ datasets/
 ai-service/data/state/
 backend/target/
 backend/data/
+# Live-replay eval payloads (derived data; manifests/reports stay tracked)
+results/external_run/*/events.jsonl
+results/external_run/*/sends.jsonl
+results/external_run/*/eval_log.jsonl
+results/external_run/*/alerts.jsonl
+results/external_run/*/smoke/events.jsonl
+results/external_run/*/smoke/sends.jsonl
+results/external_run/*/smoke/alerts.jsonl

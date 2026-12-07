@@ -541,6 +541,7 @@ class Detector:
             "confidence": float(confidence),
             "feature_coverage": coverage,
             "attack_probability": attack_probability,
+            "raw_score": float(np.asarray(raw_score).reshape(-1)[0]),
             "attack_threshold": threshold,
             "high_recall_threshold": (
                 float(high_recall_threshold)

@@ -95,7 +95,7 @@ for each is recorded in `models/metrics.json` → `deployment_model`.
   evasions are listed under "known limitations" in `docs/evaluation.md`.
 <!-- external-validation:start -->
 
-- **External validation**: not yet run (`results/external_cic2018.json` absent). See `docs/external_validation.md`.
+- **External validation — live replay (CIC-IDS-2018, no-history)**: gate **FAIL**. 15,000 events replayed through the running application; 14,559 scored, 0 alerts at high-precision. Mean recall @1% FPR 0.56%, worst-file 0.05%, max benign FPR 0.00%. Window-feature path NOT externally validated (no-history mode). Report: `results/external_run/cic2018-testbuild/comparison.json`. Details: `docs/external_validation.md`.
 
 <!-- external-validation:end -->
 ## Versioning

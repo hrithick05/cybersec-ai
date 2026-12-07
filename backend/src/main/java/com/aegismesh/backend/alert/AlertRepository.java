@@ -15,6 +15,8 @@ public interface AlertRepository
 
     java.util.Optional<Alert> findByAlertId(String alertId);
 
+    java.util.List<Alert> findByEventIdStartingWith(String eventIdPrefix);
+
     @Query("select a.status, count(a) from Alert a group by a.status")
     java.util.List<Object[]> countByStatus();
 

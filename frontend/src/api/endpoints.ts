@@ -222,3 +222,42 @@ export function fetchHealth(): Promise<Health> {
     return res.json() as Promise<Health>;
   });
 }
+
+// ---- External validation (CIC-IDS-2018 live replay) -----------------------
+
+export interface EvalRunSummary {
+  run_id: string;
+  mode?: string;
+  mode_note?: string;
+  sampling_note?: string;
+  totals?: { events?: number; benign?: number; attack?: number; smoke_events?: number };
+  status?: { state?: string; sent?: number; total_events?: number; finished?: boolean };
+  smoke_status?: { state?: string; sent?: number; total_events?: number };
+  gate_result?: string;
+  has_comparison?: boolean;
+}
+
+export interface EvalRunDetail {
+  run_id: string;
+  manifest: Record<string, unknown> | null;
+  status: Record<string, unknown> | null;
+  smoke_status: Record<string, unknown> | null;
+  smoke_manifest_csv?: string | null;
+  smoke: boolean;
+  comparison: Record<string, unknown> | null;
+}
+
+export function fetchEvalRuns(): Promise<EvalRunSummary[]> {
+  return api<EvalRunSummary[]>('/api/evaluation/runs');
+}
+
+export function fetchEvalRun(runId: string): Promise<EvalRunDetail> {
+  return api<EvalRunDetail>(`/api/evaluation/runs/${encodeURIComponent(runId)}`);
+}
+
+export function clearEvalRun(runId: string): Promise<Record<string, unknown>> {
+  return api<Record<string, unknown>>(
+    `/api/evaluation/runs/${encodeURIComponent(runId)}/clear`,
+    { method: 'POST' }
+  );
+}

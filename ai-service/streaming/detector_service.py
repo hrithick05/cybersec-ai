@@ -29,6 +29,7 @@ from detector.predict import MODEL_PATH
 from detector_service import DetectorService
 from pydantic import ValidationError
 
+from streaming.eval_log import EvalLogWriter, eval_record
 from streaming.schemas import (
     DetectionAlert,
     NetworkEvent,
@@ -65,6 +66,7 @@ class DetectionConsumer:
         detection_threshold: float | None = None,
         stats_interval_seconds: float = 10.0,
         stop_event: threading.Event | None = None,
+        eval_log_path: Path | None = None,
     ) -> None:
         if detection_threshold is not None and not 0.0 <= detection_threshold <= 1.0:
             raise ValueError("detection_threshold must be within [0, 1]")
@@ -90,6 +92,29 @@ class DetectionConsumer:
         }
         self._last_stats = time.monotonic()
         self._last_reported_stats = dict(self._stats)
+        self._eval_log = (
+            EvalLogWriter(eval_log_path) if eval_log_path is not None else None
+        )
+
+    def close(self) -> None:
+        if self._eval_log is not None:
+            self._eval_log.close()
+
+    def _log_eval(
+        self,
+        event_id: str | None,
+        status: str,
+        result: dict[str, Any] | None,
+        started: float,
+    ) -> None:
+        if self._eval_log is None:
+            return
+        self._eval_log.write(eval_record(
+            event_id=event_id or "",
+            status=status,
+            result=result,
+            processing_time_ms=(time.perf_counter() - started) * 1000.0,
+        ))
 
     @property
     def stop_requested(self) -> bool:
@@ -121,6 +146,7 @@ class DetectionConsumer:
         except (json.JSONDecodeError, UnicodeDecodeError, TypeError) as exc:
             self._stats["malformed"] += 1
             logger.warning("Malformed JSON message skipped: %s", exc)
+            self._log_eval(None, "malformed", None, time.perf_counter())
             return {"status": "malformed", "reason": "invalid_json"}
 
         try:
@@ -128,14 +154,24 @@ class DetectionConsumer:
         except ValidationError as exc:
             self._stats["malformed"] += 1
             logger.warning("Schema-invalid event skipped: %s", exc.errors()[:3])
+            event_id = (
+                str(payload.get("event_id"))
+                if isinstance(payload, dict) and payload.get("event_id")
+                else None
+            )
+            self._log_eval(event_id, "malformed", None, time.perf_counter())
             return {"status": "malformed", "reason": "schema_validation"}
 
         detector_input = event_to_detector_input(event)
+        started = time.perf_counter()
         try:
             result = self.detector.predict(detector_input)
         except Exception as exc:
             self._stats["errors"] += 1
             logger.exception("Detector failed on event %s", event.event_id)
+            self._log_eval(
+                event.event_id, "error", None, started
+            )
             return {"status": "error", "event_id": event.event_id,
                     "reason": str(exc)}
 
@@ -146,6 +182,7 @@ class DetectionConsumer:
                 "Event skipped by detector event_id=%s reason=%s",
                 event.event_id, result.get("reason"),
             )
+            self._log_eval(event.event_id, "skipped", result, started)
             return {
                 "status": "skipped",
                 "event_id": event.event_id,
@@ -154,6 +191,7 @@ class DetectionConsumer:
 
         if not self._is_suspicious(result):
             self._stats["benign"] += 1
+            self._log_eval(event.event_id, "benign", result, started)
             return {"status": "benign", "event_id": event.event_id}
 
         model_flagged = bool(result.get("is_attack"))
@@ -182,6 +220,7 @@ class DetectionConsumer:
         )
         self._publish_alert(alert)
         self._stats["alerts"] += 1
+        self._log_eval(event.event_id, "alert", result, started)
         logger.info(
             json.dumps({
                 "event": "alert_published",
@@ -314,6 +353,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="Score and log alerts without raising incidents")
     parser.add_argument("--dlq", type=Path, default=None,
                         help="Optional JSONL dead-letter queue path")
+    parser.add_argument("--eval-log", type=Path, default=None,
+                        help="Optional JSONL per-event evaluation log (opt-in; "
+                             "no effect on scoring or alert decisions)")
     args = parser.parse_args(argv)
 
     import os
@@ -337,6 +379,7 @@ def main(argv: list[str] | None = None) -> int:
         group_id=args.group_id,
         auto_offset_reset=args.auto_offset_reset,
         detection_threshold=args.threshold,
+        eval_log_path=args.eval_log,
     )
 
     def _handle(signum: int, _frame: Any) -> None:
@@ -350,6 +393,8 @@ def main(argv: list[str] | None = None) -> int:
         stats = consumer.run()
     except KeyboardInterrupt:
         stats = dict(consumer._stats)
+    finally:
+        consumer.close()
     logger.info("Consumer finished: %s", json.dumps(stats))
     return 0
 

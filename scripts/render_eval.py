@@ -24,6 +24,7 @@ RESULTS = ROOT / "results"
 DOC_PATH = ROOT / "docs" / "evaluation.md"
 MODEL_CARD_PATH = ROOT / "docs" / "model_card.md"
 EXTERNAL_PATH = RESULTS / "external_cic2018.json"
+EXTERNAL_RUNS_DIR = RESULTS / "external_run"
 EXTERNAL_DOC = "docs/external_validation.md"
 DAYS = ["Friday", "Monday", "Thursday", "Tuesday", "Wednesday"]
 ATTACK_DAYS = ["Friday", "Thursday", "Tuesday", "Wednesday"]
@@ -1247,8 +1248,48 @@ def _external_result() -> dict[str, Any] | None:
     return _optional(EXTERNAL_PATH)
 
 
+def _live_external_result() -> tuple[dict[str, Any], str] | None:
+    """Latest live-replay comparison (``results/external_run/*/comparison.json``).
+
+    Prefers the non-smoke run; returns (comparison, relative_path).
+    """
+    if not EXTERNAL_RUNS_DIR.is_dir():
+        return None
+    candidates: list[tuple[float, Path]] = []
+    for comp in EXTERNAL_RUNS_DIR.glob("*/comparison.json"):
+        if comp.parent.name == "smoke" or "/smoke/" in comp.as_posix():
+            continue
+        try:
+            candidates.append((comp.stat().st_mtime, comp))
+        except OSError:
+            continue
+    # also consider smoke-only runs if no full comparison exists
+    if not candidates:
+        for comp in EXTERNAL_RUNS_DIR.glob("*/smoke/comparison.json"):
+            try:
+                candidates.append((comp.stat().st_mtime, comp))
+            except OSError:
+                continue
+    if not candidates:
+        return None
+    path = max(candidates)[1]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return None
+    return data, path.relative_to(ROOT).as_posix()
+
+
 def _external_gate_status() -> str:
     """Measured external-validation gate status for the release gate."""
+    live = _live_external_result()
+    if live is not None:
+        gate = str((live[0].get("gate") or {}).get("result") or "")
+        if gate.startswith("PASS"):
+            return "PASS"
+        if gate.startswith("FAIL"):
+            return "FAIL"
+        return "PENDING"
     result = _external_result()
     if result is None:
         return "PENDING"
@@ -1289,13 +1330,55 @@ def _load_gate() -> list[tuple[str, str]]:
     ]
 
 
-def _external_section() -> str:
-    """External-validation summary rendered from results/external_cic2018.json."""
-    result = _external_result()
+def _live_section_lines(comparison: dict[str, Any], path: str) -> list[str]:
+    gate = comparison.get("gate") or {}
+    counts = comparison.get("counts") or {}
+    mode = comparison.get("mode") or "no-history"
+    mode_note = comparison.get("mode_note") or ""
     lines = [
-        "## External validation (CIC-IDS-2018 slice)",
+        "## External validation — live application replay (CIC-IDS-2018)",
+        "",
+        f"Input mode: **{mode}**. {mode_note}",
+        "",
+        f"Gate result: **{gate.get('result')}** (rule pre-registered in "
+        f"`{EXTERNAL_DOC}` before results were computed; unchanged).",
+        "",
+        f"- Mean recall @1% FPR: {_pct(gate.get('mean_recall_at_1pct_fpr'))} · "
+        f"worst-file: {_pct(gate.get('worst_file_recall_at_1pct_fpr'))} · "
+        f"max benign FPR @high-precision: "
+        f"{_pct(gate.get('max_benign_fpr_high_precision'))}",
+        f"- Events: {counts.get('sent', 0):,} sent / {counts.get('scored', 0):,} "
+        f"scored / {counts.get('alerts_hp', 0):,} alerts (high-precision) / "
+        f"{counts.get('dlq', 0)} DLQ",
+        f"- Offline/online parity agreement: "
+        f"{_pct(((comparison.get('parity') or {}).get('decision_agreement')))}",
+        "",
+        "The window-feature path was **not** externally validated in "
+        "no-history mode (every flow is first-seen). The sample is stratified, "
+        "not the natural class mix — recall/FPR valid, precision and alert "
+        f"counts mix-dependent. Report: `{path}`; run files under "
+        "`results/external_run/`.",
         "",
     ]
+    return lines
+
+
+def _external_section() -> str:
+    """External-validation summary; prefers the live replay comparison."""
+    live = _live_external_result()
+    lines = ["## External validation", ""]
+    if live is not None:
+        comparison, path = live
+        lines += _live_section_lines(comparison, path)
+        result = _external_result()
+        if result is not None:
+            lines += [
+                "### Offline slice scoring (same slice, batch path)",
+                "",
+            ]
+            return "\n".join(lines + _external_offline_lines(result))
+        return "\n".join(lines)
+    result = _external_result()
     if result is None:
         lines += [
             "No external-validation result is recorded "
@@ -1304,12 +1387,17 @@ def _external_section() -> str:
             "",
         ]
         return "\n".join(lines)
+    lines += _external_offline_lines(result)
+    return "\n".join(lines)
+
+
+def _external_offline_lines(result: dict[str, Any]) -> list[str]:
     model = result.get("model") or {}
     gate = result.get("gate") or {}
     pooled = result.get("pooled") or {}
     ranking = pooled.get("ranking") or {}
     r1 = (pooled.get("recall_at_fpr") or {}).get("fpr_1pct") or {}
-    lines += [
+    lines = [
         f"Model scored: `{model.get('path', 'unknown')}` — {model.get('label', '')}.",
         "",
         f"Gate result: **{gate.get('result')}** (rule pre-registered in "
@@ -1329,7 +1417,7 @@ def _external_section() -> str:
         f"`{EXTERNAL_PATH.relative_to(ROOT).as_posix()}`.",
         "",
     ]
-    return "\n".join(lines)
+    return lines
 
 
 MODEL_CARD_START = "<!-- external-validation:start -->"
@@ -1341,8 +1429,33 @@ _MODEL_CARD_LEGACY = re.compile(
 
 def _model_card_block() -> str:
     """Generated external-validation status block for docs/model_card.md."""
-    result = _external_result()
+    live = _live_external_result()
     lines = [MODEL_CARD_START, ""]
+    if live is not None:
+        comparison, path = live
+        gate = comparison.get("gate") or {}
+        counts = comparison.get("counts") or {}
+        mode = comparison.get("mode") or "no-history"
+        lines += [
+            f"- **External validation — live replay (CIC-IDS-2018, {mode})**: "
+            f"gate **{gate.get('result')}**. {counts.get('sent', 0):,} events "
+            f"replayed through the running application; "
+            f"{counts.get('scored', 0):,} scored, "
+            f"{counts.get('alerts_hp', 0):,} alerts at high-precision. "
+            f"Mean recall @1% FPR "
+            f"{_pct(gate.get('mean_recall_at_1pct_fpr'))}, worst-file "
+            f"{_pct(gate.get('worst_file_recall_at_1pct_fpr'))}, max benign FPR "
+            f"{_pct(gate.get('max_benign_fpr_high_precision'))}. "
+            + (
+                "Window-feature path NOT externally validated "
+                "(no-history mode). " if mode == "no-history" else ""
+            )
+            + f"Report: `{path}`. Details: `{EXTERNAL_DOC}`.",
+            "",
+            MODEL_CARD_END,
+        ]
+        return "\n".join(lines)
+    result = _external_result()
     if result is None:
         lines += [
             "- **External validation**: not yet run "

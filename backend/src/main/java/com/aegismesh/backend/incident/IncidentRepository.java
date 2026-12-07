@@ -22,4 +22,13 @@ public interface IncidentRepository
 
     @Query("select i.status, count(i) from Incident i group by i.status")
     java.util.List<Object[]> countByStatus();
+
+    @Query("select distinct i from Incident i join i.alerts a "
+            + "where a.eventId like :prefix")
+    java.util.List<Incident> findByAlertEventIdLike(@Param("prefix") String prefix);
+
+    @Query("select a.eventId, i.id from Incident i join i.alerts a "
+            + "where a.eventId like :prefix")
+    java.util.List<Object[]> findEventIdIncidentIdPairs(
+            @Param("prefix") String prefix);
 }

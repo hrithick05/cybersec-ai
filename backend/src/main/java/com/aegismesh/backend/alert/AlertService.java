@@ -141,6 +141,7 @@ public class AlertService {
             String severity,
             String attackType,
             String srcIp,
+            String eventIdPrefix,
             Pageable pageable
     ) {
         Specification<Alert> spec = (root, query, cb) -> cb.conjunction();
@@ -161,6 +162,10 @@ public class AlertService {
             spec = spec.and((root, query, cb) -> cb.or(
                     cb.equal(root.get("srcIp"), srcIp),
                     cb.equal(root.get("dstIp"), srcIp)));
+        }
+        if (eventIdPrefix != null && !eventIdPrefix.isBlank()) {
+            spec = spec.and((root, query, cb) -> cb.like(
+                    root.get("eventId"), eventIdPrefix + "%"));
         }
         return repository.findAll(spec, pageable);
     }

@@ -1,0 +1,9 @@
+{
+  "state": "complete",
+  "total_events": 500,
+  "sent": 500,
+  "finished": true,
+  "updated_at": "2026-12-07T09:25:13Z",
+  "failed": 0,
+  "elapsed_seconds": 10.0
+}

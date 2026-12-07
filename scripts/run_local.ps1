@@ -1,3 +1,8 @@
+param(
+    [switch]$SkipProducer,
+    [string]$EvalLog = ''
+)
+
 $ErrorActionPreference = 'Stop'
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -321,21 +326,35 @@ raise SystemExit(0 if health.get('artifact_verified') else 2)
 if ($LASTEXITCODE -ne 0) {
     throw 'The detector model is missing or failed artifact verification.'
 }
-Start-ManagedService 'detector' $Python @(
+$detectorArgs = @(
     '-m', 'streaming.detector_service',
     '--bootstrap', '127.0.0.1:9092',
     '--auto-offset-reset', 'earliest'
-) (Join-Path $Root 'ai-service') 'streaming.detector_service'
+)
+if ([string]::IsNullOrWhiteSpace($env:DETECTOR_EVAL_LOG) -and
+    -not [string]::IsNullOrWhiteSpace($EvalLog)) {
+    $env:DETECTOR_EVAL_LOG = $EvalLog
+}
+if (-not [string]::IsNullOrWhiteSpace($env:DETECTOR_EVAL_LOG)) {
+    $detectorArgs += @('--eval-log', $env:DETECTOR_EVAL_LOG)
+    Write-Host "Detector evaluation log enabled: $env:DETECTOR_EVAL_LOG"
+}
+Start-ManagedService 'detector' $Python $detectorArgs `
+    (Join-Path $Root 'ai-service') 'streaming.detector_service'
 
-Start-ManagedService 'producer' $Python @(
-    '-m', 'streaming.producer',
-    '--bootstrap', '127.0.0.1:9092',
-    '--events-per-second', '20',
-    '--attack-ratio', '0.3',
-    '--files', 'Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv',
-    '--loop',
-    '--stats-interval', '10'
-) (Join-Path $Root 'ai-service') 'streaming.producer'
+if (-not $SkipProducer) {
+    Start-ManagedService 'producer' $Python @(
+        '-m', 'streaming.producer',
+        '--bootstrap', '127.0.0.1:9092',
+        '--events-per-second', '20',
+        '--attack-ratio', '0.3',
+        '--files', 'Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv',
+        '--loop',
+        '--stats-interval', '10'
+    ) (Join-Path $Root 'ai-service') 'streaming.producer'
+} else {
+    Write-Host 'Demo producer skipped (-SkipProducer): network.events carries only replayed eval traffic'
+}
 
 $vite = Join-Path $Root 'frontend\node_modules\vite\bin\vite.js'
 $node = Get-Command node -ErrorAction Stop

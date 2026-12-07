@@ -11,4 +11,6 @@ public interface IncidentReportRepository extends JpaRepository<IncidentReport, 
 
     @EntityGraph(attributePaths = "incident")
     List<IncidentReport> findAllByOrderByCreatedAtDesc();
+
+    List<IncidentReport> findByIncident_IdIn(java.util.Collection<Long> incidentIds);
 }

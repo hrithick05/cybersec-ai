@@ -20,6 +20,7 @@ export type ViewId =
   | 'coverage'
   | 'models'
   | 'health'
+  | 'eval'
   | 'adminv';
 
 export interface AppCtx {

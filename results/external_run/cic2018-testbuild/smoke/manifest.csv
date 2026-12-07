@@ -1,0 +1,501 @@
+event_id,file,row_index,original_label,mapped_family,label_quality_risk,chunk_index,byte_start,byte_end
+eval-cic2018-testbuild-smoke-0,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,350896,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-1,Thursday-01-03-2018_TrafficForML_CICFlowMeter,315065,Infilteration,Infiltration,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-2,Thursday-01-03-2018_TrafficForML_CICFlowMeter,380163,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-3,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,7283,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-4,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,107388,DDOS attack-HOIC,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-5,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,335218,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-6,Thursday-01-03-2018_TrafficForML_CICFlowMeter,154102,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-7,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,283269,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-8,Thursday-01-03-2018_TrafficForML_CICFlowMeter,219092,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-9,Thursday-01-03-2018_TrafficForML_CICFlowMeter,348814,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-10,Thursday-01-03-2018_TrafficForML_CICFlowMeter,334490,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-11,Thursday-01-03-2018_TrafficForML_CICFlowMeter,336764,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-12,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,18461,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-13,Thursday-01-03-2018_TrafficForML_CICFlowMeter,126432,Infilteration,Infiltration,False,0,0,41943039
+eval-cic2018-testbuild-smoke-14,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,242942,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-15,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,2166,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-16,Thursday-01-03-2018_TrafficForML_CICFlowMeter,385754,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-17,Thursday-01-03-2018_TrafficForML_CICFlowMeter,390722,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-18,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,145016,DDOS attack-HOIC,DoS/DDoS,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-19,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,251297,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-20,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,319730,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-21,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,490335,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-22,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,258373,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-23,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,167902,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-24,Thursday-01-03-2018_TrafficForML_CICFlowMeter,253339,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-25,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,380024,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-26,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,342769,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-27,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,39048,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-28,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,7187,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-29,Thursday-01-03-2018_TrafficForML_CICFlowMeter,460973,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-30,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,172377,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-31,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,317478,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-32,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,261390,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-33,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,107861,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-34,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,182854,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-35,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,22899,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-36,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,938,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-37,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,14294,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-38,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,198360,DDOS attack-HOIC,DoS/DDoS,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-39,Thursday-01-03-2018_TrafficForML_CICFlowMeter,47463,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-40,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,215081,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-41,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,84033,DDOS attack-HOIC,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-42,Thursday-01-03-2018_TrafficForML_CICFlowMeter,196432,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-43,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,1281,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-44,Thursday-01-03-2018_TrafficForML_CICFlowMeter,251491,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-45,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,255505,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-46,Thursday-01-03-2018_TrafficForML_CICFlowMeter,283969,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-47,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,28653,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-48,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,37264,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-49,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,366551,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-50,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,128009,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-51,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,38119,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-52,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,51597,DDOS attack-HOIC,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-53,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,872,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-54,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,40195,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-55,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,1355,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-56,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,77245,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-57,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,1761,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-58,Thursday-01-03-2018_TrafficForML_CICFlowMeter,410718,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-59,Thursday-01-03-2018_TrafficForML_CICFlowMeter,226255,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-60,Thursday-01-03-2018_TrafficForML_CICFlowMeter,277122,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-61,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,38649,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-62,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,97766,DDOS attack-HOIC,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-63,Thursday-01-03-2018_TrafficForML_CICFlowMeter,57096,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-64,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,22596,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-65,Thursday-01-03-2018_TrafficForML_CICFlowMeter,463311,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-66,Thursday-01-03-2018_TrafficForML_CICFlowMeter,399040,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-67,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,7438,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-68,Thursday-01-03-2018_TrafficForML_CICFlowMeter,330769,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-69,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,10131,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-70,Thursday-01-03-2018_TrafficForML_CICFlowMeter,174551,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-71,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,199834,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-72,Thursday-01-03-2018_TrafficForML_CICFlowMeter,168475,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-73,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,340171,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-74,Thursday-01-03-2018_TrafficForML_CICFlowMeter,16495,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-75,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,141708,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-76,Thursday-01-03-2018_TrafficForML_CICFlowMeter,10476,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-77,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,125223,DDOS attack-HOIC,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-78,Thursday-01-03-2018_TrafficForML_CICFlowMeter,228621,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-79,Thursday-01-03-2018_TrafficForML_CICFlowMeter,450332,Infilteration,Infiltration,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-80,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,105160,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-81,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,31294,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-82,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,210555,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-83,Thursday-01-03-2018_TrafficForML_CICFlowMeter,269980,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-84,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,399196,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-85,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,299739,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-86,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,336004,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-87,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,26193,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-88,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,259315,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-89,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,921,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-90,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,307659,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-91,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,147603,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-92,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,198166,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-93,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,364614,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-94,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,327346,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-95,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,189783,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-96,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,57801,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-97,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,253940,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-98,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,164543,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-99,Thursday-01-03-2018_TrafficForML_CICFlowMeter,339095,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-100,Thursday-01-03-2018_TrafficForML_CICFlowMeter,63903,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-101,Thursday-01-03-2018_TrafficForML_CICFlowMeter,248059,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-102,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,39608,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-103,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,381094,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-104,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,228929,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-105,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,37392,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-106,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,435313,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-107,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,222508,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-108,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,41128,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-109,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,274408,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-110,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,417669,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-111,Thursday-01-03-2018_TrafficForML_CICFlowMeter,330405,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-112,Thursday-01-03-2018_TrafficForML_CICFlowMeter,40710,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-113,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,167656,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-114,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,18094,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-115,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,39840,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-116,Thursday-01-03-2018_TrafficForML_CICFlowMeter,111905,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-117,Thursday-01-03-2018_TrafficForML_CICFlowMeter,226010,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-118,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,40062,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-119,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,36859,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-120,Thursday-01-03-2018_TrafficForML_CICFlowMeter,286739,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-121,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,366959,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-122,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,123354,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-123,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,95147,DDOS attack-HOIC,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-124,Thursday-01-03-2018_TrafficForML_CICFlowMeter,128812,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-125,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,9723,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-126,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,421320,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-127,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,3696,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-128,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,139388,DDOS attack-HOIC,DoS/DDoS,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-129,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,394494,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-130,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,125589,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-131,Thursday-01-03-2018_TrafficForML_CICFlowMeter,273525,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-132,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,368877,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-133,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,1521,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-134,Thursday-01-03-2018_TrafficForML_CICFlowMeter,385422,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-135,Thursday-01-03-2018_TrafficForML_CICFlowMeter,390310,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-136,Thursday-01-03-2018_TrafficForML_CICFlowMeter,64011,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-137,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,429902,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-138,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,155568,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-139,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,67143,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-140,Thursday-01-03-2018_TrafficForML_CICFlowMeter,85444,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-141,Thursday-01-03-2018_TrafficForML_CICFlowMeter,213627,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-142,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,2342,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-143,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,367532,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-144,Thursday-01-03-2018_TrafficForML_CICFlowMeter,371044,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-145,Thursday-01-03-2018_TrafficForML_CICFlowMeter,194148,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-146,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,310301,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-147,Thursday-01-03-2018_TrafficForML_CICFlowMeter,262521,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-148,Thursday-01-03-2018_TrafficForML_CICFlowMeter,140476,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-149,Thursday-01-03-2018_TrafficForML_CICFlowMeter,216893,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-150,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,2537,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-151,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,384109,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-152,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,236427,DDOS attack-HOIC,DoS/DDoS,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-153,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,134586,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-154,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,155650,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-155,Thursday-01-03-2018_TrafficForML_CICFlowMeter,235265,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-156,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,260660,DDOS attack-HOIC,DoS/DDoS,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-157,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,330537,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-158,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,413143,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-159,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,339,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-160,Thursday-01-03-2018_TrafficForML_CICFlowMeter,356371,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-161,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,38720,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-162,Thursday-01-03-2018_TrafficForML_CICFlowMeter,337020,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-163,Thursday-01-03-2018_TrafficForML_CICFlowMeter,198748,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-164,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,362863,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-165,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,250657,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-166,Thursday-01-03-2018_TrafficForML_CICFlowMeter,316573,Infilteration,Infiltration,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-167,Thursday-01-03-2018_TrafficForML_CICFlowMeter,151999,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-168,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,15440,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-169,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,62949,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-170,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,226509,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-171,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,370806,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-172,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,19727,DDOS attack-HOIC,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-173,Thursday-01-03-2018_TrafficForML_CICFlowMeter,310405,Infilteration,Infiltration,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-174,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,2478,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-175,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,175704,DDOS attack-HOIC,DoS/DDoS,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-176,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,87651,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-177,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,519236,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-178,Thursday-01-03-2018_TrafficForML_CICFlowMeter,387075,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-179,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,36890,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-180,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,505344,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-181,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,317791,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-182,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,256550,DDOS attack-HOIC,DoS/DDoS,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-183,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,489935,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-184,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,397722,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-185,Thursday-01-03-2018_TrafficForML_CICFlowMeter,412082,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-186,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,23681,DDOS attack-HOIC,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-187,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,242070,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-188,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,146577,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-189,Thursday-01-03-2018_TrafficForML_CICFlowMeter,24961,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-190,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,183853,DDOS attack-HOIC,DoS/DDoS,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-191,Thursday-01-03-2018_TrafficForML_CICFlowMeter,167482,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-192,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,105629,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-193,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,1751,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-194,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,25305,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-195,Thursday-01-03-2018_TrafficForML_CICFlowMeter,29337,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-196,Thursday-01-03-2018_TrafficForML_CICFlowMeter,261898,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-197,Thursday-01-03-2018_TrafficForML_CICFlowMeter,212250,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-198,Thursday-01-03-2018_TrafficForML_CICFlowMeter,14995,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-199,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,37054,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-200,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,263033,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-201,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,373969,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-202,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,340828,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-203,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,1551,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-204,Thursday-01-03-2018_TrafficForML_CICFlowMeter,476186,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-205,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,298780,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-206,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,304663,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-207,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,33572,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-208,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,100440,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-209,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,37596,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-210,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,155294,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-211,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,1292,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-212,Thursday-01-03-2018_TrafficForML_CICFlowMeter,275560,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-213,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,310547,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-214,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,39451,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-215,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,1899,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-216,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,26769,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-217,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,96843,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-218,Thursday-01-03-2018_TrafficForML_CICFlowMeter,365527,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-219,Thursday-01-03-2018_TrafficForML_CICFlowMeter,301347,Infilteration,Infiltration,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-220,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,39664,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-221,Thursday-01-03-2018_TrafficForML_CICFlowMeter,339284,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-222,Thursday-01-03-2018_TrafficForML_CICFlowMeter,137237,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-223,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,194618,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-224,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,223569,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-225,Thursday-01-03-2018_TrafficForML_CICFlowMeter,213050,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-226,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,516344,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-227,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,11839,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-228,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,330408,DDOS attack-HOIC,DoS/DDoS,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-229,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,167760,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-230,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,74139,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-231,Thursday-01-03-2018_TrafficForML_CICFlowMeter,461236,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-232,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,240650,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-233,Thursday-01-03-2018_TrafficForML_CICFlowMeter,361430,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-234,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,119270,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-235,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,335854,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-236,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,275090,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-237,Thursday-01-03-2018_TrafficForML_CICFlowMeter,49560,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-238,Thursday-01-03-2018_TrafficForML_CICFlowMeter,349226,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-239,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,349373,DDOS attack-HOIC,DoS/DDoS,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-240,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,146945,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-241,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,210788,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-242,Thursday-01-03-2018_TrafficForML_CICFlowMeter,232104,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-243,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,154198,DDOS attack-HOIC,DoS/DDoS,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-244,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,436729,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-245,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,185223,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-246,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,243065,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-247,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,38993,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-248,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,366261,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-249,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,270516,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-250,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,72696,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-251,Thursday-01-03-2018_TrafficForML_CICFlowMeter,120642,Infilteration,Infiltration,False,0,0,41943039
+eval-cic2018-testbuild-smoke-252,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,2950,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-253,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,197783,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-254,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,269864,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-255,Thursday-01-03-2018_TrafficForML_CICFlowMeter,404944,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-256,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,140265,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-257,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,230833,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-258,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,1517,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-259,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,225652,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-260,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,37746,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-261,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,37747,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-262,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,514540,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-263,Thursday-01-03-2018_TrafficForML_CICFlowMeter,263845,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-264,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,439088,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-265,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,39741,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-266,Thursday-01-03-2018_TrafficForML_CICFlowMeter,154433,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-267,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,153855,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-268,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,166662,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-269,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,265792,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-270,Thursday-01-03-2018_TrafficForML_CICFlowMeter,464006,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-271,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,37147,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-272,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,231064,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-273,Thursday-01-03-2018_TrafficForML_CICFlowMeter,29785,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-274,Thursday-01-03-2018_TrafficForML_CICFlowMeter,417538,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-275,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,320633,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-276,Thursday-01-03-2018_TrafficForML_CICFlowMeter,356249,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-277,Thursday-01-03-2018_TrafficForML_CICFlowMeter,239101,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-278,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,490064,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-279,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,490502,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-280,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,181755,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-281,Thursday-01-03-2018_TrafficForML_CICFlowMeter,87143,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-282,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,26909,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-283,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,324820,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-284,Thursday-01-03-2018_TrafficForML_CICFlowMeter,459859,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-285,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,218319,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-286,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,154032,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-287,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,147010,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-288,Thursday-01-03-2018_TrafficForML_CICFlowMeter,441031,Infilteration,Infiltration,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-289,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,191243,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-290,Thursday-01-03-2018_TrafficForML_CICFlowMeter,300329,Infilteration,Infiltration,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-291,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,351561,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-292,Thursday-01-03-2018_TrafficForML_CICFlowMeter,47504,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-293,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,43616,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-294,Thursday-01-03-2018_TrafficForML_CICFlowMeter,166260,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-295,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,167299,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-296,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,107934,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-297,Thursday-01-03-2018_TrafficForML_CICFlowMeter,143600,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-298,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,297871,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-299,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,268419,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-300,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,270616,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-301,Thursday-01-03-2018_TrafficForML_CICFlowMeter,153313,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-302,Thursday-01-03-2018_TrafficForML_CICFlowMeter,475379,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-303,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,39141,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-304,Thursday-01-03-2018_TrafficForML_CICFlowMeter,426251,Infilteration,Infiltration,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-305,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,347558,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-306,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,3516,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-307,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,181945,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-308,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,335274,DDOS attack-HOIC,DoS/DDoS,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-309,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,98991,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-310,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,59305,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-311,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,37128,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-312,Thursday-01-03-2018_TrafficForML_CICFlowMeter,409754,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-313,Thursday-01-03-2018_TrafficForML_CICFlowMeter,467279,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-314,Thursday-01-03-2018_TrafficForML_CICFlowMeter,156684,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-315,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,67325,DDOS attack-HOIC,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-316,Thursday-01-03-2018_TrafficForML_CICFlowMeter,386087,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-317,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,208351,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-318,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,134835,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-319,Thursday-01-03-2018_TrafficForML_CICFlowMeter,285579,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-320,Thursday-01-03-2018_TrafficForML_CICFlowMeter,399773,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-321,Thursday-01-03-2018_TrafficForML_CICFlowMeter,258069,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-322,Thursday-01-03-2018_TrafficForML_CICFlowMeter,363328,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-323,Thursday-01-03-2018_TrafficForML_CICFlowMeter,48966,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-324,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,415472,DDOS attack-HOIC,DoS/DDoS,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-325,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,496656,DDOS attack-HOIC,DoS/DDoS,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-326,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,151680,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-327,Thursday-01-03-2018_TrafficForML_CICFlowMeter,149480,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-328,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,489023,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-329,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,204998,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-330,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,283518,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-331,Thursday-01-03-2018_TrafficForML_CICFlowMeter,470950,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-332,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,380397,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-333,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,245702,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-334,Thursday-01-03-2018_TrafficForML_CICFlowMeter,101319,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-335,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,354569,DDOS attack-HOIC,DoS/DDoS,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-336,Thursday-01-03-2018_TrafficForML_CICFlowMeter,257727,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-337,Thursday-01-03-2018_TrafficForML_CICFlowMeter,454990,Infilteration,Infiltration,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-338,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,245434,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-339,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,162758,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-340,Thursday-01-03-2018_TrafficForML_CICFlowMeter,350948,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-341,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,28846,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-342,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,6771,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-343,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,147581,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-344,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,36949,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-345,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,110336,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-346,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,4962,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-347,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,400410,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-348,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,39685,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-349,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,1705,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-350,Thursday-01-03-2018_TrafficForML_CICFlowMeter,219379,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-351,Thursday-01-03-2018_TrafficForML_CICFlowMeter,213527,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-352,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,3838,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-353,Thursday-01-03-2018_TrafficForML_CICFlowMeter,273608,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-354,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,325310,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-355,Thursday-01-03-2018_TrafficForML_CICFlowMeter,460061,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-356,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,238291,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-357,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,106855,DDOS attack-HOIC,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-358,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,134735,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-359,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,161651,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-360,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,1902,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-361,Thursday-01-03-2018_TrafficForML_CICFlowMeter,111960,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-362,Thursday-01-03-2018_TrafficForML_CICFlowMeter,426805,Infilteration,Infiltration,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-363,Thursday-01-03-2018_TrafficForML_CICFlowMeter,88071,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-364,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,167566,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-365,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,60975,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-366,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,369379,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-367,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,341215,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-368,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,1942,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-369,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,5955,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-370,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,216566,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-371,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,157254,DDOS attack-HOIC,DoS/DDoS,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-372,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,1314,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-373,Thursday-01-03-2018_TrafficForML_CICFlowMeter,480240,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-374,Thursday-01-03-2018_TrafficForML_CICFlowMeter,377920,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-375,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,286766,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-376,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,40372,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-377,Thursday-01-03-2018_TrafficForML_CICFlowMeter,162909,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-378,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,741,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-379,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,320,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-380,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,40643,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-381,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,74903,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-382,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,41019,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-383,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,439544,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-384,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,535,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-385,Thursday-01-03-2018_TrafficForML_CICFlowMeter,486558,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-386,Thursday-01-03-2018_TrafficForML_CICFlowMeter,390026,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-387,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,1961,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-388,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,360160,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-389,Thursday-01-03-2018_TrafficForML_CICFlowMeter,264181,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-390,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,40800,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-391,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,3004,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-392,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,260692,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-393,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,342653,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-394,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,295116,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-395,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,377303,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-396,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,252581,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-397,Thursday-01-03-2018_TrafficForML_CICFlowMeter,75459,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-398,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,47610,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-399,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,344884,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-400,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,220189,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-401,Thursday-01-03-2018_TrafficForML_CICFlowMeter,109733,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-402,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,130203,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-403,Thursday-01-03-2018_TrafficForML_CICFlowMeter,22070,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-404,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,215442,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-405,Thursday-01-03-2018_TrafficForML_CICFlowMeter,412030,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-406,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,126038,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-407,Thursday-01-03-2018_TrafficForML_CICFlowMeter,158554,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-408,Thursday-01-03-2018_TrafficForML_CICFlowMeter,83899,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-409,Thursday-01-03-2018_TrafficForML_CICFlowMeter,342546,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-410,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,174160,DDOS attack-HOIC,DoS/DDoS,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-411,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,355773,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-412,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,76180,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-413,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,396161,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-414,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,160104,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-415,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,146591,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-416,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,247458,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-417,Thursday-01-03-2018_TrafficForML_CICFlowMeter,358332,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-418,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,499437,DDOS attack-HOIC,DoS/DDoS,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-419,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,37649,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-420,Thursday-01-03-2018_TrafficForML_CICFlowMeter,231482,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-421,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,400,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-422,Thursday-01-03-2018_TrafficForML_CICFlowMeter,243819,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-423,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,107534,DDOS attack-HOIC,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-424,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,955,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-425,Thursday-01-03-2018_TrafficForML_CICFlowMeter,147490,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-426,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,387208,DDOS attack-HOIC,DoS/DDoS,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-427,Thursday-01-03-2018_TrafficForML_CICFlowMeter,326134,Infilteration,Infiltration,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-428,Thursday-01-03-2018_TrafficForML_CICFlowMeter,48224,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-429,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,329709,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-430,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,242413,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-431,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,220331,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-432,Thursday-01-03-2018_TrafficForML_CICFlowMeter,88838,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-433,Thursday-01-03-2018_TrafficForML_CICFlowMeter,360515,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-434,Thursday-01-03-2018_TrafficForML_CICFlowMeter,325289,Infilteration,Infiltration,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-435,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,254154,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-436,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,21370,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-437,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,51449,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-438,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,18864,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-439,Thursday-01-03-2018_TrafficForML_CICFlowMeter,7246,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-440,Thursday-01-03-2018_TrafficForML_CICFlowMeter,467601,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-441,Thursday-01-03-2018_TrafficForML_CICFlowMeter,102068,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-442,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,17915,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-443,Thursday-01-03-2018_TrafficForML_CICFlowMeter,223579,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-444,Thursday-01-03-2018_TrafficForML_CICFlowMeter,337008,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-445,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,33578,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-446,Thursday-01-03-2018_TrafficForML_CICFlowMeter,359594,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-447,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,2958,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-448,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,496250,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-449,Thursday-01-03-2018_TrafficForML_CICFlowMeter,222280,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-450,Thursday-01-03-2018_TrafficForML_CICFlowMeter,468722,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-451,Thursday-01-03-2018_TrafficForML_CICFlowMeter,272678,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-452,Thursday-01-03-2018_TrafficForML_CICFlowMeter,247065,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-453,Thursday-01-03-2018_TrafficForML_CICFlowMeter,91516,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-454,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,108418,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-455,Thursday-01-03-2018_TrafficForML_CICFlowMeter,395510,Benign,Benign,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-456,Thursday-01-03-2018_TrafficForML_CICFlowMeter,107023,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-457,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,36981,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-458,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,331241,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-459,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,336767,DDOS attack-HOIC,DoS/DDoS,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-460,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,1375,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-461,Thursday-01-03-2018_TrafficForML_CICFlowMeter,333516,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-462,Thursday-01-03-2018_TrafficForML_CICFlowMeter,344854,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-463,Thursday-01-03-2018_TrafficForML_CICFlowMeter,427052,Infilteration,Infiltration,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-464,Thursday-01-03-2018_TrafficForML_CICFlowMeter,206917,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-465,Thursday-01-03-2018_TrafficForML_CICFlowMeter,201016,Benign,Benign,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-466,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,304072,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-467,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,11254,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-468,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,97060,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-469,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,442328,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-470,Thursday-01-03-2018_TrafficForML_CICFlowMeter,348804,Benign,Benign,False,2,71895238,107842857
+eval-cic2018-testbuild-smoke-471,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,34478,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-472,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,167192,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-473,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,37731,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-474,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,2576,DDOS attack-LOIC-UDP,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-475,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,340259,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-476,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,154848,Benign,Benign,False,1,119407777,161350816
+eval-cic2018-testbuild-smoke-477,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,286907,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-478,Thursday-01-03-2018_TrafficForML_CICFlowMeter,80016,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-479,Thursday-01-03-2018_TrafficForML_CICFlowMeter,434458,Infilteration,Infiltration,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-480,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,40134,SSH-Bruteforce,BruteForce,False,0,0,41943039
+eval-cic2018-testbuild-smoke-481,Thursday-01-03-2018_TrafficForML_CICFlowMeter,54702,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-482,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,204251,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-483,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,12099,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-484,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,379177,DDOS attack-HOIC,DoS/DDoS,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-485,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,408118,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-486,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,349062,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-487,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,259888,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-488,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,431654,Benign,Benign,False,3,286950633,328893672
+eval-cic2018-testbuild-smoke-489,Thursday-01-03-2018_TrafficForML_CICFlowMeter,176311,Infilteration,Infiltration,False,1,35947619,77890658
+eval-cic2018-testbuild-smoke-490,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,7110,DDOS attack-HOIC,DoS/DDoS,False,0,0,41943039
+eval-cic2018-testbuild-smoke-491,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,179085,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-492,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,14867,FTP-BruteForce,BruteForce,True,0,0,41943039
+eval-cic2018-testbuild-smoke-493,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,344804,Benign,Benign,False,2,219262448,261205487
+eval-cic2018-testbuild-smoke-494,Wednesday-21-02-2018_TrafficForML_CICFlowMeter,147643,Benign,Benign,False,1,109631224,151574263
+eval-cic2018-testbuild-smoke-495,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,292582,Benign,Benign,False,3,316280293,358223332
+eval-cic2018-testbuild-smoke-496,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,209505,Benign,Benign,False,2,238815555,280758594
+eval-cic2018-testbuild-smoke-497,Thursday-01-03-2018_TrafficForML_CICFlowMeter,72022,Benign,Benign,False,0,0,41943039
+eval-cic2018-testbuild-smoke-498,Thursday-01-03-2018_TrafficForML_CICFlowMeter,428606,Infilteration,Infiltration,False,3,65899818,107842857
+eval-cic2018-testbuild-smoke-499,Wednesday-14-02-2018_TrafficForML_CICFlowMeter,261701,Benign,Benign,False,2,238815555,280758594

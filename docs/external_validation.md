@@ -160,6 +160,99 @@ Any other label falls back to `detector.features.map_family` and is marked
 `explicit: false` in the JSON (`label_mapping` per file lists every label
 seen, its family, and whether it mapped explicitly or via fallback).
 
-## Results
+## Results — live application replay (run `cic2018-testbuild`)
 
-_Pending — filled in after the scoring run._
+The 15,000-event stratified sample (10,000 Benign + 1,000 per attack label,
+seeded shuffle) was replayed as live input through the running stack:
+`network.events` (Kafka) -> detector consumer -> `alerts.detected` ->
+backend -> REST API, with the detector's opt-in evaluation log capturing
+one record per scored event. Full machine-readable report:
+`results/external_run/cic2018-testbuild/comparison.json`.
+
+**Input mode: no-history.** The 2018 slice files have no Src/Dst IP or
+Timestamp columns, so every event was given a unique synthetic source and
+destination IP (10.250/10.251.x.x counter, label-independent). The deployed
+model was trained with per-source and per-destination window history; here
+every flow is a first-time source *and* first-time destination, so all
+window aggregates collapse to single-flow constants. **The window-feature
+path is NOT externally validated by this run**, and the numbers below are
+not the model at its best — they measure the deployed artifact exactly as
+served, under this input mode.
+
+### Reconciliation
+
+- Sent 15,000 / scored 14,559 / skipped 441 / missing 0 / unexplained gap 0.
+- The 441 skips are `malformed_event` (detector validation, e.g. unknown
+  protocol value `0.0` present in some 2018 rows); they are counted, not
+  silently dropped.
+- Parity: offline scorer (same artifact, same feature code) vs live
+  serving — decision agreement **1.0000** (0/14,559 disagreements,
+  max |Δp| = 0.023). No serving bug.
+- Backend: 0 alerts expected, 0 found, 0 missing (see below). Consumer
+  caught up; DLQ count 0 (health endpoint).
+
+### Headline numbers (both operating points, frozen thresholds)
+
+- Alerts at `high_precision`: **0**. Alerts at `high_recall`: **0**.
+- Pooled recall @1% FPR (raw scores): **0.53%** (Wilson 95% [0.36%, 0.78%]).
+- ROC-AUC **0.361**, PR-AUC 0.301, ECE 0.252.
+- Score distributions are essentially degenerate: benign p05/p50/p95 =
+  0.083357/0.083357/0.083512; attack = 0.083357/0.083357/0.083380. The
+  model emits ~the same score for every event — the window features that
+  dominate the selected set are constant under no-history input, leaving
+  almost no separating signal.
+- Benign FPR @ `high_precision`: **0.00%** on every file (vacuous — the
+  model flags nothing at all).
+
+### Gate (pre-registered rule, unchanged)
+
+| file | eligible attack rows | recall@1%FPR | benign FPR@HP |
+|---|---|---|---|
+| Thursday-01-03-2018 | 982 | 1.53% | 0.00% |
+| Wednesday-14-02-2018 | 968 (966 risk-excluded) | 0.10% | 0.00% |
+| Wednesday-21-02-2018 | 1,972 | 0.05% | 0.00% |
+
+- mean recall@1%FPR = **0.56%** (rule: >= 70%)
+- worst-file recall@1%FPR = **0.05%** (rule: >= 50%)
+- max benign FPR@high_precision = **0.00%** (rule: <= 5%)
+
+**Gate result: FAIL.** Two of three criteria fail by orders of magnitude;
+the third passes only because the detector never fires.
+
+### Interpretation (honest)
+
+- This is a **mode failure, not a threshold failure**: parity is perfect,
+  the artifact is SHA-verified, and no tuning was performed — the deployed
+  model simply has no usable signal when every flow looks first-seen.
+- Per-label recall is 0.0% for all five sampled attack labels
+  (DDOS attack-HOIC, DDOS attack-LOIC-UDP, FTP-BruteForce,
+  Infilteration, SSH-Bruteforce); the 2018 files contain no WebAttack,
+  Bot, or Recon rows in this sample.
+- Feature drift vs the 2017 reference: 33 of 64 selected features have
+  PSI > 0.25, dominated by `window_*` aggregates (PSI up to ~11.6) —
+  direct evidence the no-history inputs are out of the trained
+  distribution.
+- Largest risks to trust: (1) no-history mode removes exactly the
+  features the model relies on, so this says little about performance on
+  traffic with real history; (2) the sample is stratified, not the
+  natural mix; (3) 441 malformed rows were excluded from scoring;
+  (4) the smoke run and ~500 duplicate eval-log rows from a consumer
+  restart were deduplicated by `event_id` keeping the latest record.
+
+### Application metrics
+
+- Replay throughput 49.3 events/s (rate-limited producer), elapsed
+  304 s; detector processing p50 63 ms, p95 100 ms per event.
+- End-to-end send->alert latency: not measurable (0 alerts produced).
+- Investigation agents: not exercised — 0 incidents were created, so no
+  `POST /investigate` targets existed.
+
+_The earlier offline-slice scoring path (`scripts/evaluate_external_cic2018.py`)
+remains in the repo but was superseded by this live replay; its
+base-features-only variant was discarded per instructions and was never
+trained._
+
+## Results — offline slice scoring (superseded)
+
+_Pending — the offline scorer was not run to completion; the live replay
+above is the authoritative external-validation result._
