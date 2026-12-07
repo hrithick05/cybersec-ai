@@ -1,0 +1,19 @@
+{
+  "Thursday_full": {
+    "day": "Thursday",
+    "mode": "full",
+    "threshold": 0.6875613286294215,
+    "recall_at_threshold": 0.6990072202166066,
+    "recall_at_1pct_fpr": 0.9535198555956679,
+    "recall_at_5pct_fpr": 0.9602888086642599,
+    "roc_auc": 0.9856172516956572,
+    "fpr_at_threshold": 0.004569692745694955,
+    "precision": 0.426252063841497,
+    "support": {
+      "attack": 2216,
+      "benign": 456267,
+      "eligible_for_mean": true,
+      "outer_rows": 458483
+    }
+  }
+}

@@ -1,0 +1,67 @@
+spring:
+  application:
+    name: aegismesh-backend
+  datasource:
+    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/aegismesh?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${MYSQL_USER:aegismesh}
+    password: ${MYSQL_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:${KAFKA_BOOTSTRAP:localhost:9092}}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: ${KAFKA_CONSUMER_GROUP:aegismesh-backend}
+      auto-offset-reset: ${KAFKA_AUTO_OFFSET_RESET:earliest}
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+server:
+  port: ${SERVER_PORT:${BACKEND_PORT:8080}}
+
+app:
+  websocket:
+    allowed-origins: ${WS_ALLOWED_ORIGINS:*}
+  kafka:
+    alert-topic: ${KAFKA_ALERT_TOPIC:alerts.detected}
+    incident-topic: ${KAFKA_INCIDENT_TOPIC:incidents.created}
+    action-proposed-topic: ${KAFKA_ACTION_PROPOSED_TOPIC:actions.proposed}
+    action-decided-topic: ${KAFKA_ACTION_DECIDED_TOPIC:actions.decided}
+    retry-backoff-ms: ${KAFKA_RETRY_BACKOFF_MS:1000}
+    retry-attempts: ${KAFKA_RETRY_ATTEMPTS:3}
+  ai-service:
+    base-url: ${AI_SERVICE_URL:http://localhost:8000}
+  incidents:
+    grouping-window-ms: ${INCIDENT_GROUPING_WINDOW_MS:300000}
+    alert-dedup-window-ms: ${ALERT_DEDUP_WINDOW_MS:60000}
+  redis:
+    ip-counter-window-ms: ${IP_COUNTER_WINDOW_MS:300000}
+    ip-history-ttl-seconds: ${IP_HISTORY_TTL_SECONDS:2592000}
+  jwt:
+    # Required in production. If unset, an ephemeral secret is generated at
+    # startup and tokens are invalidated on restart.
+    secret: ${JWT_SECRET:}
+    expiration-ms: ${JWT_EXPIRATION_MS:900000}
+  auth:
+    username: ${ADMIN_USERNAME:admin}
+    password: ${ADMIN_PASSWORD:}
+    analyst-username: ${ANALYST_USERNAME:}
+    analyst-password: ${ANALYST_PASSWORD:}
+    service-token: ${INVESTIGATION_SERVICE_TOKEN:}
+    login-rate-limit: ${LOGIN_RATE_LIMIT:10}
+    login-rate-window-ms: ${LOGIN_RATE_WINDOW_MS:60000}
+    max-failed-attempts: ${LOGIN_MAX_FAILED_ATTEMPTS:5}
+    lockout-ms: ${LOGIN_LOCKOUT_MS:900000}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true

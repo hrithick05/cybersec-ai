@@ -3,8 +3,9 @@
 ## Intended use
 
 Alert generation only. The detector consumes flow records (CICIDS2017 schema
-or the canonical snake_case event schema), computes past-only 60-second
-per-source window aggregates, and emits per-flow verdicts: `is_attack`,
+or the canonical snake_case event schema), computes past-only multi-scale
+(5s/60s/300s) per-source **and** per-destination window aggregates, and emits
+per-flow verdicts: `is_attack`,
 `attack_probability`, `attack_family` / `UNKNOWN_ANOMALY`, and named operating
 points (`high_precision`, `high_recall`). It never executes actions; all
 response decisions are gated downstream by `agents/safety.py` (action
@@ -19,8 +20,9 @@ whitelist, protected-IP list, human-approval tiers).
 - Attack traffic is concentrated in single source IPs (~99% of Friday attack
   flows share one source), so per-source count/window features may encode
   capture artifacts rather than attack behavior.
-- Tuesday brute-force recall is near zero (1.10%) — the pipeline does not
-  detect that family cross-day.
+- Cross-day score calibration is imperfect: the inner-OOF-selected threshold
+  meets its FPR target on training days but Friday's benign score distribution
+  shifts upward (7.6% outer-day FPR vs ~1% inner OOF).
 - No external dataset validation has been performed (see below).
 
 ## Architecture
@@ -35,18 +37,31 @@ whitelist, protected-IP list, human-approval tiers).
 ## Measured results (development benchmark)
 
 Regenerate from `models/metrics.json`; the rendered tables live in
-`docs/evaluation.md`. Headline LODO means at the training-fold threshold:
+`docs/evaluation.md`. Headline LODO results at the inner-OOF-selected
+threshold (`threshold_objective: worst_day_recall`, per-group FPR cap 0.02):
 
-| Day | Recall | Precision | FPR |
-|-----|--------|-----------|-----|
-| Friday | 91.76% | 99.69% | 0.196% |
-| Thursday | 69.90% | 42.63% | 0.457% |
-| Tuesday | 1.10% | 31.73% | 0.076% |
-| Wednesday | 87.68% | 99.72% | 0.139% |
-| **Mean** | **62.61%** | — | **0.217%** |
+| Day | Recall | Precision | FPR | Recall @ 1% FPR |
+|-----|--------|-----------|-----|-----------------|
+| Friday | 99.34% | 90.15% | 7.57% | 46.00% |
+| Thursday | 98.42% | 14.04% | 2.93% | 98.38% |
+| Tuesday | 99.86% | 98.47% | 0.05% | 100.00% |
+| Wednesday | 99.31% | 99.54% | 0.26% | 99.73% |
+| **Mean** | **99.23%** | — | **~2.7%** | **86.03%** |
+| **Worst day** | **98.42%** (Thu) | 14.04% (Thu) | 7.57% (Fri) | 46.00% (Fri) |
 
-Protocol B (in-distribution time-gap split): ML-only recall 67.21%,
-rules-only 19.44%, hybrid OR 67.34%. These are not comparable to LODO.
+Monday is benign-only (no attack recall). The ≥90% mean-recall target is met
+at the deployed threshold, but **worst-day FPR (7.6%) exceeds the ≤1–2% FPR
+target** — inner-day threshold selection does not fully transfer across days.
+At a strict per-day 1% FPR operating point, mean recall is 86.0% and Friday
+is the weak day (46.0%).
+
+Unseen-family routing (LOFO-calibrated `UNKNOWN_ANOMALY`): Friday 98.8%,
+Tuesday 95.9%, Thursday 98.4% of unseen-family attack flows are routed to
+`UNKNOWN_ANOMALY`; detected unseen attacks route at ~100%.
+
+Protocol B (in-distribution time-gap split) was last measured on the
+pre-multi-scale feature set (ML-only recall 67.21%); it has not been re-run
+on the current feature set.
 
 ## Operating points
 
@@ -68,20 +83,21 @@ for each is recorded in `models/metrics.json` → `deployment_model`.
 
 ## Known failures and limitations
 
-- Tuesday brute force: ~1% cross-day recall.
-- Thursday precision ~43% — high false-alarm rate on that day's mix.
+- Friday benign-score shift: deployed threshold yields 7.6% FPR on Friday
+  (vs ~1% inner OOF); at a strict 1% FPR Friday recall drops to 46%.
+- Thursday precision ~14% at the deployed threshold — many benign flows
+  score above it on that day's mix.
 - Single-source concentration of attacks (capture artifact risk).
 - Unseen attack families route to `UNKNOWN_ANOMALY` at the LOFO-calibrated
   rate; family classification is only measured on shared training families.
 - Evasion: see `results/adversarial_evasion.json` — slow-rate, padding,
   source-spreading and timing perturbations are evaluated; successful
   evasions are listed under "known limitations" in `docs/evaluation.md`.
-- **Not externally validated**: no UNSW-NB15 or other external dataset has
-  been evaluated. To run external validation, place a compatible CSV set
-  under `data/<dataset>/` exposing the same TrafficLabelling schema and run
-  the frozen deployment model through `Detector.predict`; report the score
-  drop in `docs/evaluation.md`.
+<!-- external-validation:start -->
 
+- **External validation**: not yet run (`results/external_cic2018.json` absent). See `docs/external_validation.md`.
+
+<!-- external-validation:end -->
 ## Versioning
 
 `models/versions/<version>/` holds registered artifacts;

@@ -33,6 +33,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ai-service"))
 
+from detector.features import parse_flow_timestamps
 from detector.predict import MODEL_PATH, Detector
 
 ATTACK_LABELS_EXCLUDE = {"BENIGN"}
@@ -95,20 +96,20 @@ def _perturb(events: list[dict], mode: str, seed: int = 7) -> list[dict]:
             for key in ("Flow Duration",):
                 if key in ev:
                     ev[key] = float(ev[key]) * 4.0
-            for key in ("Flow Bytes/s", " Flow Packets/s", "Fwd Packets/s",
-                        " Bwd Packets/s", " Flow IAT Mean", " Flow IAT Max",
-                        " Flow IAT Min", "Fwd IAT Mean", " Bwd IAT Mean"):
+            for key in ("Flow Bytes/s", "Flow Packets/s", "Fwd Packets/s",
+                        "Bwd Packets/s", "Flow IAT Mean", "Flow IAT Max",
+                        "Flow IAT Min", "Fwd IAT Mean", "Bwd IAT Mean"):
                 if key in ev:
                     try:
                         ev[key] = float(ev[key]) / 4.0
                     except (TypeError, ValueError):
                         pass
         elif mode == "pad_packets":
-            for key in (" Total Fwd Packets", " Total Backward Packets",
-                        " Subflow Fwd Packets", " Subflow Bwd Packets",
-                        " Total Length of Fwd Packets",
-                        " Total Length of Bwd Packets",
-                        " Subflow Fwd Bytes", " Subflow Bwd Bytes"):
+            for key in ("Total Fwd Packets", "Total Backward Packets",
+                        "Subflow Fwd Packets", "Subflow Bwd Packets",
+                        "Total Length of Fwd Packets",
+                        "Total Length of Bwd Packets",
+                        "Subflow Fwd Bytes", "Subflow Bwd Bytes"):
                 if key in ev:
                     try:
                         ev[key] = float(ev[key]) * 1.5
@@ -116,16 +117,18 @@ def _perturb(events: list[dict], mode: str, seed: int = 7) -> list[dict]:
                         pass
         elif mode == "spread_sources":
             index = len(out)
-            ev[" Source IP"] = f"198.51.100.{index % 250 + 1}"
+            ev["Source IP"] = f"198.51.100.{index % 250 + 1}"
         elif mode == "timing_jitter":
-            stamp = ev.get(" Timestamp")
+            stamp = ev.get("Timestamp", ev.get(" Timestamp"))
             if isinstance(stamp, str):
                 try:
-                    parsed = pd.to_datetime(stamp, format="%m/%d/%Y %H:%M")
+                    parsed = parse_flow_timestamps(pd.Series([stamp])).iloc[0]
+                    if pd.isna(parsed):
+                        raise ValueError("unparseable timestamp")
                     shifted = parsed + pd.Timedelta(
                         seconds=int(rng.integers(0, 300))
                     )
-                    ev[" Timestamp"] = shifted.strftime("%m/%d/%Y %H:%M")
+                    ev["Timestamp"] = shifted.strftime("%Y-%m-%d %H:%M:%S")
                 except (ValueError, TypeError):
                     pass
         out.append(ev)
@@ -216,9 +219,9 @@ def main(argv: list[str] | None = None) -> int:
     # population separately in timestamp order (the two populations use
     # disjoint sources in this capture, so ordering between them is moot).
     def _event_time(event: dict) -> float:
-        stamp = event.get(" Timestamp")
+        stamp = event.get(" Timestamp", event.get("Timestamp"))
         try:
-            parsed = pd.to_datetime(stamp)
+            parsed = parse_flow_timestamps(pd.Series([stamp])).iloc[0]
             if pd.isna(parsed):
                 return float("inf")
             return float(parsed.timestamp())
@@ -237,19 +240,26 @@ def main(argv: list[str] | None = None) -> int:
         "modes": {},
     }
     for mode in args.modes:
+        # Window stores are stateful and reject replayed/out-of-order
+        # per-key timestamps, so each mode gets a fresh detector.
+        detector = Detector(args.model)
         if mode == "baseline":
             attack_eval = _score(detector, attack_events,
                                  [True] * len(attack_events))
             benign_eval = _score(detector, benign_events,
                                  [False] * len(benign_events))
         else:
+            attack_perturbed = _perturb(attack_events, mode)
+            benign_perturbed = _perturb(benign_events, mode)
+            attack_perturbed.sort(key=_event_time)
+            benign_perturbed.sort(key=_event_time)
             attack_eval = _score(
-                detector, _perturb(attack_events, mode),
-                [True] * len(attack_events),
+                detector, attack_perturbed,
+                [True] * len(attack_perturbed),
             )
             benign_eval = _score(
-                detector, _perturb(benign_events, mode),
-                [False] * len(benign_events),
+                detector, benign_perturbed,
+                [False] * len(benign_perturbed),
             )
         report["modes"][mode] = {
             "attack": attack_eval,

@@ -1,0 +1,20 @@
+{
+  "active": "4b38d6b55a4e3eb1",
+  "previous": "54efdb6a3614cc31",
+  "history": [
+    {
+      "version": "4b38d6b55a4e3eb1",
+      "registered_at": "2026-12-05T15:01:38Z",
+      "git_commit": "43f27be133b3c38ac68481bdb23c004e3caf2679",
+      "artifact_sha256": "afc7d573477e186169606a5c4435318ae53913e6e942063f53038d8d0a28ee76",
+      "metrics_hash": null
+    },
+    {
+      "version": "54efdb6a3614cc31",
+      "registered_at": "2026-12-05T15:01:38Z",
+      "git_commit": "43f27be133b3c38ac68481bdb23c004e3caf2679",
+      "artifact_sha256": "ce7c0fc57fca2af928ff8b7ed1a3de12ba3f9c79016f8cd4466e3cae20adb7da",
+      "metrics_hash": null
+    }
+  ]
+}

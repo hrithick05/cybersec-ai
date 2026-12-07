@@ -12,8 +12,11 @@ import pandas as pd
 
 from detector import artifacts, routing
 from detector.features import (
-    WINDOW_FEATURE_NAMES,
-    WINDOW_RATIO_FEATURE_NAMES,
+    ALL_DEST_WINDOW_FEATURE_NAMES,
+    ALL_WINDOW_FEATURE_NAMES,
+    DEST_WINDOW_RATIO_FEATURE_NAMES,
+    SERVING_WINDOW_FEATURE_NAMES,
+    StreamingDestinationWindowFeatures,
     StreamingSourceWindowFeatures,
     normalize_name,
 )
@@ -23,6 +26,17 @@ from detector.validation import validate_flow_event
 logger = logging.getLogger("detector.predict")
 
 MODEL_PATH = Path(__file__).resolve().parents[2] / "models" / "detector.joblib"
+
+_DEST_WINDOW_KEYS = {
+    normalize_name(name)
+    for name in (
+        *ALL_DEST_WINDOW_FEATURE_NAMES,
+        *DEST_WINDOW_RATIO_FEATURE_NAMES,
+    )
+}
+_SERVING_WINDOW_KEYS = {
+    normalize_name(name) for name in SERVING_WINDOW_FEATURE_NAMES
+}
 
 
 class Detector:
@@ -42,6 +56,7 @@ class Detector:
         verify_artifacts: bool = True,
         dlq: Any | None = None,
         window_store: StreamingSourceWindowFeatures | None = None,
+        destination_window_store: StreamingDestinationWindowFeatures | None = None,
         drift_observer: Any | None = None,
     ):
         self.model_path = Path(model_path)
@@ -54,6 +69,9 @@ class Detector:
         self.degraded_reason: str | None = None
         self._standalone_rules: Any | None = None
         self._source_windows = window_store or StreamingSourceWindowFeatures()
+        self._destination_windows = (
+            destination_window_store or StreamingDestinationWindowFeatures()
+        )
         self._source_windows_lock = threading.Lock()
         self._load()
 
@@ -113,7 +131,10 @@ class Detector:
         bundle = self.bundle or {}
         input_names = [
             name for name in bundle.get("feature_names", [])
-            if not normalize_name(name).startswith(("window", "ratio"))
+            if not (
+                normalize_name(name).startswith(("window", "ratio"))
+                or normalize_name(name) in _DEST_WINDOW_KEYS
+            )
         ]
         validation = validate_flow_event(event, feature_names=input_names)
         if not validation.ok:
@@ -162,6 +183,8 @@ class Detector:
             "artifact_verified": self.artifact_verified,
             "window_store_sources": self._source_windows.state_count(),
             "window_store_evicted": self._source_windows.evicted_states,
+            "window_store_destinations": self._destination_windows.state_count(),
+            "window_store_dest_evicted": self._destination_windows.evicted_states,
             "dlq_count": getattr(self.dlq, "count", 0),
         }
 
@@ -202,16 +225,26 @@ class Detector:
                 "reason": "window_metadata_incomplete",
                 "missing_fields": missing,
             }
+        bundle_names = (self.bundle or {}).get("feature_names", [])
+        need_dest = any(
+            normalize_name(name) in _DEST_WINDOW_KEYS for name in bundle_names
+        )
         try:
             with self._source_windows_lock:
                 window_values = self._source_windows.observe(metadata)
+                dest_window_values = (
+                    self._destination_windows.observe(metadata)
+                    if need_dest else None
+                )
         except ValueError as exc:
             return {
                 "available": False,
                 "reason": "invalid_window_flow",
                 "detail": str(exc),
             }
-        window_by_name = dict(zip(WINDOW_FEATURE_NAMES, window_values.tolist()))
+        window_by_name = dict(
+            zip(ALL_WINDOW_FEATURE_NAMES, window_values.tolist())
+        )
         window_by_name["window_ports_per_flow"] = (
             window_values[1] / window_values[0]
             if window_values[0] > 0 else 0.0
@@ -220,6 +253,19 @@ class Detector:
             window_values[2] / window_values[0]
             if window_values[0] > 0 else 0.0
         )
+        if dest_window_values is not None:
+            dest_by_name = dict(
+                zip(ALL_DEST_WINDOW_FEATURE_NAMES, dest_window_values.tolist())
+            )
+            dest_by_name["dest_window_ports_per_flow"] = (
+                dest_window_values[1] / dest_window_values[0]
+                if dest_window_values[0] > 0 else 0.0
+            )
+            dest_by_name["dest_window_sources_per_flow"] = (
+                dest_window_values[2] / dest_window_values[0]
+                if dest_window_values[0] > 0 else 0.0
+            )
+            window_by_name.update(dest_by_name)
         return {
             normalize_name(name): value
             for name, value in window_by_name.items()
@@ -311,10 +357,7 @@ class Detector:
                 for name, value in features.items()
                 if value is not None
             }
-            window_names = {
-                normalize_name(name)
-                for name in (*WINDOW_FEATURE_NAMES, *WINDOW_RATIO_FEATURE_NAMES)
-            }
+            window_names = _SERVING_WINDOW_KEYS
             bundle_names = (self.bundle or {}).get("feature_names", [])
             if any(
                 normalize_name(name) in window_names
@@ -364,10 +407,7 @@ class Detector:
             if value is not None
         }
         feature_names = self.bundle["feature_names"]
-        window_names = {
-            normalize_name(name)
-            for name in (*WINDOW_FEATURE_NAMES, *WINDOW_RATIO_FEATURE_NAMES)
-        }
+        window_names = _SERVING_WINDOW_KEYS
         if any(normalize_name(name) in window_names for name in feature_names):
             window = self._window_features(normalized)
             if "available" in window:
@@ -388,18 +428,40 @@ class Detector:
                 self.bundle["feature_names"],
             )
         )
-        model = self.bundle["binary_model"]
-        model_kind = self.bundle["binary_model_kind"]
-        model_values = model_input_for_estimator(
-            model, transformed, selected_names
-        )
-        if model_kind == "isolation_forest":
-            raw_score = -model.score_samples(model_values)
+        ensemble_members = self.bundle.get("binary_models")
+        if ensemble_members:
+            member_scores = []
+            for member in ensemble_members:
+                member_model = member["model"]
+                member_values = model_input_for_estimator(
+                    member_model, transformed, selected_names
+                )
+                member_classes = list(member_model.classes_)
+                if "attack" not in member_classes:
+                    raise ValueError(
+                        f"Binary model has no attack class: {member_classes}"
+                    )
+                member_scores.append(
+                    member_model.predict_proba(member_values)[
+                        :, member_classes.index("attack")
+                    ]
+                )
+            raw_score = np.mean(member_scores, axis=0)
         else:
-            classes = list(model.classes_)
-            if "attack" not in classes:
-                raise ValueError(f"Binary model has no attack class: {classes}")
-            raw_score = model.predict_proba(model_values)[:, classes.index("attack")]
+            model = self.bundle["binary_model"]
+            model_kind = self.bundle["binary_model_kind"]
+            model_values = model_input_for_estimator(
+                model, transformed, selected_names
+            )
+            if model_kind == "isolation_forest":
+                raw_score = -model.score_samples(model_values)
+            else:
+                classes = list(model.classes_)
+                if "attack" not in classes:
+                    raise ValueError(f"Binary model has no attack class: {classes}")
+                raw_score = model.predict_proba(model_values)[
+                    :, classes.index("attack")
+                ]
         attack_probability = float(
             self.bundle["binary_calibrator"].predict_proba(
                 raw_score.reshape(-1, 1)

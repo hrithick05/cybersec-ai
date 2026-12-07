@@ -8,5 +8,21 @@ dist/
 target/
 .env
 data/
+!data/
+data/*
+!data/knowledge/
+data/knowledge/*
+!data/knowledge/mitre/
+!data/knowledge/mitre/enterprise-attack.json
+!data/knowledge/owasp_top_10.md
+!data/knowledge/playbooks/
+!data/knowledge/playbooks/*.md
 *.log
 backups/
+# External-validation data (CIC-IDS-2018 slice; default C:\datasets\cic2018,
+# overridable via CIC2018_DIR — kept outside the repo)
+cic2018/
+datasets/
+ai-service/data/state/
+backend/target/
+backend/data/

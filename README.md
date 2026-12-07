@@ -13,8 +13,27 @@ PYTHONPATH=ai-service python -m simulation.demo
 For containers:
 
 ```powershell
+Copy-Item .env.example .env
+# Replace all replace-with values; generate JWT_SECRET and
+# INVESTIGATION_SERVICE_TOKEN independently with:
+# python -c "import secrets; print(secrets.token_urlsafe(48))"
 docker compose --profile demo up --build
 ```
+
+## Local live-data demo (Windows, no Docker)
+
+Run the services with `.\scripts\run_local.ps1` and stop the processes it
+started with `.\scripts\stop_local.ps1`. The local Spring profile stores data
+in a file-based H2 database under `%LOCALAPPDATA%\AegisMesh\db` and applies
+Flyway migrations; the bootstrap admin and analyst users are inserted only
+when absent. The demo credentials default to `admin` / `test-secret-password`
+and `analyst` / `test-analyst-password`; set `ADMIN_PASSWORD` and
+`ANALYST_PASSWORD` before starting to override them.
+
+The replay producer streams CICIDS flows to Kafka at 20 events/second, uses a
+deterministic 30% attack-label sample without publishing labels, and preserves
+capture order. For a detector-free fallback scenario, run
+`python scripts/demo_attack.py` while Kafka is available.
 
 Train on supplied CICIDS CSV files:
 
@@ -41,3 +60,12 @@ With the AI service running:
 - `GET /health`
 - `POST /investigate?threat_class=brute_force&seed=42`
 - `GET /metrics`
+
+## Security considerations
+
+- **Secrets and service identity:** Docker Compose requires unique random values for `JWT_SECRET` and `INVESTIGATION_SERVICE_TOKEN`, plus non-default database and administrator passwords. Keep `.env` out of source control. The backend and AI service both reject service tokens shorter than 32 characters and compare them without timing-sensitive string equality.
+- **Authentication:** Access tokens expire after 15 minutes by default; no refresh-token endpoint is provided. The backend checks that each token still matches an enabled account and its current role, so disabling or changing a role revokes the existing token. Login uses a per-IP rolling rate limit and persisted account lockout after repeated failures. The per-IP limiter is process-local, so deployments with multiple backend replicas should add a shared limiter before scaling out.
+- **Input and browser protections:** Backend mutation DTOs are validated, user-management endpoints require the ADMIN role, and Spring Security sets CSP, HSTS, and frame/content protections. `/actuator/health` is public for probes; other API routes require a role or the service token.
+- **Prompt injection:** Logs and alert fields are passed to the model as delimited untrusted data. Model responses are schema-validated, and MITRE IDs must match retrieved knowledge-base candidates. These controls reduce prompt-injection risk but do not make model output trusted.
+- **Response safety:** Proposed response types are restricted to the configured whitelist; private/internal and configured protected assets are refused. Actions remain simulated only. A human analyst or administrator must approve/reject each proposal, and decisions are audited before the investigation resumes.
+- **Availability:** Provider failures are retried with bounded timeouts. Exhausted investigation requests leave the incident OPEN with `analysisPending=true`; authorized analysts can retry from the incident detail page. Kafka listeners retry a bounded number of times, then publish poison or exhausted messages to the corresponding `.dlq` topic; monitor those topics and alert on growth.

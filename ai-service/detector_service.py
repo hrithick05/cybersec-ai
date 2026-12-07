@@ -1,9 +1,11 @@
 """Streaming detector service.
 
 Serving path for live flow events. Window features are computed by the same
-past-only 60-second implementation used during training
-(`detector.features.StreamingSourceWindowFeatures` / the offline
-`compute_past_source_window_features` batch equivalent), inside
+past-only 60-second implementation used during training — per-source
+(`detector.features.StreamingSourceWindowFeatures` /
+`compute_past_source_window_features`) and per-destination
+(`StreamingDestinationWindowFeatures` /
+`compute_past_destination_window_features`) — inside
 `detector.predict.Detector`. State is kept in memory per Detector instance;
 callers that need durability should swap the store, the feature logic is
 identical either way.

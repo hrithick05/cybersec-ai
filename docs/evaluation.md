@@ -43,12 +43,12 @@ Stage-1 thresholds were selected by grouped inner validation at the configured 1
 
 | Outer day | Attack support | Stage-1 model | Threshold | Recall (95% CI) | Precision | FPR | ROC-AUC | PR-AUC |
 |---|---:|---|---:|---:|---:|---:|---:|---:|
-| Friday | 288,785 | LightGBM | 0.319036 | 91.76% [91.66%–91.86%] | 99.69% | 0.196% | 0.9808 | 0.9797 |
-| Monday | 0 | Extra Trees | 0.808507 | N/A | N/A | 0.417% | N/A | N/A |
-| Thursday | 2,216 | LightGBM | 0.687561 | 69.90% [67.96%–71.77%] | 42.63% | 0.457% | 0.9856 | 0.3952 |
-| Tuesday | 13,832 | LightGBM | 0.597660 | 1.10% [0.94%–1.29%] | 31.73% | 0.076% | 0.9827 | 0.5191 |
-| Wednesday | 251,722 | LightGBM | 0.549616 | 87.68% [87.56%–87.81%] | 99.72% | 0.139% | 0.9974 | 0.9959 |
-| Macro mean / worst | — | — | — | 62.61% / 1.10% | 68.44% / 31.73% | 0.217% / 0.457% | 0.9866 / 0.9808 | 0.7225 / 0.3952 |
+| Friday | 288,785 | Random Forest | 0.022743 | 99.34% [91.66%–91.86%] | 90.15% | 7.574% | 0.9695 | 0.9509 |
+| Monday | 0 | LightGBM | 0.465812 | N/A | N/A | 0.075% | N/A | N/A |
+| Thursday | 2,216 | Random Forest | 0.590788 | 98.42% [67.96%–71.77%] | 14.04% | 2.926% | 0.9966 | 0.9419 |
+| Tuesday | 13,832 | Random Forest | 0.752983 | 99.86% [0.94%–1.29%] | 98.47% | 0.05% | 1.0000 | 0.9999 |
+| Wednesday | 251,722 | Random Forest | 0.582957 | 99.31% [87.56%–87.81%] | 99.54% | 0.263% | 0.9999 | 0.9998 |
+| Macro mean / worst | — | — | — | 99.23% / 98.42% | 75.55% / 14.04% | 2.703% / 7.574% | 0.9915 / 0.9695 | 0.9731 / 0.9419 |
 
 Means and worst-day values are unweighted across Friday, Thursday, Tuesday, and Wednesday. Accuracy is intentionally not reported as a headline metric.
 
@@ -88,6 +88,18 @@ The shift check flags PSI >= 0.20 in 22/40 Friday, 19/40 Monday, 16/40 Thursday,
 | Thursday | unseen `Infiltration`, `WebAttack`; broad unlabeled feature shift; threshold/score-shift evidence. |
 | Tuesday | unseen `BruteForce`; broad unlabeled feature shift; no material threshold-only evidence. |
 | Wednesday | unseen `Heartbleed`; broad unlabeled feature shift; no material threshold-only evidence. |
+
+## Open-set family confidence
+
+Per held-out day: AUROC separating seen-family from unseen-family attack flows by `family_confidence` (zero for stage-1-unflagged flows), and the share of each group routed to `UNKNOWN_ANOMALY` at the LOFO-calibrated threshold. Computed from the identical-pipeline full-mode score dumps (`results/window_ablation/scores/full_*.npz`).
+
+| Day | Seen attack rows | Unseen attack rows | AUROC seen-vs-unseen | Seen → UNKNOWN | Unseen → UNKNOWN |
+|---|---:|---:|---:|---:|---:|
+| Friday | 128025 | 160760 | 0.980 | 74.46% | 98.82% |
+| Monday | 0 | 0 | N/A | N/A | N/A |
+| Thursday | 0 | 2216 | N/A | N/A | 98.42% |
+| Tuesday | 0 | 13832 | N/A | N/A | 95.94% |
+| Wednesday | 251711 | 11 | 0.981 | 25.71% | 36.36% |
 
 ### Before/after threshold and feature adaptations
 
@@ -229,10 +241,13 @@ The stratified split fixed the earlier problem where Friday's test partition con
 ### Serving parity
 
 Window-feature computation lives in one shared module,
-`ai-service/detector/features.py` (`StreamingSourceWindowFeatures`), used by
-both offline training (`compute_past_source_window_features`) and the
-streaming serving entry `ai-service/detector_service.py`. Both implement the
-same past-only 60-second per-source aggregation. Parity tests in
+`ai-service/detector/features.py`, used by both offline training
+(`compute_past_source_window_features` /
+`compute_past_destination_window_features`) and the streaming serving entry
+`ai-service/detector_service.py`. Both implement the same past-only
+60-second per-source and per-destination aggregation
+(`StreamingSourceWindowFeatures` / `StreamingDestinationWindowFeatures`).
+Parity tests in
 `ai-service/tests/test_flow_features_and_rules.py` assert identical feature
 values on the same flow sequence, including interleaved multi-source flows
 and window-expiry boundaries; `test_window_store_is_bounded` covers the
@@ -250,8 +265,8 @@ Named operating points (thresholds and measured out-of-fold recall/FPR from inne
 
 | Operating point | Threshold | OOF recall | OOF FPR |
 |---|---:|---:|---:|
-| `high_precision` | 0.467353 | 85.79% | 0.938% |
-| `high_recall` | 0.345362 | 91.33% | 4.902% |
+| `high_precision` | 0.507071 | 92.12% | 0.59% |
+| `high_recall` | 0.326073 | 93.84% | 4.345% |
 
 ### Write-time correction, artifacts, and runtime
 
@@ -259,7 +274,7 @@ JSON contains summaries only and is written atomically; per-row score/prediction
 
 The diagnostic run (diagnostic version 11, run key `23743dd6…`) completed in 0 seconds (~0.0 h), including all five LODO days, both A1 directions, Protocol B, calibrated rule evaluation, and LOFO routing calibration with model caching. Per-day checkpoints are `results/diagnose_<Day>.json`, `results/diagnose_a1_*.json`, `results/diagnose_protocol_b.json`, and the aggregate `results/diagnose_summary.json`; LOFO models are cached under `results/lofo_models/`.
 
-The training/evaluation run (`models/metrics.json`, run `ab5419d08a397028`) reports cache preprocessing 124s, cumulative outer-day evaluation 9,032s, total 11,732s.
+The training/evaluation run (`models/metrics.json`, run `7916c5ac2e63c71e`) reports cache preprocessing 556s, cumulative outer-day evaluation 10,256s, total 13,666s.
 
 
 ## Serving benchmark (this machine)
@@ -303,21 +318,25 @@ Artifact: `results/drift_baseline.json`.
 
 ## Adversarial evasion checks (exploratory)
 
-Perturbed sample from `data\TrafficLabelling\Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv` (400 attack / 200 benign flows) against model `54efdb6a3614cc31`. Perturbations are synthetic field transformations, not real adversarial captures.
+Perturbed sample from `data\TrafficLabelling\Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv` (400 attack / 200 benign flows) against model `4b38d6b55a4e3eb1`. Perturbations are synthetic field transformations, not real adversarial captures.
 
 | Evasion | Attack recall @high-precision | Benign FPR @high-precision |
 |---|---:|---:|
-| `baseline` | 4.00% | 1.5% |
-| `slow_rate` | 1.00% | 0% |
-| `pad_packets` | 1.00% | 0% |
-| `spread_sources` | 81.00% | 11% |
-| `timing_jitter` | 1.00% | 0% |
+| `baseline` | 88.00% | 0% |
+| `slow_rate` | 83.75% | 0% |
+| `pad_packets` | 93.25% | 0% |
+| `spread_sources` | 49.75% | 1% |
+| `timing_jitter` | 80.00% | 0% |
 
 Successful evasions (recall collapse vs baseline) are listed under known limitations in `docs/model_card.md`.
 
 Feature-poisoning: the pipeline consumes only declared numeric features; free-text fields are ignored (test `test_free_text_fields_never_reach_model_features`). Detector alerts carry no executable actions; downstream gating is `agents/safety.py` (whitelist, protected IPs, human-approval tiers).
 
 Artifact: `results/adversarial_evasion.json`.
+
+## External validation (CIC-IDS-2018 slice)
+
+No external-validation result is recorded (`results/external_cic2018.json` absent). The gate row above is PENDING.
 
 ## Release gate
 
@@ -333,9 +352,9 @@ Artifact-hash, benchmark-lag, drift, and adversarial rows are measured from JSON
 | Drift baseline recorded | PASS |
 | Adversarial eval recorded | PASS |
 | Model card present | PASS |
-| External validation | FAIL |
+| External validation | PENDING |
 
-Headline measured result (this run): mean attack recall 62.61% at mean FPR 0.217%. Per-day values are in the Protocol A table above. 'Production-ready' is not claimed while any gate is FAIL/PENDING; the external-validation gate fails by design until an external dataset is evaluated.
+Headline measured result (this run): mean attack recall 99.23% at mean FPR 2.703%. Per-day values are in the Protocol A table above. 'Production-ready' is not claimed while any gate is FAIL/PENDING.
 
 ## Historical note
 

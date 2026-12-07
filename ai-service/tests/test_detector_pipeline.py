@@ -11,9 +11,12 @@ from detector.train import (
     _cache_key,
     _family_stratified_time_gap_split,
     _load_training_sample,
+    _min_feasible_threshold,
     _outer_result_path,
     _protocol_b_split,
     _result_is_resumable,
+    _select_threshold,
+    _threshold_at_fpr,
     _time_gap_split,
     assert_no_group_overlap,
     validate_metrics_schema,
@@ -478,3 +481,83 @@ def test_cache_key_changes_when_cleaning_config_changes(tmp_path):
     )
     assert original != changed
     assert original != no_windows
+
+
+def test_min_feasible_threshold_allows_configured_fpr():
+    benign = np.array([0.1, 0.2, 0.3, 0.4, 0.5])
+    threshold = _min_feasible_threshold(benign, 0.4)
+    predicted = benign >= threshold
+    assert predicted.sum() == 2
+    assert _min_feasible_threshold(benign, 0.0) > benign.max()
+
+
+def test_select_threshold_uses_lowest_feasible_group_bound():
+    scores = np.array([0.9, 0.8, 0.1, 0.2, 0.6, 0.7])
+    truth = np.array(
+        ["attack", "attack", "benign", "benign", "benign", "benign"]
+    )
+    groups = np.array(
+        ["day-a", "day-a", "day-a", "day-a", "day-b", "day-b"], dtype=object
+    )
+    config = {
+        "max_false_positive_rate": 0.34,
+        "threshold_objective": "worst_day_recall",
+        "threshold_max_group_fpr": 0.34,
+    }
+    threshold, info = _select_threshold(scores, truth, groups, config)
+    assert info["objective"] == "worst_day_recall"
+    assert info["threshold_groups"] == 2
+    assert info["pooled_false_positive_rate"] <= 0.34 + 1e-12
+    assert max(info["group_false_positive_rate"].values()) <= 0.34 + 1e-12
+    assert info["worst_group_recall"] == 1.0
+    assert info["group_recall"] == {"day-a": 1.0}
+    # day-b is benign-only, so its two-score 34% cap allows zero false
+    # positives and forces the threshold above its highest benign score.
+    assert threshold > 0.7
+    assert info["group_false_positive_rate"]["day-b"] == 0.0
+
+
+def test_select_threshold_fpr_objective_preserves_legacy_rule():
+    scores = np.array([0.9, 0.8, 0.1, 0.2, 0.3])
+    truth = np.array(["attack", "attack", "benign", "benign", "benign"])
+    threshold, info = _select_threshold(
+        scores, truth, None, {"max_false_positive_rate": 0.34, "threshold_objective": "fpr"}
+    )
+    assert threshold == _threshold_at_fpr(scores, truth, 0.34)
+    assert info["objective"] == "fpr"
+
+
+class _ConstantProbabilityModel:
+    classes_ = ["benign", "attack"]
+
+    def __init__(self, probability):
+        self.probability = probability
+
+    def predict_proba(self, values):
+        return np.tile(
+            [1.0 - self.probability, self.probability],
+            (len(values), 1),
+        )
+
+
+def test_bundle_raw_score_averages_ensemble_members():
+    from detector.train import _bundle_raw_score
+
+    bundle = {
+        "binary_models": [
+            {"kind": "random_forest", "model": _ConstantProbabilityModel(0.2)},
+            {"kind": "extra_trees", "model": _ConstantProbabilityModel(0.6)},
+        ],
+    }
+    values = np.array([[0.0], [1.0]], dtype=np.float32)
+    np.testing.assert_allclose(
+        _bundle_raw_score(bundle, values), np.full(2, 0.4)
+    )
+
+    single = {
+        "binary_model": _ConstantProbabilityModel(0.2),
+        "binary_model_kind": "random_forest",
+    }
+    np.testing.assert_allclose(
+        _bundle_raw_score(single, values), np.full(2, 0.2)
+    )

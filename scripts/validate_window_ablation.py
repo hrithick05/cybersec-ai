@@ -16,7 +16,12 @@ from sklearn.metrics import roc_auc_score
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ai-service"))
 from detector import train
-from detector.features import WINDOW_FEATURE_NAMES, WINDOW_RATIO_FEATURE_NAMES
+from detector.features import (
+    ALL_DEST_WINDOW_FEATURE_NAMES,
+    ALL_WINDOW_FEATURE_NAMES,
+    DEST_WINDOW_RATIO_FEATURE_NAMES,
+    WINDOW_RATIO_FEATURE_NAMES,
+)
 
 PERMUTATION_SAMPLE_LIMIT = 20_000
 MODES = ("full", "none", "ratios_only", "log_capped")
@@ -148,8 +153,10 @@ def _feature_importance(
         key=lambda row: row["mean_roc_auc_drop"], reverse=True
     )
     window_names = {
-        *WINDOW_FEATURE_NAMES,
+        *ALL_WINDOW_FEATURE_NAMES,
         *WINDOW_RATIO_FEATURE_NAMES,
+        *ALL_DEST_WINDOW_FEATURE_NAMES,
+        *DEST_WINDOW_RATIO_FEATURE_NAMES,
     }
     by_name = {row["feature"]: row for row in permutation_rows}
     return {
@@ -256,6 +263,7 @@ def _evaluate_day(
         config,
         inner["day_ids"],
         train.LeaveOneGroupOut(),
+        threshold_groups=inner["day_ids"],
     )
     training = train._load_training_sample(
         dataset_dir,

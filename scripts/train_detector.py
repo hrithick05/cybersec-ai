@@ -39,7 +39,8 @@ def main() -> int:
 
     cv_started = time.monotonic()
     deployment_cv = train._binary_cv(
-        all_days, config, all_days["day_ids"], LeaveOneGroupOut()
+        all_days, config, all_days["day_ids"], LeaveOneGroupOut(),
+        threshold_groups=all_days["day_ids"],
     )
     print(
         f"deployment CV selected {deployment_cv['selected_binary_model']} "

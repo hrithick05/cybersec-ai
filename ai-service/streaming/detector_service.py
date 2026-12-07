@@ -1,0 +1,358 @@
+"""Kafka consumer that scores ``network.events`` with the trained detector.
+
+Subscribes to ``network.events``, validates each message against the
+:class:`~streaming.schemas.NetworkEvent` schema, runs it through the existing
+``DetectorService`` (which loads ``models/detector.joblib`` and applies the
+identical preprocessing used at training time), and publishes suspicious
+events to ``alerts.detected``.
+
+Malformed messages are counted, logged and skipped — they never crash the
+consumer and their offsets are still committed so poison pills cannot stall
+the partition. Offsets are committed synchronously after each processed
+record (at-least-once delivery).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import signal
+import sys
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+from detector.predict import MODEL_PATH
+from detector_service import DetectorService
+from pydantic import ValidationError
+
+from streaming.schemas import (
+    DetectionAlert,
+    NetworkEvent,
+    event_to_detector_input,
+)
+
+logger = logging.getLogger("streaming.detector")
+
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_TOPIC = "network.events"
+DEFAULT_ALERT_TOPIC = "alerts.detected"
+DEFAULT_BOOTSTRAP = "localhost:9092"
+DEFAULT_GROUP_ID = "aegismesh-detector"
+
+
+class DetectionConsumer:
+    """Consumes flow events, scores them, and publishes detection alerts.
+
+    ``detector`` must expose ``predict(event: dict) -> dict`` (the existing
+    ``DetectorService`` satisfies this). ``alert_producer`` must expose
+    ``send(topic, key=..., value=...)`` and ``flush()``; tests inject fakes.
+    """
+
+    def __init__(
+        self,
+        detector: Any,
+        alert_producer: Any | None = None,
+        *,
+        topic: str = DEFAULT_TOPIC,
+        alert_topic: str = DEFAULT_ALERT_TOPIC,
+        bootstrap: str = DEFAULT_BOOTSTRAP,
+        group_id: str = DEFAULT_GROUP_ID,
+        auto_offset_reset: str = "earliest",
+        detection_threshold: float | None = None,
+        stats_interval_seconds: float = 10.0,
+        stop_event: threading.Event | None = None,
+    ) -> None:
+        if detection_threshold is not None and not 0.0 <= detection_threshold <= 1.0:
+            raise ValueError("detection_threshold must be within [0, 1]")
+        if stats_interval_seconds <= 0:
+            raise ValueError("stats_interval_seconds must be positive")
+        self.detector = detector
+        self.alert_producer = alert_producer
+        self.topic = topic
+        self.alert_topic = alert_topic
+        self.bootstrap = bootstrap
+        self.group_id = group_id
+        self.auto_offset_reset = auto_offset_reset
+        self.detection_threshold = detection_threshold
+        self.stats_interval_seconds = float(stats_interval_seconds)
+        self._stop_event = stop_event or threading.Event()
+        self._stats = {
+            "processed": 0,
+            "alerts": 0,
+            "benign": 0,
+            "malformed": 0,
+            "errors": 0,
+            "skipped": 0,
+        }
+        self._last_stats = time.monotonic()
+        self._last_reported_stats = dict(self._stats)
+
+    @property
+    def stop_requested(self) -> bool:
+        return self._stop_event.is_set()
+
+    def request_stop(self) -> None:
+        self._stop_event.set()
+
+    # -- per-message handling (unit-testable without a broker) --------------
+
+    def _is_suspicious(self, result: dict[str, Any]) -> bool:
+        if not result.get("available"):
+            return False
+        if result.get("is_attack"):
+            return True
+        if self.detection_threshold is not None:
+            probability = result.get("attack_probability")
+            if (
+                probability is not None
+                and float(probability) >= self.detection_threshold
+            ):
+                return True
+        return False
+
+    def handle_value(self, value: bytes | str) -> dict[str, Any]:
+        """Process one raw Kafka message value. Never raises on bad input."""
+        try:
+            payload = json.loads(value)
+        except (json.JSONDecodeError, UnicodeDecodeError, TypeError) as exc:
+            self._stats["malformed"] += 1
+            logger.warning("Malformed JSON message skipped: %s", exc)
+            return {"status": "malformed", "reason": "invalid_json"}
+
+        try:
+            event = NetworkEvent.model_validate(payload)
+        except ValidationError as exc:
+            self._stats["malformed"] += 1
+            logger.warning("Schema-invalid event skipped: %s", exc.errors()[:3])
+            return {"status": "malformed", "reason": "schema_validation"}
+
+        detector_input = event_to_detector_input(event)
+        try:
+            result = self.detector.predict(detector_input)
+        except Exception as exc:
+            self._stats["errors"] += 1
+            logger.exception("Detector failed on event %s", event.event_id)
+            return {"status": "error", "event_id": event.event_id,
+                    "reason": str(exc)}
+
+        self._stats["processed"] += 1
+        if not result.get("available"):
+            self._stats["skipped"] += 1
+            logger.warning(
+                "Event skipped by detector event_id=%s reason=%s",
+                event.event_id, result.get("reason"),
+            )
+            return {
+                "status": "skipped",
+                "event_id": event.event_id,
+                "reason": result.get("reason"),
+            }
+
+        if not self._is_suspicious(result):
+            self._stats["benign"] += 1
+            return {"status": "benign", "event_id": event.event_id}
+
+        model_flagged = bool(result.get("is_attack"))
+        attack_type = (
+            str(
+                result.get("attack_family")
+                or result.get("threat_class")
+                or "UNKNOWN_ANOMALY"
+            )
+            if model_flagged
+            else "SUSPICIOUS_THRESHOLD"
+        )
+        alert = DetectionAlert(
+            alert_id=str(uuid.uuid4()),
+            event_id=event.event_id,
+            timestamp=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            src_ip=event.src_ip,
+            dst_ip=event.dst_ip,
+            attack_type=attack_type,
+            confidence=float(
+                result.get("attack_probability")
+                if result.get("attack_probability") is not None
+                else result.get("confidence", 0.0)
+            ),
+            model_version=result.get("model_version"),
+        )
+        self._publish_alert(alert)
+        self._stats["alerts"] += 1
+        logger.info(
+            json.dumps({
+                "event": "alert_published",
+                "alert_id": alert.alert_id,
+                "event_id": event.event_id,
+                "attack_type": alert.attack_type,
+                "confidence": alert.confidence,
+                "model_version": alert.model_version,
+            })
+        )
+        return {"status": "alert", "alert": alert.model_dump()}
+
+    def _publish_alert(self, alert: DetectionAlert) -> None:
+        if self.alert_producer is None:
+            raise RuntimeError("No alert producer configured")
+        self.alert_producer.send(
+            self.alert_topic,
+            key=alert.src_ip.encode("utf-8"),
+            value=alert.model_dump_json().encode("utf-8"),
+        )
+
+    # -- broker loop ---------------------------------------------------------
+
+    def kafka_consumer(self) -> Any:
+        from kafka import KafkaConsumer
+
+        return KafkaConsumer(
+            self.topic,
+            bootstrap_servers=self.bootstrap,
+            group_id=self.group_id,
+            enable_auto_commit=False,
+            auto_offset_reset=self.auto_offset_reset,
+            value_deserializer=lambda raw: raw,
+            key_deserializer=lambda raw: raw,
+        )
+
+    def kafka_alert_producer(self) -> Any:
+        from streaming.producer import kafka_producer_client
+
+        return kafka_producer_client(self.bootstrap)
+
+    def run(self, consumer: Any | None = None) -> dict[str, int]:
+        """Poll and process records until stopped. Commits after each record."""
+        owns_consumer = consumer is None
+        if owns_consumer:
+            if self.alert_producer is None:
+                self.alert_producer = self.kafka_alert_producer()
+            consumer = self.kafka_consumer()
+        try:
+            for record in consumer:
+                if self.stop_requested:
+                    break
+                try:
+                    self.handle_value(record.value)
+                except Exception:
+                    self._stats["errors"] += 1
+                    logger.exception("Unhandled error on Kafka record")
+                try:
+                    consumer.commit()
+                except Exception:
+                    logger.exception("Offset commit failed; will retry")
+                self._maybe_log_stats()
+        finally:
+            try:
+                consumer.close()
+            except Exception:
+                logger.debug("Consumer close failed", exc_info=True)
+            if owns_consumer and self.alert_producer is not None:
+                try:
+                    self.alert_producer.flush()
+                    self.alert_producer.close()
+                except Exception:
+                    logger.debug("Alert producer close failed", exc_info=True)
+        return dict(self._stats)
+
+    def _maybe_log_stats(self) -> None:
+        now = time.monotonic()
+        elapsed = now - self._last_stats
+        if elapsed < self.stats_interval_seconds:
+            return
+        current = dict(self._stats)
+        logger.info(
+            json.dumps({
+                "event": "consumer_throughput",
+                "topic": self.topic,
+                "operating_point": (
+                    "custom_threshold"
+                    if self.detection_threshold is not None
+                    else "high_precision"
+                ),
+                **current,
+                "processed_per_second": round(
+                    (current["processed"]
+                     - self._last_reported_stats["processed"])
+                    / elapsed,
+                    2,
+                ),
+                "alerts_per_second": round(
+                    (current["alerts"]
+                     - self._last_reported_stats["alerts"])
+                    / elapsed,
+                    2,
+                ),
+            })
+        )
+        self._last_stats = now
+        self._last_reported_stats = current
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Consume network.events and publish alerts.detected"
+    )
+    parser.add_argument("--bootstrap", default=DEFAULT_BOOTSTRAP)
+    parser.add_argument("--topic", default=DEFAULT_TOPIC)
+    parser.add_argument("--alert-topic", default=DEFAULT_ALERT_TOPIC)
+    parser.add_argument("--group-id", default=DEFAULT_GROUP_ID)
+    parser.add_argument(
+        "--auto-offset-reset", choices=["earliest", "latest"],
+        default="earliest",
+    )
+    parser.add_argument("--model-path", type=Path, default=MODEL_PATH)
+    parser.add_argument(
+        "--threshold",
+        type=float,
+        default=None,
+        help="Optional override: alert when attack_probability >= value",
+    )
+    parser.add_argument("--shadow-mode", action="store_true",
+                        help="Score and log alerts without raising incidents")
+    parser.add_argument("--dlq", type=Path, default=None,
+                        help="Optional JSONL dead-letter queue path")
+    args = parser.parse_args(argv)
+
+    import os
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+
+    bootstrap = os.environ.get("KAFKA_BOOTSTRAP", args.bootstrap)
+    detector = DetectorService(
+        args.model_path,
+        shadow_mode=args.shadow_mode,
+        dlq_path=args.dlq,
+    )
+    consumer = DetectionConsumer(
+        detector,
+        topic=args.topic,
+        alert_topic=args.alert_topic,
+        bootstrap=bootstrap,
+        group_id=args.group_id,
+        auto_offset_reset=args.auto_offset_reset,
+        detection_threshold=args.threshold,
+    )
+
+    def _handle(signum: int, _frame: Any) -> None:
+        logger.info("Received signal %s; requesting graceful shutdown", signum)
+        consumer.request_stop()
+
+    signal.signal(signal.SIGINT, _handle)
+    signal.signal(signal.SIGTERM, _handle)
+
+    try:
+        stats = consumer.run()
+    except KeyboardInterrupt:
+        stats = dict(consumer._stats)
+    logger.info("Consumer finished: %s", json.dumps(stats))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

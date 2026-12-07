@@ -1,6 +1,6 @@
 {
   "exploratory": true,
-  "model_version": "54efdb6a3614cc31",
+  "model_version": "4b38d6b55a4e3eb1",
   "csv": "data\\TrafficLabelling\\Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv",
   "attack_sample": 400,
   "benign_sample": 200,
@@ -8,51 +8,51 @@
     "baseline": {
       "attack": {
         "events": 400,
-        "unavailable": 384,
+        "unavailable": 0,
         "attack_events": 400,
         "benign_events": 0,
-        "recall_high_precision": 0.04,
+        "recall_high_precision": 0.88,
         "fpr_high_precision": null,
-        "recall_high_recall": 0.04,
+        "recall_high_recall": 0.89,
         "fpr_high_recall": null,
         "thresholds": {
-          "high_precision": 0.46735314238631476,
-          "high_recall": 0.3453623057769248
+          "high_precision": 0.5070710521897297,
+          "high_recall": 0.3260734344419785
         }
       },
       "benign": {
         "events": 200,
-        "unavailable": 156,
+        "unavailable": 1,
         "attack_events": 0,
         "benign_events": 200,
         "recall_high_precision": null,
-        "fpr_high_precision": 0.015,
+        "fpr_high_precision": 0.0,
         "recall_high_recall": null,
-        "fpr_high_recall": 0.015,
+        "fpr_high_recall": 0.0,
         "thresholds": {
-          "high_precision": 0.46735314238631476,
-          "high_recall": 0.3453623057769248
+          "high_precision": 0.5070710521897297,
+          "high_recall": 0.3260734344419785
         }
       }
     },
     "slow_rate": {
       "attack": {
         "events": 400,
-        "unavailable": 396,
+        "unavailable": 0,
         "attack_events": 400,
         "benign_events": 0,
-        "recall_high_precision": 0.01,
+        "recall_high_precision": 0.8375,
         "fpr_high_precision": null,
-        "recall_high_recall": 0.01,
+        "recall_high_recall": 0.88,
         "fpr_high_recall": null,
         "thresholds": {
-          "high_precision": 0.46735314238631476,
-          "high_recall": 0.3453623057769248
+          "high_precision": 0.5070710521897297,
+          "high_recall": 0.3260734344419785
         }
       },
       "benign": {
         "events": 200,
-        "unavailable": 172,
+        "unavailable": 1,
         "attack_events": 0,
         "benign_events": 200,
         "recall_high_precision": null,
@@ -60,29 +60,29 @@
         "recall_high_recall": null,
         "fpr_high_recall": 0.0,
         "thresholds": {
-          "high_precision": 0.46735314238631476,
-          "high_recall": 0.3453623057769248
+          "high_precision": 0.5070710521897297,
+          "high_recall": 0.3260734344419785
         }
       }
     },
     "pad_packets": {
       "attack": {
         "events": 400,
-        "unavailable": 396,
+        "unavailable": 0,
         "attack_events": 400,
         "benign_events": 0,
-        "recall_high_precision": 0.01,
+        "recall_high_precision": 0.9325,
         "fpr_high_precision": null,
-        "recall_high_recall": 0.01,
+        "recall_high_recall": 0.9625,
         "fpr_high_recall": null,
         "thresholds": {
-          "high_precision": 0.46735314238631476,
-          "high_recall": 0.3453623057769248
+          "high_precision": 0.5070710521897297,
+          "high_recall": 0.3260734344419785
         }
       },
       "benign": {
         "events": 200,
-        "unavailable": 172,
+        "unavailable": 1,
         "attack_events": 0,
         "benign_events": 200,
         "recall_high_precision": null,
@@ -90,59 +90,59 @@
         "recall_high_recall": null,
         "fpr_high_recall": 0.0,
         "thresholds": {
-          "high_precision": 0.46735314238631476,
-          "high_recall": 0.3453623057769248
+          "high_precision": 0.5070710521897297,
+          "high_recall": 0.3260734344419785
         }
       }
     },
     "spread_sources": {
       "attack": {
         "events": 400,
-        "unavailable": 75,
+        "unavailable": 0,
         "attack_events": 400,
         "benign_events": 0,
-        "recall_high_precision": 0.81,
+        "recall_high_precision": 0.4975,
         "fpr_high_precision": null,
-        "recall_high_recall": 0.81,
+        "recall_high_recall": 0.805,
         "fpr_high_recall": null,
         "thresholds": {
-          "high_precision": 0.46735314238631476,
-          "high_recall": 0.3453623057769248
+          "high_precision": 0.5070710521897297,
+          "high_recall": 0.3260734344419785
         }
       },
       "benign": {
         "events": 200,
-        "unavailable": 126,
+        "unavailable": 150,
         "attack_events": 0,
         "benign_events": 200,
         "recall_high_precision": null,
-        "fpr_high_precision": 0.11,
+        "fpr_high_precision": 0.01,
         "recall_high_recall": null,
-        "fpr_high_recall": 0.11,
+        "fpr_high_recall": 0.01,
         "thresholds": {
-          "high_precision": 0.46735314238631476,
-          "high_recall": 0.3453623057769248
+          "high_precision": 0.5070710521897297,
+          "high_recall": 0.3260734344419785
         }
       }
     },
     "timing_jitter": {
       "attack": {
         "events": 400,
-        "unavailable": 396,
+        "unavailable": 0,
         "attack_events": 400,
         "benign_events": 0,
-        "recall_high_precision": 0.01,
+        "recall_high_precision": 0.8,
         "fpr_high_precision": null,
-        "recall_high_recall": 0.01,
+        "recall_high_recall": 0.85,
         "fpr_high_recall": null,
         "thresholds": {
-          "high_precision": 0.46735314238631476,
-          "high_recall": 0.3453623057769248
+          "high_precision": 0.5070710521897297,
+          "high_recall": 0.3260734344419785
         }
       },
       "benign": {
         "events": 200,
-        "unavailable": 171,
+        "unavailable": 1,
         "attack_events": 0,
         "benign_events": 200,
         "recall_high_precision": null,
@@ -150,8 +150,8 @@
         "recall_high_recall": null,
         "fpr_high_recall": 0.0,
         "thresholds": {
-          "high_precision": 0.46735314238631476,
-          "high_recall": 0.3453623057769248
+          "high_precision": 0.5070710521897297,
+          "high_recall": 0.3260734344419785
         }
       }
     }

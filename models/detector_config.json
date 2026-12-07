@@ -1,4 +1,5 @@
 {
+  "binary_ensemble_size": 1,
   "binary_estimators": 40,
   "chunk_size": 50000,
   "correlation_threshold": 0.95,
@@ -10,7 +11,7 @@
   "fallback_data_dir": "data/MachineLearningCVE",
   "family_estimators": 100,
   "final_holdout_day": "Wednesday",
-  "hyperparameter_search_trials": 2,
+  "hyperparameter_search_trials": 4,
   "lofo_max_family_estimators": 40,
   "lofo_max_family_train_rows": 50000,
   "lofo_preprocessor_fit_rows": 100000,
@@ -20,13 +21,15 @@
   "max_inner_cv_estimators": 40,
   "max_outer_train_samples_per_day_family": 100000,
   "max_samples_per_day_family": 50000,
-  "max_selected_features": 40,
-  "model_version": "54efdb6a3614cc31",
+  "max_selected_features": 64,
+  "model_version": "4b38d6b55a4e3eb1",
   "near_constant_variance": 1e-08,
   "outer_fit_estimators": 40,
   "primary_data_dir": "data/TrafficLabelling",
   "protocol_b_estimators": 60,
   "seed": 20261201,
   "smoke_fraction": 0.02,
+  "threshold_max_group_fpr": 0.02,
+  "threshold_objective": "worst_day_recall",
   "unknown_family_confidence": 0.35
 }

@@ -1,20 +1,151 @@
+import hmac
+import logging
 import os
+import threading
+from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
+from agents.backend import BackendClient
+from agents.consumer import IncidentInvestigationConsumer
+from agents.investigation import InvestigationRunner
+from agents.logging_config import configure_json_logging, incident_log_context
 from detector.drift import DriftMonitor, load_reference
 from detector_service import MODEL_PATH, DetectorService
-from detectors.rule_detector import SyntheticRuleDetector
-from fastapi import FastAPI
-from ml.predict import predict_event
+from fastapi import FastAPI, Header, HTTPException
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     Counter,
     Gauge,
     generate_latest,
 )
-from simulation.scenarios import generate_events
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictFloat,
+    StrictInt,
+    model_validator,
+)
 
-app = FastAPI(title="AegisMesh AI Service", version="1.0")
+logger = logging.getLogger(__name__)
+_runner: InvestigationRunner | None = None
+_runner_lock = threading.Lock()
+
+
+def get_investigation_runner() -> InvestigationRunner:
+    global _runner
+    with _runner_lock:
+        if _runner is None:
+            _runner = InvestigationRunner(BackendClient())
+        return _runner
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    configure_json_logging()
+    if os.getenv("INVESTIGATION_KAFKA_ENABLED", "false").lower() != "true":
+        try:
+            yield
+        finally:
+            if _runner is not None:
+                _runner.close()
+        return
+
+    bootstrap = os.getenv("KAFKA_BOOTSTRAP_SERVERS", os.getenv("KAFKA_BOOTSTRAP", "localhost:9092"))
+    consumer = IncidentInvestigationConsumer(
+        get_investigation_runner(),
+        bootstrap=bootstrap,
+        topic=os.getenv("KAFKA_INCIDENT_TOPIC", "incidents.created"),
+        group_id=os.getenv("KAFKA_INVESTIGATION_GROUP", "aegismesh-investigator"),
+    )
+    stop_event = threading.Event()
+    thread = threading.Thread(
+        target=consumer.run,
+        args=(stop_event,),
+        name="incident-investigation-consumer",
+        daemon=True,
+    )
+    thread.start()
+    try:
+        yield
+    finally:
+        stop_event.set()
+        thread.join(timeout=10)
+        if _runner is not None:
+            if thread.is_alive():
+                logger.warning(
+                    "Investigation consumer did not stop in time; leaving shared "
+                    "backend/checkpoint connections open until process exit"
+                )
+            else:
+                _runner.close()
+
+
+class InvestigationRequest(BaseModel):
+    incident_id: int = Field(gt=0)
+
+
+class ResumeRequest(BaseModel):
+    incident_id: int = Field(gt=0)
+    proposal_id: str = Field(min_length=1, max_length=64)
+    action_id: int = Field(gt=0)
+    decision: str = Field(pattern=r"^(APPROVED|REJECTED)$")
+    comment: str = Field(min_length=1, max_length=2000)
+    decided_at: datetime | None = None
+
+
+class PredictionRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    features: dict[str, StrictFloat | StrictInt] | None = Field(
+        default=None, min_length=1, max_length=1000
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def validate_event_shape(cls, value):
+        if not isinstance(value, dict):
+            return value
+        if len(value) > 1000:
+            raise ValueError("Prediction event contains too many fields")
+        for key in value:
+            if not isinstance(key, str) or not key or len(key) > 128:
+                raise ValueError("Prediction field names must be 1-128 characters")
+        raw_features = value.get("features")
+        if raw_features is not None:
+            if not isinstance(raw_features, dict) or not raw_features:
+                raise ValueError("features must be a non-empty object")
+            if len(raw_features) > 1000:
+                raise ValueError("Prediction event contains too many features")
+            if any(not isinstance(key, str) or not key or len(key) > 128
+                   for key in raw_features):
+                raise ValueError("Feature names must be 1-128 characters")
+        return value
+
+
+app = FastAPI(title="AegisMesh AI Service", version="2.0", lifespan=lifespan)
+
+@app.middleware("http")
+async def correlation_context(request, call_next):
+    incident_id = request.headers.get("X-Incident-ID")
+    if incident_id is not None and not (
+        incident_id.isascii()
+        and all(char.isalnum() or char in "._-" for char in incident_id)
+        and len(incident_id) <= 64
+    ):
+        incident_id = None
+    correlation_id = request.headers.get("X-Correlation-ID")
+    if correlation_id is not None and not (
+        correlation_id.isascii()
+        and all(char.isalnum() or char in "._-" for char in correlation_id)
+        and len(correlation_id) <= 64
+    ):
+        correlation_id = None
+    with incident_log_context(incident_id):
+        response = await call_next(request)
+    response.headers["X-Correlation-ID"] = correlation_id or incident_id or "unassigned"
+    return response
 
 _drift_reference_path = Path("models/drift_reference.json")
 _drift_monitor = (
@@ -42,6 +173,14 @@ _model_version = Gauge(
     "aegismesh_model_version_info", "Model version", ["version"]
 )
 _degraded = Gauge("aegismesh_degraded", "Detector degraded status (1=degraded)")
+_metrics_lock = threading.Lock()
+_last_metrics = {
+    "events": 0,
+    "alerts": 0,
+    "unknown": 0,
+    "skipped": 0,
+    "dlq": 0,
+}
 
 
 @app.get("/health")
@@ -58,11 +197,26 @@ def metrics():
     from fastapi.responses import Response
 
     snapshot = service.metrics_snapshot()
-    _events.set(snapshot["events_total"])
-    _alerts.set(snapshot["alerts_total"])
-    _unknown.set(snapshot["unknown_family_alerts_total"])
-    _skipped.set(snapshot["skipped_events_total"])
-    _dlq.set(snapshot["dlq_count"])
+    current_metrics = {
+        "events": int(snapshot["events_total"]),
+        "alerts": int(snapshot["alerts_total"]),
+        "unknown": int(snapshot["unknown_family_alerts_total"]),
+        "skipped": int(snapshot["skipped_events_total"]),
+        "dlq": int(snapshot["dlq_count"]),
+    }
+    counters = {
+        "events": _events,
+        "alerts": _alerts,
+        "unknown": _unknown,
+        "skipped": _skipped,
+        "dlq": _dlq,
+    }
+    with _metrics_lock:
+        for key, current in current_metrics.items():
+            previous = _last_metrics[key]
+            if current > previous:
+                counters[key].inc(current - previous)
+                _last_metrics[key] = current
     if snapshot["mean_latency_seconds"] is not None:
         _latency.set(snapshot["mean_latency_seconds"])
     version = snapshot.get("model_version") or "none"
@@ -72,19 +226,47 @@ def metrics():
 
 
 @app.post("/investigate")
-def investigate(threat_class: str = "unknown_anomaly", seed: int = 42) -> dict:
-    events = generate_events(threat_class, seed=seed)
-    detector = SyntheticRuleDetector()
-    signals = [signal for event in events for signal in detector.process(event)]
-    return {
-        "incident_id": f"synthetic-{threat_class}",
-        "signals": signals,
-        "ml_predictions": [predict_event(event) for event in events[:5]],
-        "grounding": "all signal claims cite synthetic evidence IDs",
-        "mode": "offline-synthetic",
-    }
+def investigate(
+    request: InvestigationRequest,
+    x_service_token: str | None = Header(default=None),
+) -> dict:
+    expected_token = os.getenv("INVESTIGATION_SERVICE_TOKEN", "")
+    if (
+        len(expected_token) < 32
+        or expected_token != expected_token.strip()
+        or not x_service_token
+        or not hmac.compare_digest(expected_token, x_service_token)
+    ):
+        raise HTTPException(status_code=401, detail="Invalid service token")
+    return get_investigation_runner().run(request.incident_id)
+
+
+@app.post("/resume")
+def resume(
+    request: ResumeRequest,
+    x_service_token: str | None = Header(default=None),
+) -> dict:
+    expected_token = os.getenv("INVESTIGATION_SERVICE_TOKEN", "")
+    if (
+        len(expected_token) < 32
+        or expected_token != expected_token.strip()
+        or not x_service_token
+        or not hmac.compare_digest(expected_token, x_service_token)
+    ):
+        raise HTTPException(status_code=401, detail="Invalid service token")
+    try:
+        return get_investigation_runner().resume(
+            request.incident_id,
+            request.proposal_id,
+            request.action_id,
+            request.decision,
+            request.comment,
+            request.decided_at.isoformat() if request.decided_at else None,
+        )
+    except ValueError as ex:
+        raise HTTPException(status_code=409, detail=str(ex)) from ex
 
 
 @app.post("/predict")
-def predict(event: dict) -> dict:
-    return service.ingest(event)
+def predict(event: PredictionRequest) -> dict:
+    return service.ingest(event.model_dump(exclude_none=True, exclude_unset=True))

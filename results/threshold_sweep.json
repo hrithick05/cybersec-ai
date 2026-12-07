@@ -1,0 +1,1205 @@
+{
+  "generated_at": "2026-12-04T19:26:25.553835+00:00",
+  "scores_dir": "results\\window_ablation\\scores",
+  "results_dir": "results\\window_ablation",
+  "mode": "full",
+  "days_with_scores": [
+    "Friday",
+    "Monday",
+    "Thursday"
+  ],
+  "missing_expected_days": [
+    "Tuesday",
+    "Wednesday"
+  ],
+  "eligible_attack_support": 500,
+  "outer_labels_used_for_selection": true,
+  "deployable": false,
+  "note": "Pooled/per-day oracle and saved-threshold rows are diagnostic. Only inner-OOF threshold selection is deployable; these scores estimate threshold-transfer headroom on cached outer-day models.",
+  "fpr_targets": [
+    0.01,
+    0.02,
+    0.05
+  ],
+  "results": [
+    {
+      "fpr_target": 0.01,
+      "policies": {
+        "saved_thresholds": {
+          "policy": "saved_thresholds",
+          "thresholds": {
+            "Friday": 0.3190361368083699,
+            "Monday": 0.8085069352251703,
+            "Thursday": 0.6875613286294215
+          },
+          "selection": {
+            "source": "results/window_ablation/<mode>/<Day>.json"
+          },
+          "per_day": {
+            "Friday": {
+              "attack_support": 288785,
+              "benign_support": 413928,
+              "true_positives": 265000,
+              "false_positives": 811,
+              "recall": 0.9176376889381374,
+              "precision": 0.9969489599753208,
+              "false_positive_rate": 0.001959277942057556
+            },
+            "Monday": {
+              "attack_support": 0,
+              "benign_support": 529450,
+              "true_positives": 0,
+              "false_positives": 2209,
+              "recall": null,
+              "precision": 0.0,
+              "false_positive_rate": 0.004172254226083672
+            },
+            "Thursday": {
+              "attack_support": 2216,
+              "benign_support": 456267,
+              "true_positives": 1549,
+              "false_positives": 2085,
+              "recall": 0.6990072202166066,
+              "precision": 0.426252063841497,
+              "false_positive_rate": 0.004569692745694955
+            }
+          },
+          "aggregate": {
+            "attack_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "eligible_mean_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "mean_recall": 0.808322454577372,
+            "worst_day_recall": 0.6990072202166066,
+            "eligible_mean_recall": 0.808322454577372,
+            "mean_false_positive_rate": 0.0035670749712787275,
+            "worst_day_false_positive_rate": 0.004569692745694955,
+            "pooled_recall": 0.915972797344339,
+            "pooled_false_positive_rate": 0.0036473534360498554,
+            "pooled_precision": 0.981207712752251
+          }
+        },
+        "pooled_outer_day_oracle": {
+          "policy": "pooled_outer_day_oracle",
+          "thresholds": {
+            "Friday": 0.59991592168808,
+            "Monday": 0.59991592168808,
+            "Thursday": 0.59991592168808
+          },
+          "selection": {
+            "objective": "worst_day_recall",
+            "threshold": 0.59991592168808,
+            "max_false_positive_rate": 0.01,
+            "max_group_false_positive_rate": 0.02,
+            "threshold_groups": 3,
+            "candidate_count": 4,
+            "pooled_false_positive_rate": 0.009127314426158061,
+            "max_group_false_positive_rate_observed": 0.019446595523656626,
+            "worst_group_recall": 0.7287906137184116,
+            "mean_group_recall": 0.8226601059311798,
+            "groups_with_attack_support": 2,
+            "group_false_positive_rate": {
+              "Friday": 0.0007996559788175722,
+              "Monday": 0.019446595523656626,
+              "Thursday": 0.004707769792687177
+            },
+            "group_recall": {
+              "Friday": 0.916529598143948,
+              "Thursday": 0.7287906137184116
+            }
+          },
+          "per_day": {
+            "Friday": {
+              "attack_support": 288785,
+              "benign_support": 413928,
+              "true_positives": 264680,
+              "false_positives": 331,
+              "recall": 0.916529598143948,
+              "precision": 0.998750995241707,
+              "false_positive_rate": 0.0007996559788175722
+            },
+            "Monday": {
+              "attack_support": 0,
+              "benign_support": 529450,
+              "true_positives": 0,
+              "false_positives": 10296,
+              "recall": null,
+              "precision": 0.0,
+              "false_positive_rate": 0.019446595523656626
+            },
+            "Thursday": {
+              "attack_support": 2216,
+              "benign_support": 456267,
+              "true_positives": 1615,
+              "false_positives": 2148,
+              "recall": 0.7287906137184116,
+              "precision": 0.42917884666489503,
+              "false_positive_rate": 0.004707769792687177
+            }
+          },
+          "aggregate": {
+            "attack_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "eligible_mean_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "mean_recall": 0.8226601059311798,
+            "worst_day_recall": 0.7287906137184116,
+            "eligible_mean_recall": 0.8226601059311798,
+            "mean_false_positive_rate": 0.008318007098387125,
+            "worst_day_false_positive_rate": 0.019446595523656626,
+            "pooled_recall": 0.915099948110144,
+            "pooled_false_positive_rate": 0.009127314426158061,
+            "pooled_precision": 0.9542229548142043
+          }
+        },
+        "monday_benign_reference": {
+          "policy": "monday_benign_reference",
+          "thresholds": {
+            "Friday": 0.6992966532707215,
+            "Monday": 0.6992966532707215,
+            "Thursday": 0.6992966532707215
+          },
+          "selection": {
+            "reference_day": "Monday",
+            "reference_benign_rows": 529450,
+            "max_false_positive_rate": 0.01
+          },
+          "per_day": {
+            "Friday": {
+              "attack_support": 288785,
+              "benign_support": 413928,
+              "true_positives": 264679,
+              "false_positives": 233,
+              "recall": 0.9165261353602161,
+              "precision": 0.9991204626441988,
+              "false_positive_rate": 0.0005628998279894088
+            },
+            "Monday": {
+              "attack_support": 0,
+              "benign_support": 529450,
+              "true_positives": 0,
+              "false_positives": 5293,
+              "recall": null,
+              "precision": 0.0,
+              "false_positive_rate": 0.00999716687128152
+            },
+            "Thursday": {
+              "attack_support": 2216,
+              "benign_support": 456267,
+              "true_positives": 1549,
+              "false_positives": 2083,
+              "recall": 0.6990072202166066,
+              "precision": 0.4264867841409692,
+              "false_positive_rate": 0.004565309347377741
+            }
+          },
+          "aggregate": {
+            "attack_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "eligible_mean_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "mean_recall": 0.8077666777884114,
+            "worst_day_recall": 0.6990072202166066,
+            "eligible_mean_recall": 0.8077666777884114,
+            "mean_false_positive_rate": 0.005041792015549556,
+            "worst_day_false_positive_rate": 0.00999716687128152,
+            "pooled_recall": 0.9148697083515177,
+            "pooled_false_positive_rate": 0.005436378510265103,
+            "pooled_precision": 0.9722133970208555
+          }
+        },
+        "per_day_benign_oracle": {
+          "policy": "per_day_benign_oracle",
+          "thresholds": {
+            "Friday": 0.11375464498996736,
+            "Monday": 0.6992966532707215,
+            "Thursday": 0.33380201458930975
+          },
+          "selection": {
+            "diagnostic": "one threshold per outer day chosen from that day's benign scores",
+            "days": {
+              "Friday": {
+                "benign_rows": 413928,
+                "max_false_positive_rate": 0.01
+              },
+              "Monday": {
+                "benign_rows": 529450,
+                "max_false_positive_rate": 0.01
+              },
+              "Thursday": {
+                "benign_rows": 456267,
+                "max_false_positive_rate": 0.01
+              }
+            }
+          },
+          "per_day": {
+            "Friday": {
+              "attack_support": 288785,
+              "benign_support": 413928,
+              "true_positives": 265159,
+              "false_positives": 4029,
+              "recall": 0.9181882715515003,
+              "precision": 0.9850327652049868,
+              "false_positive_rate": 0.009733576853945613
+            },
+            "Monday": {
+              "attack_support": 0,
+              "benign_support": 529450,
+              "true_positives": 0,
+              "false_positives": 5293,
+              "recall": null,
+              "precision": 0.0,
+              "false_positive_rate": 0.00999716687128152
+            },
+            "Thursday": {
+              "attack_support": 2216,
+              "benign_support": 456267,
+              "true_positives": 2111,
+              "false_positives": 4278,
+              "recall": 0.9526173285198556,
+              "precision": 0.3304116450148693,
+              "false_positive_rate": 0.009376089000519432
+            }
+          },
+          "aggregate": {
+            "attack_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "eligible_mean_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "mean_recall": 0.935402800035678,
+            "worst_day_recall": 0.9181882715515003,
+            "eligible_mean_recall": 0.935402800035678,
+            "mean_false_positive_rate": 0.009702277575248854,
+            "worst_day_false_positive_rate": 0.00999716687128152,
+            "pooled_recall": 0.9184504520603022,
+            "pooled_false_positive_rate": 0.009716749604363964,
+            "pooled_precision": 0.9515790223234949
+          }
+        },
+        "leave_one_day_out_threshold_transfer": {
+          "policy": "leave_one_day_out_threshold_transfer",
+          "diagnostic": "threshold selected on other cached outer-day scores; outer labels are used diagnostically, not as a deployable policy",
+          "per_day": {
+            "Friday": {
+              "threshold": 0.620569407939911,
+              "selection": {
+                "objective": "worst_day_recall",
+                "threshold": 0.620569407939911,
+                "max_false_positive_rate": 0.01,
+                "max_group_false_positive_rate": 0.02,
+                "threshold_groups": 2,
+                "candidate_count": 3,
+                "pooled_false_positive_rate": 0.009999827536706783,
+                "max_group_false_positive_rate_observed": 0.014579280385305506,
+                "worst_group_recall": 0.7287906137184116,
+                "mean_group_recall": 0.7287906137184116,
+                "groups_with_attack_support": 1,
+                "group_false_positive_rate": {
+                  "Monday": 0.014579280385305506,
+                  "Thursday": 0.00468585280110111
+                },
+                "group_recall": {
+                  "Thursday": 0.7287906137184116
+                }
+              },
+              "metrics": {
+                "attack_support": 288785,
+                "benign_support": 413928,
+                "true_positives": 264680,
+                "false_positives": 315,
+                "recall": 0.916529598143948,
+                "precision": 0.9988112983263835,
+                "false_positive_rate": 0.0007610019133762393
+              }
+            },
+            "Monday": {
+              "threshold": 0.33380201458930975,
+              "selection": {
+                "objective": "worst_day_recall",
+                "threshold": 0.33380201458930975,
+                "max_false_positive_rate": 0.01,
+                "max_group_false_positive_rate": 0.02,
+                "threshold_groups": 2,
+                "candidate_count": 3,
+                "pooled_false_positive_rate": 0.005755031918133292,
+                "max_group_false_positive_rate_observed": 0.009376089000519432,
+                "worst_group_recall": 0.9176376889381374,
+                "mean_group_recall": 0.9351275087289965,
+                "groups_with_attack_support": 2,
+                "group_false_positive_rate": {
+                  "Friday": 0.0017635917357608087,
+                  "Thursday": 0.009376089000519432
+                },
+                "group_recall": {
+                  "Friday": 0.9176376889381374,
+                  "Thursday": 0.9526173285198556
+                }
+              },
+              "metrics": {
+                "attack_support": 0,
+                "benign_support": 529450,
+                "true_positives": 0,
+                "false_positives": 52017,
+                "recall": null,
+                "precision": 0.0,
+                "false_positive_rate": 0.09824723769949949
+              }
+            },
+            "Thursday": {
+              "threshold": 0.6076441407203675,
+              "selection": {
+                "objective": "worst_day_recall",
+                "threshold": 0.6076441407203675,
+                "max_false_positive_rate": 0.01,
+                "max_group_false_positive_rate": 0.02,
+                "threshold_groups": 2,
+                "candidate_count": 3,
+                "pooled_false_positive_rate": 0.00969706734734115,
+                "max_group_false_positive_rate_observed": 0.016656908112191896,
+                "worst_group_recall": 0.916529598143948,
+                "mean_group_recall": 0.916529598143948,
+                "groups_with_attack_support": 1,
+                "group_false_positive_rate": {
+                  "Friday": 0.0007948242206374056,
+                  "Monday": 0.016656908112191896
+                },
+                "group_recall": {
+                  "Friday": 0.916529598143948
+                }
+              },
+              "metrics": {
+                "attack_support": 2216,
+                "benign_support": 456267,
+                "true_positives": 1615,
+                "false_positives": 2147,
+                "recall": 0.7287906137184116,
+                "precision": 0.4292929292929293,
+                "false_positive_rate": 0.00470557809352857
+              }
+            }
+          },
+          "aggregate": {
+            "attack_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "eligible_mean_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "mean_recall": 0.8226601059311798,
+            "worst_day_recall": 0.7287906137184116,
+            "eligible_mean_recall": 0.8226601059311798,
+            "mean_false_positive_rate": 0.03457127256880143,
+            "worst_day_false_positive_rate": 0.09824723769949949,
+            "pooled_recall": 0.915099948110144,
+            "pooled_false_positive_rate": 0.038923441301187085,
+            "pooled_precision": 0.830163916028107
+          }
+        }
+      }
+    },
+    {
+      "fpr_target": 0.02,
+      "policies": {
+        "saved_thresholds": {
+          "policy": "saved_thresholds",
+          "thresholds": {
+            "Friday": 0.3190361368083699,
+            "Monday": 0.8085069352251703,
+            "Thursday": 0.6875613286294215
+          },
+          "selection": {
+            "source": "results/window_ablation/<mode>/<Day>.json"
+          },
+          "per_day": {
+            "Friday": {
+              "attack_support": 288785,
+              "benign_support": 413928,
+              "true_positives": 265000,
+              "false_positives": 811,
+              "recall": 0.9176376889381374,
+              "precision": 0.9969489599753208,
+              "false_positive_rate": 0.001959277942057556
+            },
+            "Monday": {
+              "attack_support": 0,
+              "benign_support": 529450,
+              "true_positives": 0,
+              "false_positives": 2209,
+              "recall": null,
+              "precision": 0.0,
+              "false_positive_rate": 0.004172254226083672
+            },
+            "Thursday": {
+              "attack_support": 2216,
+              "benign_support": 456267,
+              "true_positives": 1549,
+              "false_positives": 2085,
+              "recall": 0.6990072202166066,
+              "precision": 0.426252063841497,
+              "false_positive_rate": 0.004569692745694955
+            }
+          },
+          "aggregate": {
+            "attack_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "eligible_mean_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "mean_recall": 0.808322454577372,
+            "worst_day_recall": 0.6990072202166066,
+            "eligible_mean_recall": 0.808322454577372,
+            "mean_false_positive_rate": 0.0035670749712787275,
+            "worst_day_false_positive_rate": 0.004569692745694955,
+            "pooled_recall": 0.915972797344339,
+            "pooled_false_positive_rate": 0.0036473534360498554,
+            "pooled_precision": 0.981207712752251
+          }
+        },
+        "pooled_outer_day_oracle": {
+          "policy": "pooled_outer_day_oracle",
+          "thresholds": {
+            "Friday": 0.59991592168808,
+            "Monday": 0.59991592168808,
+            "Thursday": 0.59991592168808
+          },
+          "selection": {
+            "objective": "worst_day_recall",
+            "threshold": 0.59991592168808,
+            "max_false_positive_rate": 0.02,
+            "max_group_false_positive_rate": 0.02,
+            "threshold_groups": 3,
+            "candidate_count": 4,
+            "pooled_false_positive_rate": 0.009127314426158061,
+            "max_group_false_positive_rate_observed": 0.019446595523656626,
+            "worst_group_recall": 0.7287906137184116,
+            "mean_group_recall": 0.8226601059311798,
+            "groups_with_attack_support": 2,
+            "group_false_positive_rate": {
+              "Friday": 0.0007996559788175722,
+              "Monday": 0.019446595523656626,
+              "Thursday": 0.004707769792687177
+            },
+            "group_recall": {
+              "Friday": 0.916529598143948,
+              "Thursday": 0.7287906137184116
+            }
+          },
+          "per_day": {
+            "Friday": {
+              "attack_support": 288785,
+              "benign_support": 413928,
+              "true_positives": 264680,
+              "false_positives": 331,
+              "recall": 0.916529598143948,
+              "precision": 0.998750995241707,
+              "false_positive_rate": 0.0007996559788175722
+            },
+            "Monday": {
+              "attack_support": 0,
+              "benign_support": 529450,
+              "true_positives": 0,
+              "false_positives": 10296,
+              "recall": null,
+              "precision": 0.0,
+              "false_positive_rate": 0.019446595523656626
+            },
+            "Thursday": {
+              "attack_support": 2216,
+              "benign_support": 456267,
+              "true_positives": 1615,
+              "false_positives": 2148,
+              "recall": 0.7287906137184116,
+              "precision": 0.42917884666489503,
+              "false_positive_rate": 0.004707769792687177
+            }
+          },
+          "aggregate": {
+            "attack_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "eligible_mean_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "mean_recall": 0.8226601059311798,
+            "worst_day_recall": 0.7287906137184116,
+            "eligible_mean_recall": 0.8226601059311798,
+            "mean_false_positive_rate": 0.008318007098387125,
+            "worst_day_false_positive_rate": 0.019446595523656626,
+            "pooled_recall": 0.915099948110144,
+            "pooled_false_positive_rate": 0.009127314426158061,
+            "pooled_precision": 0.9542229548142043
+          }
+        },
+        "monday_benign_reference": {
+          "policy": "monday_benign_reference",
+          "thresholds": {
+            "Friday": 0.59991592168808,
+            "Monday": 0.59991592168808,
+            "Thursday": 0.59991592168808
+          },
+          "selection": {
+            "reference_day": "Monday",
+            "reference_benign_rows": 529450,
+            "max_false_positive_rate": 0.02
+          },
+          "per_day": {
+            "Friday": {
+              "attack_support": 288785,
+              "benign_support": 413928,
+              "true_positives": 264680,
+              "false_positives": 331,
+              "recall": 0.916529598143948,
+              "precision": 0.998750995241707,
+              "false_positive_rate": 0.0007996559788175722
+            },
+            "Monday": {
+              "attack_support": 0,
+              "benign_support": 529450,
+              "true_positives": 0,
+              "false_positives": 10296,
+              "recall": null,
+              "precision": 0.0,
+              "false_positive_rate": 0.019446595523656626
+            },
+            "Thursday": {
+              "attack_support": 2216,
+              "benign_support": 456267,
+              "true_positives": 1615,
+              "false_positives": 2148,
+              "recall": 0.7287906137184116,
+              "precision": 0.42917884666489503,
+              "false_positive_rate": 0.004707769792687177
+            }
+          },
+          "aggregate": {
+            "attack_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "eligible_mean_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "mean_recall": 0.8226601059311798,
+            "worst_day_recall": 0.7287906137184116,
+            "eligible_mean_recall": 0.8226601059311798,
+            "mean_false_positive_rate": 0.008318007098387125,
+            "worst_day_false_positive_rate": 0.019446595523656626,
+            "pooled_recall": 0.915099948110144,
+            "pooled_false_positive_rate": 0.009127314426158061,
+            "pooled_precision": 0.9542229548142043
+          }
+        },
+        "per_day_benign_oracle": {
+          "policy": "per_day_benign_oracle",
+          "thresholds": {
+            "Friday": 0.10056760162115098,
+            "Monday": 0.59991592168808,
+            "Thursday": 0.33380201458930975
+          },
+          "selection": {
+            "diagnostic": "one threshold per outer day chosen from that day's benign scores",
+            "days": {
+              "Friday": {
+                "benign_rows": 413928,
+                "max_false_positive_rate": 0.02
+              },
+              "Monday": {
+                "benign_rows": 529450,
+                "max_false_positive_rate": 0.02
+              },
+              "Thursday": {
+                "benign_rows": 456267,
+                "max_false_positive_rate": 0.02
+              }
+            }
+          },
+          "per_day": {
+            "Friday": {
+              "attack_support": 288785,
+              "benign_support": 413928,
+              "true_positives": 265186,
+              "false_positives": 6365,
+              "recall": 0.91828176671226,
+              "precision": 0.9765605724154947,
+              "false_positive_rate": 0.0153770704083802
+            },
+            "Monday": {
+              "attack_support": 0,
+              "benign_support": 529450,
+              "true_positives": 0,
+              "false_positives": 10296,
+              "recall": null,
+              "precision": 0.0,
+              "false_positive_rate": 0.019446595523656626
+            },
+            "Thursday": {
+              "attack_support": 2216,
+              "benign_support": 456267,
+              "true_positives": 2111,
+              "false_positives": 4278,
+              "recall": 0.9526173285198556,
+              "precision": 0.3304116450148693,
+              "false_positive_rate": 0.009376089000519432
+            }
+          },
+          "aggregate": {
+            "attack_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "eligible_mean_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "mean_recall": 0.9354495476160578,
+            "worst_day_recall": 0.91828176671226,
+            "eligible_mean_recall": 0.9354495476160578,
+            "mean_false_positive_rate": 0.014733251644185421,
+            "worst_day_false_positive_rate": 0.019446595523656626,
+            "pooled_recall": 0.9185432352466143,
+            "pooled_false_positive_rate": 0.014960222056307135,
+            "pooled_precision": 0.9273546677028546
+          }
+        },
+        "leave_one_day_out_threshold_transfer": {
+          "policy": "leave_one_day_out_threshold_transfer",
+          "diagnostic": "threshold selected on other cached outer-day scores; outer labels are used diagnostically, not as a deployable policy",
+          "per_day": {
+            "Friday": {
+              "threshold": 0.59991592168808,
+              "selection": {
+                "objective": "worst_day_recall",
+                "threshold": 0.59991592168808,
+                "max_false_positive_rate": 0.02,
+                "max_group_false_positive_rate": 0.02,
+                "threshold_groups": 2,
+                "candidate_count": 3,
+                "pooled_false_positive_rate": 0.012624313063485767,
+                "max_group_false_positive_rate_observed": 0.019446595523656626,
+                "worst_group_recall": 0.7287906137184116,
+                "mean_group_recall": 0.7287906137184116,
+                "groups_with_attack_support": 1,
+                "group_false_positive_rate": {
+                  "Monday": 0.019446595523656626,
+                  "Thursday": 0.004707769792687177
+                },
+                "group_recall": {
+                  "Thursday": 0.7287906137184116
+                }
+              },
+              "metrics": {
+                "attack_support": 288785,
+                "benign_support": 413928,
+                "true_positives": 264680,
+                "false_positives": 331,
+                "recall": 0.916529598143948,
+                "precision": 0.998750995241707,
+                "false_positive_rate": 0.0007996559788175722
+              }
+            },
+            "Monday": {
+              "threshold": 0.33380201458930975,
+              "selection": {
+                "objective": "worst_day_recall",
+                "threshold": 0.33380201458930975,
+                "max_false_positive_rate": 0.02,
+                "max_group_false_positive_rate": 0.02,
+                "threshold_groups": 2,
+                "candidate_count": 3,
+                "pooled_false_positive_rate": 0.005755031918133292,
+                "max_group_false_positive_rate_observed": 0.009376089000519432,
+                "worst_group_recall": 0.9176376889381374,
+                "mean_group_recall": 0.9351275087289965,
+                "groups_with_attack_support": 2,
+                "group_false_positive_rate": {
+                  "Friday": 0.0017635917357608087,
+                  "Thursday": 0.009376089000519432
+                },
+                "group_recall": {
+                  "Friday": 0.9176376889381374,
+                  "Thursday": 0.9526173285198556
+                }
+              },
+              "metrics": {
+                "attack_support": 0,
+                "benign_support": 529450,
+                "true_positives": 0,
+                "false_positives": 52017,
+                "recall": null,
+                "precision": 0.0,
+                "false_positive_rate": 0.09824723769949949
+              }
+            },
+            "Thursday": {
+              "threshold": 0.59991592168808,
+              "selection": {
+                "objective": "worst_day_recall",
+                "threshold": 0.59991592168808,
+                "max_false_positive_rate": 0.02,
+                "max_group_false_positive_rate": 0.02,
+                "threshold_groups": 2,
+                "candidate_count": 3,
+                "pooled_false_positive_rate": 0.01126483763666314,
+                "max_group_false_positive_rate_observed": 0.019446595523656626,
+                "worst_group_recall": 0.916529598143948,
+                "mean_group_recall": 0.916529598143948,
+                "groups_with_attack_support": 1,
+                "group_false_positive_rate": {
+                  "Friday": 0.0007996559788175722,
+                  "Monday": 0.019446595523656626
+                },
+                "group_recall": {
+                  "Friday": 0.916529598143948
+                }
+              },
+              "metrics": {
+                "attack_support": 2216,
+                "benign_support": 456267,
+                "true_positives": 1615,
+                "false_positives": 2148,
+                "recall": 0.7287906137184116,
+                "precision": 0.42917884666489503,
+                "false_positive_rate": 0.004707769792687177
+              }
+            }
+          },
+          "aggregate": {
+            "attack_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "eligible_mean_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "mean_recall": 0.8226601059311798,
+            "worst_day_recall": 0.7287906137184116,
+            "eligible_mean_recall": 0.8226601059311798,
+            "mean_false_positive_rate": 0.03458488782366808,
+            "worst_day_false_positive_rate": 0.09824723769949949,
+            "pooled_recall": 0.915099948110144,
+            "pooled_false_positive_rate": 0.03893558723819254,
+            "pooled_precision": 0.8301199223170226
+          }
+        }
+      }
+    },
+    {
+      "fpr_target": 0.05,
+      "policies": {
+        "saved_thresholds": {
+          "policy": "saved_thresholds",
+          "thresholds": {
+            "Friday": 0.3190361368083699,
+            "Monday": 0.8085069352251703,
+            "Thursday": 0.6875613286294215
+          },
+          "selection": {
+            "source": "results/window_ablation/<mode>/<Day>.json"
+          },
+          "per_day": {
+            "Friday": {
+              "attack_support": 288785,
+              "benign_support": 413928,
+              "true_positives": 265000,
+              "false_positives": 811,
+              "recall": 0.9176376889381374,
+              "precision": 0.9969489599753208,
+              "false_positive_rate": 0.001959277942057556
+            },
+            "Monday": {
+              "attack_support": 0,
+              "benign_support": 529450,
+              "true_positives": 0,
+              "false_positives": 2209,
+              "recall": null,
+              "precision": 0.0,
+              "false_positive_rate": 0.004172254226083672
+            },
+            "Thursday": {
+              "attack_support": 2216,
+              "benign_support": 456267,
+              "true_positives": 1549,
+              "false_positives": 2085,
+              "recall": 0.6990072202166066,
+              "precision": 0.426252063841497,
+              "false_positive_rate": 0.004569692745694955
+            }
+          },
+          "aggregate": {
+            "attack_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "eligible_mean_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "mean_recall": 0.808322454577372,
+            "worst_day_recall": 0.6990072202166066,
+            "eligible_mean_recall": 0.808322454577372,
+            "mean_false_positive_rate": 0.0035670749712787275,
+            "worst_day_false_positive_rate": 0.004569692745694955,
+            "pooled_recall": 0.915972797344339,
+            "pooled_false_positive_rate": 0.0036473534360498554,
+            "pooled_precision": 0.981207712752251
+          }
+        },
+        "pooled_outer_day_oracle": {
+          "policy": "pooled_outer_day_oracle",
+          "thresholds": {
+            "Friday": 0.59991592168808,
+            "Monday": 0.59991592168808,
+            "Thursday": 0.59991592168808
+          },
+          "selection": {
+            "objective": "worst_day_recall",
+            "threshold": 0.59991592168808,
+            "max_false_positive_rate": 0.05,
+            "max_group_false_positive_rate": 0.02,
+            "threshold_groups": 3,
+            "candidate_count": 4,
+            "pooled_false_positive_rate": 0.009127314426158061,
+            "max_group_false_positive_rate_observed": 0.019446595523656626,
+            "worst_group_recall": 0.7287906137184116,
+            "mean_group_recall": 0.8226601059311798,
+            "groups_with_attack_support": 2,
+            "group_false_positive_rate": {
+              "Friday": 0.0007996559788175722,
+              "Monday": 0.019446595523656626,
+              "Thursday": 0.004707769792687177
+            },
+            "group_recall": {
+              "Friday": 0.916529598143948,
+              "Thursday": 0.7287906137184116
+            }
+          },
+          "per_day": {
+            "Friday": {
+              "attack_support": 288785,
+              "benign_support": 413928,
+              "true_positives": 264680,
+              "false_positives": 331,
+              "recall": 0.916529598143948,
+              "precision": 0.998750995241707,
+              "false_positive_rate": 0.0007996559788175722
+            },
+            "Monday": {
+              "attack_support": 0,
+              "benign_support": 529450,
+              "true_positives": 0,
+              "false_positives": 10296,
+              "recall": null,
+              "precision": 0.0,
+              "false_positive_rate": 0.019446595523656626
+            },
+            "Thursday": {
+              "attack_support": 2216,
+              "benign_support": 456267,
+              "true_positives": 1615,
+              "false_positives": 2148,
+              "recall": 0.7287906137184116,
+              "precision": 0.42917884666489503,
+              "false_positive_rate": 0.004707769792687177
+            }
+          },
+          "aggregate": {
+            "attack_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "eligible_mean_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "mean_recall": 0.8226601059311798,
+            "worst_day_recall": 0.7287906137184116,
+            "eligible_mean_recall": 0.8226601059311798,
+            "mean_false_positive_rate": 0.008318007098387125,
+            "worst_day_false_positive_rate": 0.019446595523656626,
+            "pooled_recall": 0.915099948110144,
+            "pooled_false_positive_rate": 0.009127314426158061,
+            "pooled_precision": 0.9542229548142043
+          }
+        },
+        "monday_benign_reference": {
+          "policy": "monday_benign_reference",
+          "thresholds": {
+            "Friday": 0.454281896352768,
+            "Monday": 0.454281896352768,
+            "Thursday": 0.454281896352768
+          },
+          "selection": {
+            "reference_day": "Monday",
+            "reference_benign_rows": 529450,
+            "max_false_positive_rate": 0.05
+          },
+          "per_day": {
+            "Friday": {
+              "attack_support": 288785,
+              "benign_support": 413928,
+              "true_positives": 264982,
+              "false_positives": 581,
+              "recall": 0.9175753588309642,
+              "precision": 0.9978121952229791,
+              "false_positive_rate": 0.001403625751338397
+            },
+            "Monday": {
+              "attack_support": 0,
+              "benign_support": 529450,
+              "true_positives": 0,
+              "false_positives": 26360,
+              "recall": null,
+              "precision": 0.0,
+              "false_positive_rate": 0.04978751534611389
+            },
+            "Thursday": {
+              "attack_support": 2216,
+              "benign_support": 456267,
+              "true_positives": 2101,
+              "false_positives": 2786,
+              "recall": 0.9481046931407943,
+              "precision": 0.4299161039492531,
+              "false_positive_rate": 0.006106073855878247
+            }
+          },
+          "aggregate": {
+            "attack_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "eligible_mean_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "mean_recall": 0.9328400259858792,
+            "worst_day_recall": 0.9175753588309642,
+            "eligible_mean_recall": 0.9328400259858792,
+            "mean_false_positive_rate": 0.01909907165111018,
+            "worst_day_false_positive_rate": 0.04978751534611389,
+            "pooled_recall": 0.9178078425847334,
+            "pooled_false_positive_rate": 0.021238957021244672,
+            "pooled_precision": 0.8998450186988309
+          }
+        },
+        "per_day_benign_oracle": {
+          "policy": "per_day_benign_oracle",
+          "thresholds": {
+            "Friday": 0.08641923218965532,
+            "Monday": 0.454281896352768,
+            "Thursday": 0.09909010678529741
+          },
+          "selection": {
+            "diagnostic": "one threshold per outer day chosen from that day's benign scores",
+            "days": {
+              "Friday": {
+                "benign_rows": 413928,
+                "max_false_positive_rate": 0.05
+              },
+              "Monday": {
+                "benign_rows": 529450,
+                "max_false_positive_rate": 0.05
+              },
+              "Thursday": {
+                "benign_rows": 456267,
+                "max_false_positive_rate": 0.05
+              }
+            }
+          },
+          "per_day": {
+            "Friday": {
+              "attack_support": 288785,
+              "benign_support": 413928,
+              "true_positives": 265225,
+              "false_positives": 13437,
+              "recall": 0.9184168152778018,
+              "precision": 0.9517802929714134,
+              "false_positive_rate": 0.032462167333449296
+            },
+            "Monday": {
+              "attack_support": 0,
+              "benign_support": 529450,
+              "true_positives": 0,
+              "false_positives": 26360,
+              "recall": null,
+              "precision": 0.0,
+              "false_positive_rate": 0.04978751534611389
+            },
+            "Thursday": {
+              "attack_support": 2216,
+              "benign_support": 456267,
+              "true_positives": 2128,
+              "false_positives": 22131,
+              "recall": 0.9602888086642599,
+              "precision": 0.08772002143534359,
+              "false_positive_rate": 0.04850449407912472
+            }
+          },
+          "aggregate": {
+            "attack_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "eligible_mean_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "mean_recall": 0.9393528119710308,
+            "worst_day_recall": 0.9184168152778018,
+            "eligible_mean_recall": 0.9393528119710308,
+            "mean_false_positive_rate": 0.043584725586229306,
+            "worst_day_false_positive_rate": 0.04978751534611389,
+            "pooled_recall": 0.9187356744478541,
+            "pooled_false_positive_rate": 0.044245505110224376,
+            "pooled_precision": 0.8119296284935966
+          }
+        },
+        "leave_one_day_out_threshold_transfer": {
+          "policy": "leave_one_day_out_threshold_transfer",
+          "diagnostic": "threshold selected on other cached outer-day scores; outer labels are used diagnostically, not as a deployable policy",
+          "per_day": {
+            "Friday": {
+              "threshold": 0.59991592168808,
+              "selection": {
+                "objective": "worst_day_recall",
+                "threshold": 0.59991592168808,
+                "max_false_positive_rate": 0.05,
+                "max_group_false_positive_rate": 0.02,
+                "threshold_groups": 2,
+                "candidate_count": 3,
+                "pooled_false_positive_rate": 0.012624313063485767,
+                "max_group_false_positive_rate_observed": 0.019446595523656626,
+                "worst_group_recall": 0.7287906137184116,
+                "mean_group_recall": 0.7287906137184116,
+                "groups_with_attack_support": 1,
+                "group_false_positive_rate": {
+                  "Monday": 0.019446595523656626,
+                  "Thursday": 0.004707769792687177
+                },
+                "group_recall": {
+                  "Thursday": 0.7287906137184116
+                }
+              },
+              "metrics": {
+                "attack_support": 288785,
+                "benign_support": 413928,
+                "true_positives": 264680,
+                "false_positives": 331,
+                "recall": 0.916529598143948,
+                "precision": 0.998750995241707,
+                "false_positive_rate": 0.0007996559788175722
+              }
+            },
+            "Monday": {
+              "threshold": 0.33380201458930975,
+              "selection": {
+                "objective": "worst_day_recall",
+                "threshold": 0.33380201458930975,
+                "max_false_positive_rate": 0.05,
+                "max_group_false_positive_rate": 0.02,
+                "threshold_groups": 2,
+                "candidate_count": 3,
+                "pooled_false_positive_rate": 0.005755031918133292,
+                "max_group_false_positive_rate_observed": 0.009376089000519432,
+                "worst_group_recall": 0.9176376889381374,
+                "mean_group_recall": 0.9351275087289965,
+                "groups_with_attack_support": 2,
+                "group_false_positive_rate": {
+                  "Friday": 0.0017635917357608087,
+                  "Thursday": 0.009376089000519432
+                },
+                "group_recall": {
+                  "Friday": 0.9176376889381374,
+                  "Thursday": 0.9526173285198556
+                }
+              },
+              "metrics": {
+                "attack_support": 0,
+                "benign_support": 529450,
+                "true_positives": 0,
+                "false_positives": 52017,
+                "recall": null,
+                "precision": 0.0,
+                "false_positive_rate": 0.09824723769949949
+              }
+            },
+            "Thursday": {
+              "threshold": 0.59991592168808,
+              "selection": {
+                "objective": "worst_day_recall",
+                "threshold": 0.59991592168808,
+                "max_false_positive_rate": 0.05,
+                "max_group_false_positive_rate": 0.02,
+                "threshold_groups": 2,
+                "candidate_count": 3,
+                "pooled_false_positive_rate": 0.01126483763666314,
+                "max_group_false_positive_rate_observed": 0.019446595523656626,
+                "worst_group_recall": 0.916529598143948,
+                "mean_group_recall": 0.916529598143948,
+                "groups_with_attack_support": 1,
+                "group_false_positive_rate": {
+                  "Friday": 0.0007996559788175722,
+                  "Monday": 0.019446595523656626
+                },
+                "group_recall": {
+                  "Friday": 0.916529598143948
+                }
+              },
+              "metrics": {
+                "attack_support": 2216,
+                "benign_support": 456267,
+                "true_positives": 1615,
+                "false_positives": 2148,
+                "recall": 0.7287906137184116,
+                "precision": 0.42917884666489503,
+                "false_positive_rate": 0.004707769792687177
+              }
+            }
+          },
+          "aggregate": {
+            "attack_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "eligible_mean_days": [
+              "Friday",
+              "Thursday"
+            ],
+            "mean_recall": 0.8226601059311798,
+            "worst_day_recall": 0.7287906137184116,
+            "eligible_mean_recall": 0.8226601059311798,
+            "mean_false_positive_rate": 0.03458488782366808,
+            "worst_day_false_positive_rate": 0.09824723769949949,
+            "pooled_recall": 0.915099948110144,
+            "pooled_false_positive_rate": 0.03893558723819254,
+            "pooled_precision": 0.8301199223170226
+          }
+        }
+      }
+    }
+  ]
+}

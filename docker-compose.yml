@@ -8,8 +8,8 @@ services:
     environment:
       MYSQL_DATABASE: aegismesh
       MYSQL_USER: aegismesh
-      MYSQL_PASSWORD: aegismesh
-      MYSQL_ROOT_PASSWORD: aegismesh-root
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set a strong MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set a strong MYSQL_ROOT_PASSWORD}
     ports: ["3306:3306"]
     volumes: ["mysql-data:/var/lib/mysql"]
     profiles: ["core", "demo", "full"]
@@ -21,13 +21,64 @@ services:
     image: qdrant/qdrant:v1.12.6
     ports: ["6333:6333"]
     profiles: ["core", "demo", "full"]
+  backend:
+    build: ./backend
+    environment:
+      MYSQL_URL: jdbc:mysql://mysql:3306/aegismesh?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      MYSQL_USER: aegismesh
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set a strong MYSQL_PASSWORD}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_ACTION_PROPOSED_TOPIC: actions.proposed
+      KAFKA_ACTION_DECIDED_TOPIC: actions.decided
+      AI_SERVICE_URL: http://ai-service:8000
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET to at least 32 random characters}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-900000}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set a strong ADMIN_PASSWORD}
+      ANALYST_USERNAME: ${ANALYST_USERNAME:-analyst}
+      ANALYST_PASSWORD: ${ANALYST_PASSWORD:-}
+      INVESTIGATION_SERVICE_TOKEN: ${INVESTIGATION_SERVICE_TOKEN:?Set a random INVESTIGATION_SERVICE_TOKEN of at least 32 characters}
+      LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-10}
+      LOGIN_RATE_WINDOW_MS: ${LOGIN_RATE_WINDOW_MS:-60000}
+      LOGIN_MAX_FAILED_ATTEMPTS: ${LOGIN_MAX_FAILED_ATTEMPTS:-5}
+      LOGIN_LOCKOUT_MS: ${LOGIN_LOCKOUT_MS:-900000}
+      KAFKA_RETRY_BACKOFF_MS: ${KAFKA_RETRY_BACKOFF_MS:-1000}
+      KAFKA_RETRY_ATTEMPTS: ${KAFKA_RETRY_ATTEMPTS:-3}
+    ports: ["${BACKEND_PORT:-8080}:8080"]
+    depends_on: [mysql, redis, kafka]
+    profiles: ["demo", "full"]
   ai-service:
     build: ./ai-service
     environment:
-      LLM_PROVIDER: mock
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-30}
+      LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-2}
+      LLM_RETRY_BACKOFF_SECONDS: ${LLM_RETRY_BACKOFF_SECONDS:-0.25}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
       REDIS_URL: redis://redis:6379/0
-    ports: ["8000:8000"]
-    depends_on: [redis, qdrant]
+      RAG_QDRANT_URL: http://qdrant:6333
+      RAG_QDRANT_COLLECTION: security_kb
+      RAG_KNOWLEDGE_DIR: /app/data/knowledge
+      BACKEND_API_URL: http://backend:8080
+      INVESTIGATION_SERVICE_TOKEN: ${INVESTIGATION_SERVICE_TOKEN:?Set a random INVESTIGATION_SERVICE_TOKEN of at least 32 characters}
+      INVESTIGATION_KAFKA_ENABLED: "true"
+      AI_KAFKA_RETRY_ATTEMPTS: ${AI_KAFKA_RETRY_ATTEMPTS:-3}
+      AI_KAFKA_RETRY_BACKOFF_SECONDS: ${AI_KAFKA_RETRY_BACKOFF_SECONDS:-1}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_INCIDENT_TOPIC: incidents.created
+      KAFKA_ACTION_PROPOSED_TOPIC: actions.proposed
+      LANGGRAPH_CHECKPOINT_DB: /app/data/state/investigations.sqlite3
+      PROTECTED_ASSETS_PATH: /app/agents/protected_assets.yaml
+    ports: ["${AI_SERVICE_PORT:-8000}:8000"]
+    volumes:
+      - ./data/knowledge:/app/data/knowledge:ro
+      - ai-state:/app/data/state
+    depends_on: [redis, qdrant, kafka, backend]
     profiles: ["demo", "full"]
 volumes:
   mysql-data:
+  ai-state:

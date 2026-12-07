@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,9 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"
 DOC_PATH = ROOT / "docs" / "evaluation.md"
+MODEL_CARD_PATH = ROOT / "docs" / "model_card.md"
+EXTERNAL_PATH = RESULTS / "external_cic2018.json"
+EXTERNAL_DOC = "docs/external_validation.md"
 DAYS = ["Friday", "Monday", "Thursday", "Tuesday", "Wednesday"]
 ATTACK_DAYS = ["Friday", "Thursday", "Tuesday", "Wednesday"]
 MIN_ATTACK_SUPPORT = 500
@@ -441,6 +445,40 @@ def _lodo_section() -> str:
         lines.append(f"| {day} | {diagnosis} |")
     lines.append("")
     return "\n".join(lines)
+
+
+def _open_set_section(metrics: dict[str, Any]) -> str:
+    """Seen-vs-unseen family-confidence diagnostics, if recorded."""
+    per_day = (metrics.get("protocol_a") or {}).get("per_day") or {}
+    rows = []
+    for day in DAYS:
+        block = (per_day.get(day) or {}).get("open_set_family_confidence")
+        if not block:
+            continue
+        rows.append(
+            f"| {day} | {block.get('seen_attack_rows', 0)} | "
+            f"{block.get('unseen_attack_rows', 0)} | "
+            f"{_num(block.get('auroc_seen_vs_unseen'), 3)} | "
+            f"{_pct(block.get('seen_family_unknown_share'))} | "
+            f"{_pct(block.get('unseen_family_unknown_share'))} |"
+        )
+    if not rows:
+        return ""
+    return "\n".join([
+        "## Open-set family confidence",
+        "",
+        "Per held-out day: AUROC separating seen-family from unseen-family "
+        "attack flows by `family_confidence` (zero for stage-1-unflagged "
+        "flows), and the share of each group routed to `UNKNOWN_ANOMALY` at "
+        "the LOFO-calibrated threshold. Computed from the identical-pipeline "
+        "full-mode score dumps (`results/window_ablation/scores/full_*.npz`).",
+        "",
+        "| Day | Seen attack rows | Unseen attack rows | "
+        "AUROC seen-vs-unseen | Seen → UNKNOWN | Unseen → UNKNOWN |",
+        "|---|---:|---:|---:|---:|---:|",
+        *rows,
+        "",
+    ])
 
 
 def _adaptation_section() -> str:
@@ -939,10 +977,13 @@ def _serving_section(metrics: dict[str, Any]) -> str:
     return f"""### Serving parity
 
 Window-feature computation lives in one shared module,
-`ai-service/detector/features.py` (`StreamingSourceWindowFeatures`), used by
-both offline training (`compute_past_source_window_features`) and the
-streaming serving entry `ai-service/detector_service.py`. Both implement the
-same past-only 60-second per-source aggregation. Parity tests in
+`ai-service/detector/features.py`, used by both offline training
+(`compute_past_source_window_features` /
+`compute_past_destination_window_features`) and the streaming serving entry
+`ai-service/detector_service.py`. Both implement the same past-only
+60-second per-source and per-destination aggregation
+(`StreamingSourceWindowFeatures` / `StreamingDestinationWindowFeatures`).
+Parity tests in
 `ai-service/tests/test_flow_features_and_rules.py` assert identical feature
 values on the same flow sequence, including interleaved multi-source flows
 and window-expiry boundaries; `test_window_store_is_bounded` covers the
@@ -1202,6 +1243,25 @@ def _artifact_hash_ok() -> bool:
         return False
 
 
+def _external_result() -> dict[str, Any] | None:
+    return _optional(EXTERNAL_PATH)
+
+
+def _external_gate_status() -> str:
+    """Measured external-validation gate status for the release gate."""
+    result = _external_result()
+    if result is None:
+        return "PENDING"
+    if (result.get("slice") or {}).get("smoke"):
+        return "SMOKE"
+    gate = str((result.get("gate") or {}).get("result") or "")
+    if gate.startswith("PASS"):
+        return "PASS"
+    if gate.startswith("FAIL"):
+        return "FAIL"
+    return "PENDING"
+
+
 def _load_gate() -> list[tuple[str, str]]:
     """Return (gate, status) pairs; statuses are measured where possible."""
     benchmark_path = RESULTS / "serving_benchmark.json"
@@ -1224,9 +1284,110 @@ def _load_gate() -> list[tuple[str, str]]:
         ("Load test recorded, no unbounded lag", lag_status),
         ("Drift baseline recorded", "PASS" if (RESULTS / "drift_baseline.json").is_file() else "FAIL/PENDING"),
         ("Adversarial eval recorded", "PASS" if (RESULTS / "adversarial_evasion.json").is_file() else "FAIL/PENDING"),
-        ("Model card present", "PASS" if (ROOT / "docs" / "model_card.md").is_file() else "FAIL"),
-        ("External validation", "FAIL"),  # no external dataset configured
+        ("Model card present", "PASS" if MODEL_CARD_PATH.is_file() else "FAIL"),
+        ("External validation", _external_gate_status()),
     ]
+
+
+def _external_section() -> str:
+    """External-validation summary rendered from results/external_cic2018.json."""
+    result = _external_result()
+    lines = [
+        "## External validation (CIC-IDS-2018 slice)",
+        "",
+    ]
+    if result is None:
+        lines += [
+            "No external-validation result is recorded "
+            f"(`{EXTERNAL_PATH.relative_to(ROOT).as_posix()}` absent). The gate "
+            "row above is PENDING.",
+            "",
+        ]
+        return "\n".join(lines)
+    model = result.get("model") or {}
+    gate = result.get("gate") or {}
+    pooled = result.get("pooled") or {}
+    ranking = pooled.get("ranking") or {}
+    r1 = (pooled.get("recall_at_fpr") or {}).get("fpr_1pct") or {}
+    lines += [
+        f"Model scored: `{model.get('path', 'unknown')}` — {model.get('label', '')}.",
+        "",
+        f"Gate result: **{gate.get('result')}** (rule pre-registered in "
+        f"`{EXTERNAL_DOC}` before results were computed).",
+        "",
+        f"- Pooled recall @1% FPR: {_pct(r1.get('recall'))} "
+        f"(Wilson95 {_pct((r1.get('recall_wilson95') or [None])[0])}–"
+        f"{_pct((r1.get('recall_wilson95') or [None, None])[1])})",
+        f"- ROC-AUC: {_num(ranking.get('roc_auc'))}, "
+        f"PR-AUC: {_num(ranking.get('pr_auc'))}",
+        f"- Support: {(pooled.get('support') or {}).get('attack', 0):,} attack / "
+        f"{(pooled.get('support') or {}).get('benign', 0):,} benign rows",
+        "",
+        "The slice is a non-random sample from a few files; numbers are "
+        "indicative, not a full-dataset benchmark. Full per-file and per-label "
+        f"tables: `{EXTERNAL_DOC}` and "
+        f"`{EXTERNAL_PATH.relative_to(ROOT).as_posix()}`.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+MODEL_CARD_START = "<!-- external-validation:start -->"
+MODEL_CARD_END = "<!-- external-validation:end -->"
+_MODEL_CARD_LEGACY = re.compile(
+    r"- \*\*Not externally validated\*\*:[^\n]*(?:\n(?!- |## ).*)*"
+)
+
+
+def _model_card_block() -> str:
+    """Generated external-validation status block for docs/model_card.md."""
+    result = _external_result()
+    lines = [MODEL_CARD_START, ""]
+    if result is None:
+        lines += [
+            "- **External validation**: not yet run "
+            f"(`{EXTERNAL_PATH.relative_to(ROOT).as_posix()}` absent). See "
+            f"`{EXTERNAL_DOC}`.",
+            "",
+            MODEL_CARD_END,
+        ]
+        return "\n".join(lines)
+    model = result.get("model") or {}
+    gate = result.get("gate") or {}
+    pooled = result.get("pooled") or {}
+    ranking = pooled.get("ranking") or {}
+    r1 = (pooled.get("recall_at_fpr") or {}).get("fpr_1pct") or {}
+    support = pooled.get("support") or {}
+    lines += [
+        f"- **External validation (CIC-IDS-2018 slice)**: gate "
+        f"**{gate.get('result')}**. Scored model: `{model.get('path', '?')}` "
+        f"({model.get('label', '')}). Pooled recall @1% FPR "
+        f"{_pct(r1.get('recall'))}, ROC-AUC {_num(ranking.get('roc_auc'))}, "
+        f"PR-AUC {_num(ranking.get('pr_auc'))} on "
+        f"{support.get('attack', 0):,} attack / {support.get('benign', 0):,} "
+        "benign rows. Non-random slice — indicative, not a full benchmark. "
+        f"Details: `{EXTERNAL_DOC}` and "
+        f"`{EXTERNAL_PATH.relative_to(ROOT).as_posix()}`.",
+        "",
+        MODEL_CARD_END,
+    ]
+    return "\n".join(lines)
+
+
+def render_model_card() -> str:
+    """Return model_card.md with the generated external-validation block."""
+    text = MODEL_CARD_PATH.read_text(encoding="utf-8")
+    block = _model_card_block()
+    if MODEL_CARD_START in text and MODEL_CARD_END in text:
+        pattern = re.compile(
+            re.escape(MODEL_CARD_START) + r".*?" + re.escape(MODEL_CARD_END),
+            re.DOTALL,
+        )
+        return pattern.sub(lambda _m: block, text, count=1)
+    legacy = _MODEL_CARD_LEGACY.search(text)
+    if legacy:
+        return text[: legacy.start()] + block + text[legacy.end():]
+    return text.rstrip() + "\n\n## External validation\n\n" + block + "\n"
 
 
 def _release_gate_section(metrics: dict[str, Any]) -> str:
@@ -1250,8 +1411,7 @@ def _release_gate_section(metrics: dict[str, Any]) -> str:
         f"{_pct(protocol_a.get('recall'))} at mean FPR "
         f"{_fpr(protocol_a.get('false_positive_rate'))}. Per-day values are "
         "in the Protocol A table above. 'Production-ready' is not claimed "
-        "while any gate is FAIL/PENDING; the external-validation gate fails "
-        "by design until an external dataset is evaluated.",
+        "while any gate is FAIL/PENDING.",
         "",
     ]
     return "\n".join(lines)
@@ -1455,6 +1615,7 @@ def build() -> str:
         _ablation_section(summary),
         _shortcut_section(summary),
         _lodo_section(),
+        _open_set_section(metrics),
         _adaptation_section(),
         _flow_methods_section(),
         _a1_section(a1_analysis),
@@ -1466,6 +1627,7 @@ def build() -> str:
         _benchmark_section(),
         _drift_section(),
         _adversarial_section(),
+        _external_section(),
         _release_gate_section(metrics),
         _static_tail(),
     ]
@@ -1480,18 +1642,24 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     rendered = build()
+    rendered_card = render_model_card()
     if args.check:
         current = DOC_PATH.read_text(encoding="utf-8") if DOC_PATH.is_file() else ""
-        if current != rendered:
+        current_card = (
+            MODEL_CARD_PATH.read_text(encoding="utf-8")
+            if MODEL_CARD_PATH.is_file() else ""
+        )
+        if current != rendered or current_card != rendered_card:
             print(
-                "docs/evaluation.md is stale — run scripts/render_eval.py",
+                "generated docs are stale — run scripts/render_eval.py",
                 file=sys.stderr,
             )
             return 1
-        print("docs/evaluation.md matches generated output")
+        print("docs/evaluation.md and docs/model_card.md match generated output")
         return 0
     DOC_PATH.write_text(rendered, encoding="utf-8")
-    print(f"wrote {DOC_PATH}")
+    MODEL_CARD_PATH.write_text(rendered_card, encoding="utf-8")
+    print(f"wrote {DOC_PATH} and {MODEL_CARD_PATH}")
     return 0
 
 

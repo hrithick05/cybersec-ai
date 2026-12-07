@@ -1,33 +1,33 @@
 {
   "status": "complete",
-  "run_id": "76f1598c348d23d35636f40270a9382f01ecf5db433a4272884b00ea956f22ac",
-  "model_version": "2bf408b7a18a1dc5",
+  "run_id": "80f7d7710b03ebae388c3baefa6b18799e2057cde3d805b1da8468828df0f86f",
+  "model_version": "67f9536e2d44baad",
   "held_out_estimate": "none \u2014 trained on all five capture days",
   "selected_binary_model": "random_forest",
   "selected_features": [
+    "dest_window300s_short_flow_share",
+    "dest_window_mean_packets",
+    "dest_window300s_mean_bytes",
+    "dest_window300s_rst_or_no_reply_share",
+    "dest_window_short_flow_share",
+    "dest_window_mean_bytes",
+    "dest_window_ports_per_flow",
+    "window300s_short_flow_share",
+    "dest_window_rst_or_no_reply_share",
+    "dest_window_sources_per_flow",
+    "window300s_mean_packets",
+    "window300s_flow_count",
     "window_mean_packets",
     "window_short_flow_share",
     "window_flow_count",
+    "window300s_distinct_dst_ips",
     "init_win_bytes_forward",
     "packet_length_variance",
-    "ratio_fwd_bwd_bytes",
-    "window_same_service_flow_count",
-    "packet_length_mean",
-    "window_distinct_dst_ports",
-    "total_length_of_fwd_packets",
-    "fwd_packet_length_max",
-    "bwd_packet_length_max",
-    "window_rst_or_no_reply_share",
-    "init_win_bytes_backward",
-    "window_distinct_dst_ips",
-    "fwd_packet_length_mean",
-    "flow_iat_max",
-    "flow_bytes_s",
-    "flow_duration",
-    "fwd_packet_length_min"
+    "window300s_rst_or_no_reply_share",
+    "window_same_service_flow_count"
   ],
-  "binary_threshold": 0.910379072912046,
-  "unknown_family_confidence": 0.8827282281879467,
+  "binary_threshold": 0.9117179360676496,
+  "unknown_family_confidence": 0.874304697156984,
   "unknown_routing": {
     "policy_id": "lofo_family_confidence_v1",
     "policy": "LOFO training-family confidence threshold; threshold is just above the maximum per-family 95th percentile of held-out-family maximum probabilities",
@@ -35,33 +35,33 @@
     "calibration": {
       "routing_policy_id": "lofo_family_confidence_v1",
       "routing_status": "calibrated",
-      "confidence_threshold": 0.8827282281879467,
+      "confidence_threshold": 0.874304697156984,
       "target_heldout_family_routing_rate": 0.95,
       "family_model": "extra_trees_balanced",
       "family_estimators": 16,
       "family_train_row_cap": 50000,
       "preprocessor_fit_rows": 100000,
-      "model_cache_dir": "C:\\Users\\hrith\\OneDrive\\Pictures\\Desktop\\cybersec-ai\\results\\smoke\\lofo_models",
+      "model_cache_dir": "results/smoke/lofo_models",
       "per_family": {
         "BruteForce": {
           "support": 282,
-          "maximum_confidence_p95": 0.8827282281879466,
-          "calibration_fraction_routed_unknown": 0.9893617021276596
+          "maximum_confidence_p95": 0.8743046971569839,
+          "calibration_fraction_routed_unknown": 0.9929078014184397
         },
         "DoS/DDoS": {
           "support": 2000,
-          "maximum_confidence_p95": 0.7282456216452989,
-          "calibration_fraction_routed_unknown": 0.9995
+          "maximum_confidence_p95": 0.82056752337789,
+          "calibration_fraction_routed_unknown": 0.979
         },
         "Other attack": {
           "support": 90,
-          "maximum_confidence_p95": 0.7368455252584923,
+          "maximum_confidence_p95": 0.8118874392248767,
           "calibration_fraction_routed_unknown": 0.9888888888888889
         },
         "Recon": {
           "support": 1000,
-          "maximum_confidence_p95": 0.7562379060762847,
-          "calibration_fraction_routed_unknown": 0.999
+          "maximum_confidence_p95": 0.625,
+          "calibration_fraction_routed_unknown": 1.0
         }
       },
       "training_families": [
@@ -76,15 +76,15 @@
   "training_rows": 8372,
   "artifact": "results\\smoke\\smoke_models\\detector.joblib",
   "manifest": "results\\smoke\\smoke_models\\detector.manifest.json",
-  "artifact_sha256": "746633b95c6774d552b254920471e13c67b2402a91e8e7dcfb03ce9ed5c9ef13",
+  "artifact_sha256": "37841e82f34cb6c7f43b79ec4bd6cd158c6054bc62816939e14bd24b0341752d",
   "operating_points": {
     "high_precision": {
       "name": "high_precision",
-      "threshold": 0.910379072912046,
+      "threshold": 0.9117179360676496,
       "target_fpr": 0.01,
-      "oof_recall": 0.7760972716488731,
-      "oof_precision": 0.9830954169797145,
-      "oof_false_positive_rate": 0.009,
+      "oof_recall": 0.7301304863582444,
+      "oof_precision": 0.9804858622062923,
+      "oof_false_positive_rate": 0.0098,
       "oof_support": {
         "benign": 5000,
         "attack": 3372
@@ -92,11 +92,11 @@
     },
     "high_recall": {
       "name": "high_recall",
-      "threshold": 0.32253130515276024,
+      "threshold": 0.2704278465616644,
       "target_fpr": 0.05,
-      "oof_recall": 0.8579478054567022,
-      "oof_precision": 0.9236909323116219,
-      "oof_false_positive_rate": 0.0478,
+      "oof_recall": 0.9854685646500593,
+      "oof_precision": 0.93737658674189,
+      "oof_false_positive_rate": 0.0444,
       "oof_support": {
         "benign": 5000,
         "attack": 3372
@@ -108,5 +108,5 @@
     "artifact": "results\\smoke\\smoke_models\\flow_rules.joblib",
     "calibration": "training-days benign FPR <= config.max_false_positive_rate"
   },
-  "elapsed_seconds": 11.616576599990367
+  "elapsed_seconds": 27.096652000007452
 }

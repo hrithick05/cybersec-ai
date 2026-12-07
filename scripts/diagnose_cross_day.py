@@ -897,7 +897,8 @@ def _diagnose_day(
         threshold_elapsed[0] = 0.0
         started = begin("feature_selection_and_grouped_validation")
         cv = train._binary_cv(
-            inner, config, inner["day_ids"], LeaveOneGroupOut()
+            inner, config, inner["day_ids"], LeaveOneGroupOut(),
+            threshold_groups=inner["day_ids"],
         )
         cv_elapsed = time.perf_counter() - started
         threshold_seconds = threshold_elapsed[0]
@@ -1033,7 +1034,8 @@ def _diagnose_day(
         threshold_elapsed[0] = 0.0
         started = begin("rank_feature_selection_and_grouped_validation")
         rank_cv = train._binary_cv(
-            rank_inner, config, rank_inner["day_ids"], LeaveOneGroupOut()
+            rank_inner, config, rank_inner["day_ids"], LeaveOneGroupOut(),
+            threshold_groups=rank_inner["day_ids"],
         )
         rank_cv_elapsed = time.perf_counter() - started
         rank_threshold_seconds = threshold_elapsed[0]
@@ -1639,6 +1641,7 @@ def _evaluate_a1_direction(
         config,
         training["group_ids"],
         GroupKFold(n_splits=min(3, group_count)),
+        threshold_groups=training.get("day_ids"),
     )
     bundle = train._fit_selected_pipeline(
         training, cv, config, f"a1-{source_day}-to-{target_day}",
@@ -1770,6 +1773,7 @@ def _protocol_b_diagnostic(
         config,
         training["group_ids"],
         GroupKFold(n_splits=min(3, groups)),
+        threshold_groups=training.get("day_ids"),
     )
     bundle = train._fit_selected_pipeline(
         training, cv, config, "protocol-b-diagnostic",

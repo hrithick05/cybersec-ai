@@ -5,31 +5,31 @@
     "cpu_count": 12,
     "platform": "Windows-11-10.0.26200-SP0"
   },
-  "events": 20000,
+  "events": 10000,
   "single_event": {
-    "p50_ms": 4.67600001138635,
-    "p95_ms": 17.750670002715193,
-    "p99_ms": 28.63423101283831,
-    "mean_ms": 6.281198224982655,
-    "max_ms": 99.86369998659939,
-    "events_per_second": 158.75706238235568,
-    "elapsed_seconds": 125.97864749998553
+    "p50_ms": 62.0222500001546,
+    "p95_ms": 67.64521500153933,
+    "p99_ms": 77.05394201504534,
+    "mean_ms": 61.16727181989118,
+    "max_ms": 434.44759998237714,
+    "events_per_second": 16.34776116541907,
+    "elapsed_seconds": 611.7045569000184
   },
   "batch": {
     "batch_size": 256,
-    "batches": 79,
-    "events_per_second": 597935.9256171512,
+    "batches": 40,
+    "events_per_second": 710.4139329795628,
     "batch_latency_ms": {
-      "p50_ms": 337.40999997826293,
-      "p95_ms": 444.91410999326024,
-      "p99_ms": 487.595936008729,
-      "mean_ms": 329.605617722912,
-      "max_ms": 519.5555000100285
+      "p50_ms": 291.9279500056291,
+      "p95_ms": 353.6128899984759,
+      "p99_ms": 1725.2658440120272,
+      "mean_ms": 351.8948824988911,
+      "max_ms": 2581.6319000150543
     },
-    "elapsed_seconds": 0.03344839997589588
+    "elapsed_seconds": 14.076300499989884
   },
   "memory": {
-    "peak_python_traced_bytes": 664427,
+    "peak_python_traced_bytes": 1266470,
     "note": "tracemalloc peak; RSS unavailable without psutil"
   },
   "window_store": {
@@ -37,7 +37,7 @@
     "degraded_reason": null,
     "model_version": "54efdb6a3614cc31",
     "artifact_verified": true,
-    "window_store_sources": 0,
+    "window_store_sources": 200,
     "window_store_evicted": 0,
     "dlq_count": 0
   }

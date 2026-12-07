@@ -42,8 +42,10 @@ except ImportError as exc:
 
 from detector import artifacts, routing
 from detector.features import (
+    ALL_DEST_WINDOW_FEATURE_NAMES,
+    ALL_WINDOW_FEATURE_NAMES,
     FAMILY_LABELS,
-    WINDOW_FEATURE_NAMES,
+    compute_past_destination_window_features,
     compute_past_source_window_features,
     feature_columns,
     flow_group_ids,
@@ -156,6 +158,15 @@ def _read_config(path: Path) -> dict[str, Any]:
         raise ValueError("smoke_fraction must be greater than zero and at most 0.02")
     if int(config["outer_fit_estimators"]) < 1 or int(config["max_inner_cv_estimators"]) < 1:
         raise ValueError("Estimator budgets must be positive")
+    threshold_objective = str(config.get("threshold_objective", "fpr"))
+    if threshold_objective not in {"fpr", "mean_recall", "worst_day_recall"}:
+        raise ValueError(f"Unsupported threshold_objective: {threshold_objective}")
+    group_fpr = config.get("threshold_max_group_fpr")
+    if group_fpr is not None and not 0 < float(group_fpr) < 1:
+        raise ValueError("threshold_max_group_fpr must be between zero and one")
+    ensemble_size = int(config.get("binary_ensemble_size", 1))
+    if not 1 <= ensemble_size <= 3:
+        raise ValueError("binary_ensemble_size must be between 1 and 3")
     return config
 
 
@@ -180,7 +191,7 @@ def _cache_key(
         "chunk_size": int(config["chunk_size"]),
         "sample_fraction": sample_fraction,
         "sample_seed": int(config["seed"]),
-        "feature_engineering": 3,
+        "feature_engineering": 6,
         "label_cleaning": 1,
     }
     window_feature_mode = str(config.get("window_feature_mode", "full"))
@@ -234,10 +245,10 @@ def _iter_cached_file(
             )
 
 
-def _source_window_features_for_day(
+def _window_features_for_day(
     paths: list[Path],
     chunk_size: int,
-) -> dict[str, np.ndarray]:
+) -> dict[str, dict[str, np.ndarray]]:
     aliases = {
         "source_ip": ("sourceip", "srcip"),
         "destination_ip": ("destinationip", "dstip"),
@@ -307,11 +318,23 @@ def _source_window_features_for_day(
         row_counts[path.name] = offset
 
     if not parts:
-        return {path.name: np.zeros((0, len(WINDOW_FEATURE_NAMES)), dtype=np.float32)
-                for path in paths}
+        empty_source = {
+            path.name: np.zeros(
+                (0, len(ALL_WINDOW_FEATURE_NAMES)), dtype=np.float32
+            )
+            for path in paths
+        }
+        empty_dest = {
+            path.name: np.zeros(
+                (0, len(ALL_DEST_WINDOW_FEATURE_NAMES)), dtype=np.float32
+            )
+            for path in paths
+        }
+        return {"source": empty_source, "dest": empty_dest}
     metadata = pd.concat(parts, ignore_index=True, copy=False)
-    window_features = compute_past_source_window_features(metadata)
-    by_file: dict[str, np.ndarray] = {}
+    source_window_features = compute_past_source_window_features(metadata)
+    dest_window_features = compute_past_destination_window_features(metadata)
+    by_file: dict[str, dict[str, np.ndarray]] = {}
     for path in paths:
         mask = metadata["capture_file"].to_numpy() == path.name
         positions = np.flatnonzero(mask)
@@ -321,7 +344,10 @@ def _source_window_features_for_day(
             raise ValueError(
                 f"Flow-window row alignment failed for {path.name}"
             )
-        by_file[path.name] = window_features[positions[order]]
+        by_file[path.name] = {
+            "source": source_window_features[positions[order]],
+            "dest": dest_window_features[positions[order]],
+        }
     return by_file
 
 
@@ -369,7 +395,7 @@ def _prepare_day_cache(
         day_entries: dict[str, Any] = {}
         window_feature_mode = str(config.get("window_feature_mode", "full"))
         window_features_by_file = (
-            _source_window_features_for_day(
+            _window_features_for_day(
                 by_day[day], int(config["chunk_size"])
             )
             if window_feature_mode != "none" else {}
@@ -561,6 +587,22 @@ def _raw_score(model: Any, values: np.ndarray, kind: str) -> np.ndarray:
     return model.predict_proba(values)[:, classes.index("attack")]
 
 
+def _bundle_raw_score(bundle: dict[str, Any], values: np.ndarray) -> np.ndarray:
+    """Raw attack score for a bundle, averaging ensemble members when present."""
+    members = bundle.get("binary_models")
+    if members:
+        return np.mean(
+            [
+                _raw_score(member["model"], values, member["kind"])
+                for member in members
+            ],
+            axis=0,
+        )
+    return _raw_score(
+        bundle["binary_model"], values, bundle["binary_model_kind"]
+    )
+
+
 def _threshold_at_fpr(scores: np.ndarray, truth: np.ndarray, max_fpr: float) -> float:
     benign = np.asarray(scores)[np.asarray(truth) == "benign"]
     if not len(benign):
@@ -570,6 +612,126 @@ def _threshold_at_fpr(scores: np.ndarray, truth: np.ndarray, max_fpr: float) -> 
     if allowed_false_positives == 0:
         return float(np.nextafter(descending[0], np.inf))
     return float(np.nextafter(descending[allowed_false_positives - 1], np.inf))
+
+
+def _min_feasible_threshold(benign_scores: np.ndarray, max_fpr: float) -> float:
+    benign = np.sort(np.asarray(benign_scores, dtype=float))
+    if not len(benign):
+        return 0.5
+    allowed_false_positives = int(math.floor(max_fpr * len(benign) + 1e-12))
+    if allowed_false_positives >= len(benign):
+        return float("-inf")
+    return float(np.nextafter(benign[len(benign) - allowed_false_positives - 1], np.inf))
+
+
+def _counts_at_threshold(sorted_values: np.ndarray, threshold: float) -> int:
+    return len(sorted_values) - int(
+        np.searchsorted(sorted_values, threshold, side="left")
+    )
+
+
+def _select_threshold(
+    scores: np.ndarray,
+    truth: np.ndarray,
+    groups: np.ndarray | None,
+    config: dict[str, Any],
+) -> tuple[float, dict[str, Any]]:
+    """Select a serving threshold from inner out-of-fold scores only.
+
+    ``threshold_objective=fpr`` preserves the historical pooled-FPR rule.
+    ``mean_recall`` and ``worst_day_recall`` choose the lowest threshold that
+    satisfies the pooled FPR ceiling and, when configured, a per-group FPR
+    ceiling; under upper-bound FPR constraints this also maximizes recall.
+    """
+    scores = np.asarray(scores, dtype=float)
+    truth = np.asarray(truth)
+    max_fpr = float(config.get("max_false_positive_rate", 0.01))
+    objective = str(config.get("threshold_objective", "fpr"))
+    if objective not in {"fpr", "mean_recall", "worst_day_recall"}:
+        raise ValueError(f"Unsupported threshold_objective: {objective}")
+    if objective == "fpr" or groups is None:
+        threshold = _threshold_at_fpr(scores, truth, max_fpr)
+        return threshold, {
+            "objective": "fpr",
+            "threshold": float(threshold),
+            "max_false_positive_rate": max_fpr,
+        }
+
+    groups = np.asarray(groups)
+    attack = truth == "attack"
+    benign = truth == "benign"
+    group_names = sorted(str(value) for value in np.unique(groups).tolist())
+    group_lookup = {str(value): value for value in np.unique(groups).tolist()}
+    pooled_benign = np.sort(scores[benign])
+    pooled_attack = np.sort(scores[attack])
+    group_stats: dict[str, dict[str, np.ndarray]] = {}
+    for name in group_names:
+        mask = groups == group_lookup[name]
+        group_stats[name] = {
+            "benign": np.sort(scores[mask & benign]),
+            "attack": np.sort(scores[mask & attack]),
+        }
+
+    max_group_fpr_raw = config.get("threshold_max_group_fpr")
+    max_group_fpr = (
+        float(max_group_fpr_raw) if max_group_fpr_raw is not None else max_fpr
+    )
+    if not 0 < max_group_fpr < 1:
+        raise ValueError("threshold_max_group_fpr must be between zero and one")
+    bounds = [
+        _min_feasible_threshold(pooled_benign, max_fpr)
+        if len(pooled_benign) else 0.5
+    ]
+    for stats in group_stats.values():
+        if len(stats["benign"]):
+            bounds.append(
+                _min_feasible_threshold(stats["benign"], max_group_fpr)
+            )
+    threshold = max(bounds)
+
+    def _entry_metrics(
+        entry: dict[str, np.ndarray], threshold_value: float
+    ) -> tuple[float, float | None]:
+        benign_scores = entry["benign"]
+        attack_scores = entry["attack"]
+        fp = _counts_at_threshold(benign_scores, threshold_value)
+        fpr = fp / max(1, len(benign_scores))
+        if len(attack_scores):
+            tp = _counts_at_threshold(attack_scores, threshold_value)
+            recall = tp / len(attack_scores)
+        else:
+            recall = None
+        return fpr, recall
+
+    pooled_entry = {"benign": pooled_benign, "attack": pooled_attack}
+    pooled_fpr, _ = _entry_metrics(pooled_entry, threshold)
+    group_fprs: dict[str, float] = {}
+    group_recalls: dict[str, float] = {}
+    for name, stats in group_stats.items():
+        fpr, recall = _entry_metrics(stats, threshold)
+        group_fprs[name] = float(fpr)
+        if recall is not None:
+            group_recalls[name] = float(recall)
+    recalls = list(group_recalls.values())
+    worst_recall = min(recalls) if recalls else None
+    mean_recall = float(np.mean(recalls)) if recalls else None
+    return float(threshold), {
+        "objective": objective,
+        "threshold": float(threshold),
+        "max_false_positive_rate": max_fpr,
+        "max_group_false_positive_rate": max_group_fpr,
+        "threshold_groups": len(group_names),
+        "candidate_count": len(bounds),
+        "pooled_false_positive_rate": float(pooled_fpr),
+        "max_group_false_positive_rate_observed": (
+            max(group_fprs.values()) if group_fprs else None
+        ),
+        "worst_group_recall": worst_recall,
+        "mean_group_recall": mean_recall,
+        "groups_with_attack_support": len(group_recalls),
+        "group_false_positive_rate": group_fprs,
+        "group_recall": group_recalls,
+    }
 
 
 def _binary_summary(truth: np.ndarray, predicted: np.ndarray, scores: np.ndarray) -> dict[str, Any]:
@@ -621,7 +783,7 @@ def _read_capture_chunks(
     rare_labels: set[str] | None = None,
     sample_fraction: float | None = None,
     sample_rng: np.random.Generator | None = None,
-    window_features: np.ndarray | None = None,
+    window_features: dict[str, np.ndarray] | None = None,
     window_feature_mode: str = "full",
 ) -> Iterator[tuple[pd.DataFrame, np.ndarray, np.ndarray, np.ndarray, list[str], np.ndarray]]:
     if window_feature_mode not in {"full", "none", "ratios_only", "log_capped"}:
@@ -641,13 +803,23 @@ def _read_capture_chunks(
         current_rows = len(chunk)
         if window_features is None:
             current_window_features = np.zeros(
-                (current_rows, len(WINDOW_FEATURE_NAMES)), dtype=np.float32
+                (current_rows, len(ALL_WINDOW_FEATURE_NAMES)), dtype=np.float32
+            )
+            current_dest_window_features = np.zeros(
+                (current_rows, len(ALL_DEST_WINDOW_FEATURE_NAMES)),
+                dtype=np.float32,
             )
         else:
-            current_window_features = window_features[
+            current_window_features = window_features["source"][
                 row_offset:row_offset + current_rows
             ]
-            if len(current_window_features) != current_rows:
+            current_dest_window_features = window_features["dest"][
+                row_offset:row_offset + current_rows
+            ]
+            if (
+                len(current_window_features) != current_rows
+                or len(current_dest_window_features) != current_rows
+            ):
                 raise ValueError(
                     f"Flow-window rows are misaligned for {path.name}"
                 )
@@ -658,6 +830,7 @@ def _read_capture_chunks(
             selected = np.sort(rng.choice(len(chunk), size=min(sample_size, len(chunk)), replace=False))
             chunk = chunk.iloc[selected]
             current_window_features = current_window_features[selected]
+            current_dest_window_features = current_dest_window_features[selected]
         label_name = _label_column(chunk.columns)
         if source_columns is None:
             source_columns, _ = feature_columns(list(chunk.columns))
@@ -666,7 +839,9 @@ def _read_capture_chunks(
         before_deduplication = len(chunk)
         unique_rows = ~chunk.duplicated(keep="first")
         chunk = chunk.loc[unique_rows]
-        current_window_features = current_window_features[unique_rows.to_numpy()]
+        unique_mask = unique_rows.to_numpy()
+        current_window_features = current_window_features[unique_mask]
+        current_dest_window_features = current_dest_window_features[unique_mask]
         removed = before_deduplication - len(chunk)
         if seen_row_hashes is not None:
             row_hashes = pd.util.hash_pandas_object(chunk, index=False).to_numpy()
@@ -680,13 +855,14 @@ def _read_capture_chunks(
                     seen_row_hashes.add(fingerprint)
             chunk = chunk.iloc[np.flatnonzero(keep_rows)]
             current_window_features = current_window_features[keep_rows]
+            current_dest_window_features = current_dest_window_features[keep_rows]
         if duplicate_counts is not None:
             duplicate_counts["removed"] = duplicate_counts.get("removed", 0) + removed
         nonmissing_labels = chunk[label_name].notna()
         chunk = chunk.loc[nonmissing_labels]
-        current_window_features = current_window_features[
-            nonmissing_labels.to_numpy()
-        ]
+        nonmissing_mask = nonmissing_labels.to_numpy()
+        current_window_features = current_window_features[nonmissing_mask]
+        current_dest_window_features = current_dest_window_features[nonmissing_mask]
         if chunk.empty:
             continue
         original_labels = chunk[label_name].map(raw_attack_label)
@@ -696,6 +872,7 @@ def _read_capture_chunks(
             source_columns,
             current_window_features,
             window_feature_mode=window_feature_mode,
+            dest_window_features=current_dest_window_features,
         )
         current_feature_names = list(features.columns)
         if feature_names is None:
@@ -768,7 +945,7 @@ def _load_training_sample(
     window_feature_mode = str(config.get("window_feature_mode", "full"))
     window_features_by_day = (
         {
-            day: _source_window_features_for_day(
+            day: _window_features_for_day(
                 by_day[day], int(config["chunk_size"])
             )
             for day in train_days
@@ -1158,11 +1335,14 @@ def _grouped_cross_validation(
         )
         calibrator.fit(scores.reshape(-1, 1), (binary == "attack").astype(int))
         calibrated = calibrator.predict_proba(scores.reshape(-1, 1))[:, 1]
-        threshold = _threshold_at_fpr(calibrated, binary, float(config["max_false_positive_rate"]))
+        threshold, threshold_selection = _select_threshold(
+            calibrated, binary, days, config
+        )
         predicted = np.where(calibrated >= threshold, "attack", "benign")
         summary = _binary_summary(binary, predicted, calibrated)
         summary.update({
             "threshold": threshold,
+            "threshold_selection": threshold_selection,
             "train_macro_f1_mean": float(np.mean(binary_fold_train[kind])),
             "train_to_cv_gap": float(np.mean(binary_fold_train[kind]) - summary["macro_f1"]),
             "fold_scores": list(binary_fold_train[kind]),
@@ -1329,16 +1509,47 @@ def _fit_final_models(
     binary_candidate = cv["selected_binary_model"]
     binary_info = cv["binary_candidates"][binary_candidate]
     binary_kind = binary_info["algorithm"]
-    binary_model = _make_binary_model(
-        binary_kind, seed,
-        estimators=int(config["outer_fit_estimators"]),
-        parameters=binary_info["parameters"],
-        n_jobs=int(config.get("diagnostic_n_jobs", -1)),
-    )
-    binary_model.fit(
-        _model_input(binary_model, transformed, prep.feature_names_),
-        y_binary,
-    )
+    ensemble_size = int(config.get("binary_ensemble_size", 1))
+    member_specs: list[tuple[str, dict[str, Any]]] = [(binary_candidate, binary_info)]
+    if ensemble_size > 1:
+        ranked = sorted(
+            (
+                (name, info) for name, info in cv["binary_candidates"].items()
+                if isinstance(info, dict) and "recall" in info
+            ),
+            key=lambda item: (
+                0 if item[1]["false_positive_rate"]
+                <= float(config["max_false_positive_rate"]) else 1,
+                -item[1]["recall"],
+                abs(item[1].get("train_to_cv_gap", 0.0)),
+                item[1]["false_positive_rate"],
+            ),
+        )
+        member_specs = ranked[:ensemble_size]
+        if binary_candidate not in {name for name, _ in member_specs}:
+            member_specs[-1] = (binary_candidate, binary_info)
+    ensemble_members: list[dict[str, Any]] = []
+    ensemble_oof_raw: list[np.ndarray] = []
+    for member_index, (member_name, member_info) in enumerate(member_specs):
+        member_kind = member_info["algorithm"]
+        member_model = _make_binary_model(
+            member_kind, seed + 100 + member_index,
+            estimators=int(config["outer_fit_estimators"]),
+            parameters=member_info.get("parameters", {}),
+            n_jobs=int(config.get("diagnostic_n_jobs", -1)),
+        )
+        member_model.fit(
+            _model_input(member_model, transformed, prep.feature_names_),
+            y_binary,
+        )
+        ensemble_members.append({
+            "candidate": member_name,
+            "kind": member_kind,
+            "model": member_model,
+        })
+        ensemble_oof_raw.append(np.asarray(member_info["oof_raw_scores"], dtype=float))
+    binary_model = ensemble_members[0]["model"]
+    binary_kind = ensemble_members[0]["kind"]
     isolation_model = IsolationForest(
         n_estimators=180,
         max_samples="auto",
@@ -1354,10 +1565,33 @@ def _fit_final_models(
     calibrator = LogisticRegression(
         random_state=seed, max_iter=500, solver="liblinear"
     )
-    calibrator.fit(
-        binary_info["oof_raw_scores"].reshape(-1, 1),
-        (binary_info["oof_truth"] == "attack").astype(int),
-    )
+    ensemble_active = len(ensemble_members) > 1
+    if ensemble_active:
+        ensemble_oof_raw_mean = np.mean(ensemble_oof_raw, axis=0)
+        oof_truth = np.asarray(binary_info["oof_truth"])
+        calibrator.fit(
+            ensemble_oof_raw_mean.reshape(-1, 1),
+            (oof_truth == "attack").astype(int),
+        )
+        ensemble_calibrated = calibrator.predict_proba(
+            ensemble_oof_raw_mean.reshape(-1, 1)
+        )[:, 1]
+        ensemble_threshold, _ = _select_threshold(
+            ensemble_calibrated,
+            oof_truth,
+            np.asarray(dataset["day_ids"]),
+            config,
+        )
+        binary_info = {
+            **binary_info,
+            "oof_calibrated_scores": ensemble_calibrated,
+            "threshold": float(ensemble_threshold),
+        }
+    else:
+        calibrator.fit(
+            binary_info["oof_raw_scores"].reshape(-1, 1),
+            (binary_info["oof_truth"] == "attack").astype(int),
+        )
     family_kind = cv["selected_family_model"]
     attack = y_binary == "attack"
     family_model = _make_family_model(
@@ -1385,6 +1619,10 @@ def _fit_final_models(
         "binary_model": binary_model,
         "binary_model_kind": binary_kind,
         "binary_model_candidate": binary_candidate,
+        "binary_models": (
+            ensemble_members if ensemble_active else None
+        ),
+        "binary_ensemble_size": len(ensemble_members),
         "binary_calibrator": calibrator,
         "binary_threshold": float(binary_info["threshold"]),
         "family_model": family_model,
@@ -1429,7 +1667,7 @@ def _load_holdout(
         raise FileNotFoundError(f"No capture files found for held-out day {holdout_day}")
     window_feature_mode = str(config.get("window_feature_mode", "full"))
     window_features_by_file = (
-        _source_window_features_for_day(files, int(config["chunk_size"]))
+        _window_features_for_day(files, int(config["chunk_size"]))
         if cache_dir is None and window_feature_mode != "none" else {}
     )
     for path in files:
@@ -1532,7 +1770,7 @@ def _evaluate_final_holdout(
     ):
         transformed = bundle["preprocessor"].transform(values)
         predicted_raw_labels = bundle["raw_label_model"].predict(transformed)
-        raw_score = _raw_score(bundle["binary_model"], transformed, bundle["binary_model_kind"])
+        raw_score = _bundle_raw_score(bundle, transformed)
         calibrated = bundle["binary_calibrator"].predict_proba(raw_score.reshape(-1, 1))[:, 1]
         predicted_binary = np.where(calibrated >= bundle["binary_threshold"], "attack", "benign")
         attack_mask = predicted_binary == "attack"
@@ -1817,6 +2055,7 @@ def _binary_cv(
     groups: np.ndarray,
     splitter: Any,
     estimators: int | None = None,
+    threshold_groups: np.ndarray | None = None,
 ) -> dict[str, Any]:
     x = dataset["x"]
     y = dataset["y_binary"]
@@ -1902,8 +2141,8 @@ def _binary_cv(
         )
         calibrator.fit(scores.reshape(-1, 1), (y == "attack").astype(int))
         calibrated = calibrator.predict_proba(scores.reshape(-1, 1))[:, 1]
-        threshold = _threshold_at_fpr(
-            calibrated, y, float(config["max_false_positive_rate"])
+        threshold, threshold_selection = _select_threshold(
+            calibrated, y, threshold_groups, config
         )
         predicted = np.where(calibrated >= threshold, "attack", "benign")
         summary = _binary_summary(y, predicted, calibrated)
@@ -1912,6 +2151,7 @@ def _binary_cv(
             "parameters": {},
             "n_estimators": estimators,
             "threshold": threshold,
+            "threshold_selection": threshold_selection,
             "train_macro_f1_mean": float(np.mean(train_f1[candidate])),
             "train_to_cv_gap": float(
                 np.mean(train_f1[candidate]) - summary["macro_f1"]
@@ -1994,7 +2234,7 @@ def _prediction_arrays(
     dataset: dict[str, Any],
 ) -> dict[str, Any]:
     transformed = bundle["preprocessor"].transform(dataset["x"])
-    raw_scores = _raw_score(bundle["binary_model"], transformed, bundle["binary_model_kind"])
+    raw_scores = _bundle_raw_score(bundle, transformed)
     attack_probability = bundle["binary_calibrator"].predict_proba(
         raw_scores.reshape(-1, 1)
     )[:, 1]
@@ -2521,7 +2761,8 @@ def _evaluate_outer_day(
 
     stage_start = time.perf_counter()
     cv = _binary_cv(
-        inner_training, config, inner_training["day_ids"], LeaveOneGroupOut()
+        inner_training, config, inner_training["day_ids"], LeaveOneGroupOut(),
+        threshold_groups=inner_training["day_ids"],
     )
     timings["inner_grouped_cv_seconds"] = time.perf_counter() - stage_start
     logger.info(
@@ -2689,6 +2930,7 @@ def _protocol_b(
     cv = _binary_cv(
         training, config, training["group_ids"], splitter,
         estimators=int(config["protocol_b_estimators"]),
+        threshold_groups=training.get("day_ids"),
     )
     version = hashlib.sha256(
         f"{config['seed']}|protocol-b|{cv['selected_binary_model']}".encode()
@@ -2789,7 +3031,8 @@ def _train_legacy(config_path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
     all_days["x"] = all_days["x"].astype(np.float32, copy=False)
     protocol_b = _protocol_b(all_days, config, lofo_cache_dir=lofo_cache_dir)
     deployment_cv = _binary_cv(
-        all_days, config, all_days["day_ids"], LeaveOneGroupOut()
+        all_days, config, all_days["day_ids"], LeaveOneGroupOut(),
+        threshold_groups=all_days["day_ids"],
     )
     version = hashlib.sha256(
         json.dumps(config, sort_keys=True).encode("utf-8")
@@ -3024,7 +3267,8 @@ def _train_deployment_model(
     )
     all_days["x"] = all_days["x"].astype(np.float32, copy=False)
     deployment_cv = _binary_cv(
-        all_days, config, all_days["day_ids"], LeaveOneGroupOut()
+        all_days, config, all_days["day_ids"], LeaveOneGroupOut(),
+        threshold_groups=all_days["day_ids"],
     )
     version = hashlib.sha256(
         json.dumps(config, sort_keys=True).encode("utf-8")

@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta name="proto-responsive" content="1"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'"><script data-proto-storage>(function(){function m(){var d={};return{getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[String(k)]=String(v)},removeItem:function(k){delete d[String(k)]},clear:function(){d={}},key:function(i){var ks=Object.keys(d);return i<ks.length?ks[i]:null},get length(){return Object.keys(d).length}}}["localStorage","sessionStorage"].forEach(function(n){try{window[n].getItem("__p")}catch(e){try{Object.defineProperty(window,n,{value:m(),configurable:true,writable:true})}catch(e2){}}});try{void document.cookie}catch(e){try{var c="";Object.defineProperty(document,"cookie",{get:function(){return c},set:function(v){c=String(v).split(";")[0]},configurable:true})}catch(e3){}}})();</script><meta charset="utf-8"><title>AegisMesh</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#05080F;color:#E6F7FB;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:13px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+body:before{content:"";position:fixed;inset:0;background-image:linear-gradient(rgba(34,211,238,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(34,211,238,.05) 1px,transparent 1px);background-size:40px 40px;pointer-events:none}
+body:after{content:"";position:fixed;inset:0;background:radial-gradient(ellipse at center,transparent 50%,rgba(0,0,0,.7));pointer-events:none}
+#app{position:fixed;inset:0;display:grid;grid-template-columns:200px 1fr;grid-template-rows:56px 1fr;z-index:1}
+.top{grid-column:1/3;display:flex;align-items:center;gap:12px;padding:0 18px;background:rgba(8,14,26,.85);backdrop-filter:blur(10px);border-bottom:1px solid rgba(34,211,238,.18)}
+.wm{display:flex;align-items:center;gap:8px;font-weight:700;font-size:17px;letter-spacing:.3px;width:182px}
+.wm b{color:#22D3EE;text-shadow:0 0 12px #22D3EE}
+.search{flex:1;max-width:340px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:8px 12px;color:#E6F7FB;font:inherit}
+.pill{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:20px;font-size:11px;font-weight:700;letter-spacing:.6px;cursor:pointer;border:1px solid}
+.pill.on{color:#34D399;border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.08)}
+.pill.off{color:#FF2D55;border-color:rgba(255,45,85,.4);background:rgba(255,45,85,.08)}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}.on .dot{animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.tl{font-size:11px;color:#FF8A00;font-weight:700;display:flex;align-items:center;gap:6px}
+.tog{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:#9fb3c8}
+.sw{width:30px;height:16px;border-radius:9px;background:#1b2536;position:relative}.sw:after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#9fb3c8;transition:.2s}
+.sw.on{background:#8B5CF6}.sw.on:after{left:16px;background:#fff}
+.sides{display:flex;background:rgba(255,255,255,.05);border-radius:10px;padding:3px;margin-left:auto}
+.sides button{background:none;border:0;color:#9fb3c8;font:inherit;padding:5px 12px;border-radius:7px;cursor:pointer;font-weight:600}
+.sides button.act{background:linear-gradient(90deg,#22D3EE,#8B5CF6);color:#05080F}
+.av{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#22D3EE,#8B5CF6);display:grid;place-items:center;font-weight:700;color:#05080F;cursor:pointer}
+.side{background:rgba(8,14,26,.7);border-right:1px solid rgba(34,211,238,.12);padding:12px 8px;overflow:auto}
+.nav{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;color:#9fb3c8;cursor:pointer;position:relative;margin-bottom:2px}
+.nav:hover{background:rgba(255,255,255,.04)}.nav.act{color:#E6F7FB;background:rgba(34,211,238,.08)}
+.nav.act:before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:3px;background:#22D3EE;box-shadow:0 0 10px #22D3EE}
+.badge{margin-left:auto;background:#FF2D55;color:#fff;font-size:10px;font-weight:700;border-radius:9px;padding:1px 7px}
+main{overflow-y:auto;padding:18px 20px 90px;position:relative}
+.glass{background:linear-gradient(160deg,rgba(20,32,52,.6),rgba(10,16,30,.6));backdrop-filter:blur(12px);border-radius:16px;border:1px solid rgba(34,211,238,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 10px 30px rgba(0,0,0,.35);padding:14px}
+.glow{border:1px solid transparent;background:linear-gradient(160deg,rgba(20,32,52,.9),rgba(10,16,30,.9)) padding-box,linear-gradient(120deg,#22D3EE,#8B5CF6) border-box}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:13px;margin:0 0 10px;color:#9fb3c8;font-weight:600}
+.sub{color:#7d8fa6;font-size:12px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:12px 0}
+.kpi{cursor:pointer;transition:transform .2s}.kpi:hover{transform:translateY(-2px);box-shadow:0 0 24px rgba(34,211,238,.2)}
+.num{font-size:30px;font-weight:700;color:#22D3EE;text-shadow:0 0 16px rgba(34,211,238,.6);font-variant-numeric:tabular-nums}
+.row2{display:grid;grid-template-columns:1.6fr 1fr;gap:12px}
+.sev{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.5px;padding:2px 8px;border-radius:6px}
+.CRITICAL{color:#FF2D55;background:rgba(255,45,85,.14);box-shadow:0 0 10px rgba(255,45,85,.35);animation:pulse 1.6s infinite}
+.HIGH{color:#FF8A00;background:rgba(255,138,0,.14)}.MEDIUM{color:#FFD60A;background:rgba(255,214,10,.12)}.LOW{color:#34D399;background:rgba(52,211,153,.12)}.INFO{color:#60A5FA;background:rgba(96,165,250,.12)}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-size:11px;color:#7d8fa6;font-weight:600;padding:8px;position:sticky;top:0;background:#0b1322}
+td{padding:9px 8px;border-top:1px solid rgba(255,255,255,.05);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+tr.r{cursor:pointer}tr.r:hover td{background:rgba(34,211,238,.05)}tr.new td{animation:flash 1.2s}
+@keyframes flash{from{background:rgba(34,211,238,.25)}}
+.chip{display:inline-block;padding:5px 11px;border-radius:20px;border:1px solid rgba(255,255,255,.12);cursor:pointer;font-size:12px;margin-right:6px;color:#9fb3c8}
+.chip.act{border-color:#22D3EE;color:#22D3EE;background:rgba(34,211,238,.1)}
+.tech{font-size:11px;padding:2px 7px;border-radius:6px;background:rgba(139,92,246,.18);color:#c4b5fd}
+.btn{background:linear-gradient(90deg,#22D3EE,#8B5CF6);border:0;color:#05080F;font:inherit;font-weight:700;padding:10px 18px;border-radius:10px;cursor:pointer;box-shadow:0 0 20px rgba(34,211,238,.35)}
+.btn.ghost{background:rgba(255,255,255,.06);color:#E6F7FB;box-shadow:none;border:1px solid rgba(255,255,255,.12)}
+.btn.red{background:#FF2D55;color:#fff;box-shadow:0 0 18px rgba(255,45,85,.4)}
+.cta{position:fixed;bottom:16px;right:24px;left:224px;display:flex;justify-content:flex-end;align-items:center;gap:10px;z-index:5;pointer-events:none}
+.cta>*{pointer-events:auto}.cta .note{margin-right:auto;background:rgba(8,14,26,.9);padding:9px 14px;border-radius:10px;border:1px solid rgba(34,211,238,.2);font-size:12px;color:#9fb3c8}
+.scrim{position:fixed;inset:0;background:rgba(2,4,10,.6);opacity:0;pointer-events:none;transition:.25s;z-index:20}.scrim.show{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:460px;transform:translateX(100%);transition:.3s;z-index:21;background:#0a1220;border-left:1px solid rgba(34,211,238,.25);padding:20px;overflow:auto;padding-bottom:90px}
+.drawer.show{transform:none}
+.modal{position:fixed;left:50%;top:50%;width:440px;transform:translate(-50%,-46%);opacity:0;pointer-events:none;transition:.25s;z-index:22}
+.modal.show{opacity:1;transform:translate(-50%,-50%);pointer-events:auto}
+textarea{width:100%;min-height:80px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:10px;color:#E6F7FB;font:inherit;padding:10px;resize:vertical}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:6px 10px;font-size:12px}.kv span:nth-child(odd){color:#7d8fa6}
+pre{background:#060b15;border-radius:10px;padding:12px;font-size:11px;overflow:auto;color:#9fb3c8}.k{color:#22D3EE}.s{color:#34D399}.n{color:#FFD60A}
+.link{color:#22D3EE;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.toast{position:fixed;top:68px;left:50%;transform:translate(-50%,-10px);opacity:0;pointer-events:none;transition:.3s;z-index:30;background:#0e1a2c;border:1px solid #22D3EE;padding:10px 16px;border-radius:10px}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.tlx{border-left:2px solid rgba(34,211,238,.3);padding-left:14px;margin-left:4px}.tlx div{position:relative;margin-bottom:10px;font-size:12px}.tlx div:before{content:"";position:absolute;left:-19px;top:4px;width:8px;height:8px;border-radius:50%;background:#22D3EE}
+.feed{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.fi{padding:9px;border-radius:10px;background:rgba(255,255,255,.03);cursor:pointer;border:1px solid rgba(255,255,255,.06);animation:slide .5s}
+.fi:hover{border-color:#22D3EE}@keyframes slide{from{opacity:0;transform:translateX(-14px)}}
+.bar{height:6px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#22D3EE,#8B5CF6)}
+.kc{display:flex;gap:4px}.kc div{flex:1;padding:8px 4px;text-align:center;font-size:11px;border-radius:8px;background:rgba(255,255,255,.04);color:#7d8fa6}
+.kc .cur{background:rgba(255,45,85,.18);color:#FF2D55;box-shadow:0 0 14px rgba(255,45,85,.4)}.kc .done{color:#22D3EE;background:rgba(34,211,238,.08)}
+.spin{transform-origin:50% 50%;animation:rot 40s linear infinite}@keyframes rot{to{transform:rotate(360deg)}}
+.sweep{transform-origin:90px 90px;animation:rot 3s linear infinite}
+.arc{stroke-dasharray:6 300;animation:fly 2.6s linear infinite}@keyframes fly{to{stroke-dashoffset:-306}}
+.rip{animation:rip 2s infinite;transform-origin:center}@keyframes rip{from{r:3;opacity:1}to{r:18;opacity:0}}
+.reduce *{animation:none!important}
+.hm{display:grid;grid-template-columns:repeat(8,1fr);gap:3px}.hm i{height:16px;border-radius:3px;cursor:pointer}
+.stat{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700}
+</style></head><body>
+<div id="app">
+<header class="top">
+<div class="wm"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="none" stroke="#22D3EE" stroke-width="1.8"/><circle cx="12" cy="11" r="3" fill="#8B5CF6"/></svg>Aegis<b>Mesh</b></div>
+<input class="search" id="q" placeholder="Search IP, alert, incident…" value="">
+<span class="pill on" id="pill" data-act="stream"><span class="dot"></span><span id="pillt">STREAMING</span></span>
+<span class="tl"><svg width="34" height="18" viewBox="0 0 34 18"><path d="M3 16a14 14 0 0128 0" stroke="#1b2536" stroke-width="4" fill="none"/><path d="M3 16a14 14 0 0122-11" stroke="#FF8A00" stroke-width="4" fill="none"/></svg>ELEVATED</span>
+<span class="tog" data-act="reduce"><span class="sw" id="rsw"></span>Reduce effects</span>
+<div class="sides"><button data-side="analyst" class="act">Analyst</button><button data-side="admin">Admin</button></div>
+<div class="av" data-act="nav" data-id="login" title="Maya Chen · Sign out">MC</div>
+</header>
+<nav class="side" id="side"></nav>
+<main id="main"></main>
+</div>
+<div class="cta" id="cta"></div>
+<div class="scrim" id="scrim" data-act="closeall"></div>
+<div class="drawer" id="drawer"></div>
+<div class="modal glass glow" id="modal"></div>
+<div class="toast" id="toast"></div>
+<svg width="0" height="0" style="position:absolute"><defs>
+<radialGradient id="gg"><stop offset="0" stop-color="#0e2238"/><stop offset="1" stop-color="#05080F"/></radialGradient>
+<pattern id="dots" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.2" fill="#22D3EE" opacity=".55"/></pattern>
+<symbol id="globe" viewBox="0 0 400 400"><circle cx="200" cy="200" r="170" fill="url(#gg)" stroke="#22D3EE" stroke-opacity=".4"/><g class="spin"><path d="M90 120q40-30 90-10t40 50q-20 30-60 20t-60 20q-30-20-10-80zM240 90q50 0 80 30t10 70q-30 10-50-10t-40-30q-20-40 0-60zM150 230q40 0 50 40t-20 70q-30-10-40-50t10-60zM270 240q40-10 60 20t-10 50q-40 0-50-30t0-40z" fill="url(#dots)"/><ellipse cx="200" cy="200" rx="170" ry="60" fill="none" stroke="#8B5CF6" stroke-opacity=".25"/><ellipse cx="200" cy="200" rx="70" ry="170" fill="none" stroke="#22D3EE" stroke-opacity=".18"/><ellipse cx="200" cy="200" rx="130" ry="170" fill="none" stroke="#22D3EE" stroke-opacity=".12"/></g></symbol>
+<symbol id="rack" viewBox="0 0 40 40"><rect x="8" y="4" width="24" height="32" rx="3" fill="#0e1a2c" stroke="#22D3EE"/><rect x="11" y="8" width="18" height="5" rx="1" fill="#22D3EE" opacity=".3"/><rect x="11" y="16" width="18" height="5" rx="1" fill="#8B5CF6" opacity=".4"/><rect x="11" y="24" width="18" height="5" rx="1" fill="#22D3EE" opacity=".3"/><circle cx="26" cy="10.5" r="1" fill="#34D399"/><circle cx="26" cy="18.5" r="1" fill="#FF2D55"/></symbol>
+</defs></svg>
+<script>
+(function(){
+const SEVC={CRITICAL:"#FF2D55",HIGH:"#FF8A00",MEDIUM:"#FFD60A",LOW:"#34D399",INFO:"#60A5FA"};
+const S={view:"overview",side:"analyst",stream:true,paused:false,reduce:false,sev:"ALL",type:"ALL",ipq:"",sel:null,inc:"INC-2041",dropped:0,approvals:[],history:[],filterNote:false};
+const alerts=[
+{id:"ALR-10482",t:"14:32:18",src:"185.220.101.42",cc:"🇩🇪",country:"Germany",dst:"10.24.8.17",type:"SSH Brute Force",sev:"CRITICAL",conf:.97,tech:"T1110",st:"OPEN",inc:"INC-2041",x:205,y:120},
+{id:"ALR-10479",t:"14:31:44",src:"45.155.205.233",cc:"🇳🇱",country:"Netherlands",dst:"10.24.8.23",type:"Port Scan",sev:"HIGH",conf:.91,tech:"T1046",st:"OPEN",inc:"INC-2041",x:190,y:115},
+{id:"ALR-10471",t:"14:28:09",src:"198.51.100.73",cc:"🇺🇸",country:"United States",dst:"10.24.12.44",type:"SQL Injection",sev:"HIGH",conf:.88,tech:"T1190",st:"INVESTIGATING",inc:"INC-2038",x:110,y:140},
+{id:"ALR-10455",t:"14:20:37",src:"203.0.113.19",cc:"🇯🇵",country:"Japan",dst:"10.24.5.9",type:"DNS Tunneling",sev:"MEDIUM",conf:.76,tech:"T1071.004",st:"OPEN",inc:"INC-2035",x:320,y:150},
+{id:"ALR-10451",t:"14:18:02",src:"103.75.190.12",cc:"🇸🇬",country:"Singapore",dst:"10.24.8.17",type:"SSH Brute Force",sev:"HIGH",conf:.84,tech:"T1110",st:"OPEN",inc:"INC-2041",x:300,y:220},
+{id:"ALR-10446",t:"14:15:51",src:"177.54.144.8",cc:"🇧🇷",country:"Brazil",dst:"10.24.3.2",type:"Phishing Link",sev:"LOW",conf:.62,tech:"T1566",st:"OPEN",inc:null,x:150,y:260}];
+const incidents={"INC-2041":{id:"INC-2041",title:"SSH credential attack against edge gateway",sev:"CRITICAL",st:"OPEN",n:14,first:"14:12",last:"14:32",techs:["T1046","T1110"],stage:1,src:"185.220.101.42",dst:"10.24.8.17",conf:.95,act:"ACT-778",sum:"Sustained password spraying from a Tor exit node in Germany against the Frankfurt edge gateway, preceded by a port scan from a Netherlands host 40 seconds earlier."},
+"INC-2038":{id:"INC-2038",title:"Web application injection attempt",sev:"HIGH",st:"INVESTIGATING",n:6,first:"14:09",last:"14:28",techs:["T1190"],stage:2,src:"198.51.100.73",dst:"10.24.12.44",conf:.86,act:"ACT-781",sum:"UNION-based SQL injection payloads against /api/orders on the checkout service; WAF blocked 4 of 6 requests."},
+"INC-2035":{id:"INC-2035",title:"Coordinated SSH credential attack against the production edge gateway cluster in Frankfurt",sev:"MEDIUM",st:"PENDING_APPROVAL",n:3,first:"13:58",last:"14:20",techs:["T1071.004"],stage:5,src:"203.0.113.19",dst:"10.24.5.9",conf:.74,act:"ACT-779",sum:"High-entropy TXT queries from build host 10.24.5.9 to a newly registered domain suggest a DNS tunnel."}};
+S.approvals=[
+{id:"ACT-778",inc:"INC-2041",type:"BLOCK_IP",target:"185.220.101.42",tier:"Tier 1 · High risk",blast:"Limited to the observed source; no internal assets route through this IP.",reason:"2,314 failed SSH logins in 20 min from a known Tor exit node, 3 successful handshakes stopped at MFA.",alerts:["ALR-10482","ALR-10451"],critic:"Agrees · no legitimate traffic from this IP in 30 days",st:"PENDING",comment:"Confirmed Tor exit, no business traffic. Block at edge firewall for 72h."},
+{id:"ACT-779",inc:"INC-2035",type:"ISOLATE_DEVICE",target:"10.24.5.9 (build-runner-07)",tier:"Tier 2 · Medium risk",blast:"Pauses 3 CI pipelines for the payments team until released.",reason:"DNS tunneling pattern with 0.76 confidence; host recently pulled an unsigned package.",alerts:["ALR-10455"],critic:"Caution · confidence below 0.8, consider rate-limit first",st:"PENDING",comment:"Isolate and reimage, payments team notified."},
+{id:"ACT-781",inc:"INC-2038",type:"RATE_LIMIT_IP",target:"198.51.100.73",tier:"Tier 3 · Low risk",blast:"Caps requests to 10/min from this source only.",reason:"Repeated injection payloads; WAF coverage partial.",alerts:["ALR-10471"],critic:"Agrees",st:"PENDING",comment:"Rate limit while app team patches query builder."}];
+S.history=[{id:"ACT-772",type:"BLOCK_IP",target:"91.240.118.5",out:"Approved",by:"Dev Patel (ADMIN)",c:"Known botnet C2, blocked 7d.",t:"13:41"},{id:"ACT-769",type:"ISOLATE_DEVICE",target:"10.24.9.31",out:"Rejected",by:"Dev Patel (ADMIN)",c:"False positive, scheduled pentest.",t:"12:05"}];
+let seq=10483;
+const pool=[["185.220.101.42","🇩🇪","Germany","SSH Brute Force","T1110","INC-2041",205,120],["45.155.205.233","🇳🇱","Netherlands","Port Scan","T1046","INC-2041",190,115],["198.51.100.73","🇺🇸","United States","SQL Injection","T1190","INC-2038",110,140],["5.188.86.21","🇷🇺","Russia","Credential Stuffing","T1110.004",null,260,105],["61.177.172.60","🇨🇳","China","Port Scan","T1046",null,310,160]];
+const sevs=["CRITICAL","HIGH","HIGH","MEDIUM","LOW","INFO"];
+const $=id=>document.getElementById(id);
+const pend=()=>S.approvals.filter(a=>a.st==="PENDING").length;
+function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2200)}
+const NAV=[["overview","Overview"],["alerts","Live Alerts"],["incident","Incidents"],["approvals","Approvals"],["history","Actions History"],["reports","Reports"],["coverage","Detection Coverage"],["models","Models"],["health","System Health"],["adminv","Admin"]];
+const LABELS={overview:"Overview",alerts:"Live Alerts",incident:"Incident Detail",approvals:"Approvals",history:"Actions History",reports:"Reports",coverage:"Detection Coverage",models:"Models",health:"System Health",adminv:"Admin",login:"Sign in"};
+function side(){$("side").innerHTML=NAV.map(([id,l])=>`<div class="nav ${S.view===id?"act":""}" data-act="nav" data-id="${id}">${l}${id==="approvals"&&pend()?`<span class="badge">${pend()}</span>`:""}</div>`).join("")}
+function sevB(s){return `<span class="sev ${s}">${s}</span>`}
+function globeSvg(){const tx=200,ty=170;return `<svg viewBox="0 0 400 400" style="width:100%;height:340px"><use href="#globe"/>${alerts.slice(0,6).map((a,i)=>{const mx=(a.x+tx)/2,my=Math.min(a.y,ty)-60;return `<path d="M${a.x} ${a.y}Q${mx} ${my} ${tx} ${ty}" fill="none" stroke="${SEVC[a.sev]}" stroke-opacity=".25"/><path class="arc" style="animation-delay:${i*.4}s" d="M${a.x} ${a.y}Q${mx} ${my} ${tx} ${ty}" fill="none" stroke="${SEVC[a.sev]}" stroke-width="2.5" stroke-linecap="round"/><circle cx="${a.x}" cy="${a.y}" r="5" fill="${SEVC[a.sev]}" style="cursor:pointer" data-act="alert" data-id="${a.id}"><title>${a.src} · ${a.type} · ${a.sev}</title></circle>`}).join("")}<circle cx="${tx}" cy="${ty}" r="5" fill="#22D3EE"/><circle class="rip" cx="${tx}" cy="${ty}" r="6" fill="none" stroke="#22D3EE"/><text x="${tx+10}" y="${ty+4}" fill="#E6F7FB" font-size="10">Frankfurt edge</text></svg>`}
+function radar(){return `<svg viewBox="0 0 180 180" style="width:100%;height:180px"><circle cx="90" cy="90" r="80" fill="rgba(34,211,238,.04)" stroke="#22D3EE" stroke-opacity=".3"/><circle cx="90" cy="90" r="52" fill="none" stroke="#22D3EE" stroke-opacity=".2"/><circle cx="90" cy="90" r="25" fill="none" stroke="#22D3EE" stroke-opacity=".2"/><path class="sweep" d="M90 90L90 10A80 80 0 0 1 160 52Z" fill="rgba(34,211,238,.25)"/>${alerts.slice(0,6).map((a,i)=>`<circle cx="${90+Math.cos(i*1.1)*(30+i*8)}" cy="${90+Math.sin(i*1.1)*(30+i*8)}" r="4" fill="${SEVC[a.sev]}" style="cursor:pointer" data-act="alert" data-id="${a.id}"><title>${a.src}</title></circle>`).join("")}</svg>`}
+function spark(c){let p="";for(let i=0;i<12;i++)p+=`${i*10},${20-Math.abs(Math.sin(i*c))*16} `;return `<svg viewBox="0 0 110 22" style="width:100%;height:22px"><polyline points="${p}" fill="none" stroke="#8B5CF6" stroke-width="1.5"/></svg>`}
+function area(){let p="M0 80",c=[22,30,28,40,52,46,61,58,70,84,92,104];c.forEach((v,i)=>p+=`L${i*36} ${100-v*.8}`);return `<svg viewBox="0 0 400 100" style="width:100%;height:120px"><defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22D3EE" stop-opacity=".5"/><stop offset="1" stop-color="#22D3EE" stop-opacity="0"/></linearGradient></defs><path d="${p}L396 100L0 100Z" fill="url(#ag)"/><path d="${p}" fill="none" stroke="#22D3EE" stroke-width="2"/></svg>`}
+const V={};
+V.overview=()=>{const top=alerts.find(a=>a.sev==="CRITICAL")||alerts[0];return `<div data-ritual-screen="overview" data-ritual-label="Overview command view">
+<h1>Command view</h1><div class="sub">Frankfurt edge region · ${S.stream?"Live stream, updated every 3s":"Stream disconnected, records below are static"}</div>
+<div class="grid4">
+<div class="glass kpi" data-act="nav" data-id="alerts"><h2>Alerts (24h)</h2><div class="num" data-count="1284">1,284</div>${spark(.7)}</div>
+<div class="glass kpi" data-act="incident" data-id="INC-2041"><h2>Open Incidents</h2><div class="num">${Object.keys(incidents).length+4}</div>${spark(1.3)}</div>
+<div class="glass glow kpi" data-act="nav" data-id="approvals"><h2>Pending Approvals</h2><div class="num" style="color:#c4b5fd">${pend()}</div>${spark(.4)}</div>
+<div class="glass kpi" data-act="nav" data-id="health"><h2>Mean Time To Detect</h2><div class="num">4.2<span style="font-size:16px">m</span></div>${spark(2)}</div></div>
+<div class="row2"><div class="glass" style="position:relative"><h2>Live attack map <span class="stat" style="color:#34D399;margin-left:8px"><span class="dot"></span>${S.stream?"LIVE":"STATIC"}</span></h2>${S.reduce?`<svg viewBox="0 0 400 400" style="width:100%;height:340px"><circle cx="200" cy="200" r="170" fill="#0b1626" stroke="#22D3EE"/>${alerts.map(a=>`<circle cx="${a.x}" cy="${a.y}" r="6" fill="${SEVC[a.sev]}" data-act="alert" data-id="${a.id}" style="cursor:pointer"/>`).join("")}<circle cx="200" cy="170" r="6" fill="#22D3EE"/></svg>`:globeSvg()}
+<div style="position:absolute;left:14px;bottom:14px;font-size:11px;display:flex;gap:10px">${Object.keys(SEVC).map(k=>`<span><span style="color:${SEVC[k]}">●</span> ${k}</span>`).join("")}</div></div>
+<div style="display:grid;gap:12px"><div class="glass glow"><h2>Most urgent now</h2>${sevB(top.sev)} <b style="margin-left:6px">${top.type}</b><div class="mono" style="margin:8px 0;font-size:12px">${top.src} ${top.cc} → ${top.dst}</div><div class="sub">${top.id} · ${top.tech} · conf ${top.conf} · linked <span class="link" data-act="incident" data-id="${top.inc}">${top.inc}</span></div></div>
+<div class="glass"><h2>Threat scanner</h2>${radar()}</div></div></div>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:12px">
+<div class="glass"><h2>Alerts per hour</h2>${area()}</div>
+<div class="glass"><h2>MITRE ATT&CK tactics</h2><div class="hm">${Array.from({length:32},(_,i)=>`<i data-act="nav" data-id="coverage" style="background:rgba(139,92,246,${(Math.sin(i*1.7)+1)/2*.8+.08})"></i>`).join("")}</div><div class="sub" style="margin-top:8px">Recon · Access · Exec · Persist · PrivEsc · Lateral · Exfil · Impact</div></div>
+<div class="glass"><h2>Kill chain · INC-2041</h2><div class="kc">${["Recon","Initial Access","Execution","Lateral","Exfil","Impact"].map((k,i)=>`<div class="${i<1?"done":i===1?"cur":""}">${k}</div>`).join("")}</div><h2 style="margin-top:14px">Top source IPs</h2>${alerts.slice(0,3).map((a,i)=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;cursor:pointer" data-act="alert" data-id="${a.id}"><span>${a.cc}</span><span class="mono" style="width:120px">${a.src}</span><div class="bar" style="flex:1"><i style="width:${90-i*25}%"></i></div></div>`).join("")}</div></div>
+<div class="glass" style="margin-top:12px"><h2>Live feed · newest 6</h2><div class="feed">${alerts.slice(0,6).map(a=>`<div class="fi" data-act="alert" data-id="${a.id}">${sevB(a.sev)}<div style="margin-top:6px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a.type}</div><div class="mono sub">${a.src}</div><div class="mono sub">${a.t} UTC</div></div>`).join("")}</div></div></div>`};
+function filtered(){return alerts.filter(a=>(S.sev==="ALL"||a.sev===S.sev)&&(S.type==="ALL"||a.type===S.type)&&a.src.includes(S.ipq))}
+V.alerts=()=>{const f=filtered();const types=[...new Set(alerts.map(a=>a.type))];return `<div data-ritual-screen="alerts" data-ritual-label="Live Alerts"><h1>Live Alerts</h1><div class="sub">${alerts.length} of 500 rows in memory · newest first${S.dropped?` · ${S.dropped} older stream rows removed`:""}</div>
+<div class="glass" style="margin:12px 0;display:flex;align-items:center;flex-wrap:wrap;gap:6px">${["ALL","CRITICAL","HIGH","MEDIUM","LOW","INFO"].map(s=>`<span class="chip ${S.sev===s?"act":""}" data-act="sev" data-id="${s}">${s==="ALL"?"All":s}</span>`).join("")}
+<span class="chip ${S.type!=="ALL"?"act":""}" data-act="type">${S.type==="ALL"?"All attack types":S.type} ▾</span>
+<input id="ipq" class="search mono" style="max-width:180px" placeholder="Source IP" value="${S.ipq}"><span class="chip act">Last 1h</span>
+<span class="chip ${S.paused?"":"act"}" data-act="pause" style="margin-left:auto">${S.paused?"▶ Resume · PAUSED":"❚❚ Pause · LIVE"}</span></div>
+<div class="glass" style="padding:0;overflow:hidden">${f.length?`<table><tr><th>Time</th><th>Severity</th><th>Attack type</th><th>Source IP</th><th>Destination</th><th>Confidence</th><th>MITRE</th><th>Status</th></tr>${f.map((a,i)=>`<tr class="r ${a.fresh?"new":""}" data-act="alert" data-id="${a.id}"><td class="mono">${a.t}</td><td>${sevB(a.sev)}</td><td>${a.type}</td><td class="mono">${a.cc} ${a.src}</td><td class="mono">${a.dst}</td><td><div class="bar" style="width:70px;display:inline-block;vertical-align:middle"><i style="width:${a.conf*100}%"></i></div> <span class="mono">${a.conf}</span></td><td><span class="tech mono">${a.tech}</span></td><td>${a.st}</td></tr>`).join("")}</table>`:`<div style="padding:40px;text-align:center"><b>No alerts match these filters</b><div class="sub" style="margin:6px 0 12px">Severity ${S.sev} · type ${S.type} · IP "${S.ipq}"</div><button class="btn ghost" data-act="clearf">Clear filters</button></div>`}</div></div>`};
+V.incident=()=>{const I=incidents[S.inc];const al=alerts.filter(a=>a.inc===I.id);const ap=S.approvals.find(a=>a.id===I.act);return `<div data-ritual-screen="incident" data-ritual-label="Incident Detail"><div class="sub"><span class="link" data-act="nav" data-id="alerts">Live Alerts</span> › ${I.id}</div>
+<div style="display:flex;gap:10px;align-items:center;margin:8px 0 4px">${sevB(I.sev)}<h1 style="margin:0">${I.title}</h1></div><div class="sub">${I.st} · ${I.n} alerts · first seen ${I.first} UTC · last seen ${I.last} UTC · evidence stable for inspection</div>
+<div style="display:flex;gap:6px;margin:10px 0">${Object.keys(incidents).map(k=>`<span class="chip ${k===I.id?"act":""}" data-act="incident" data-id="${k}">${k}</span>`).join("")}</div>
+<div class="row2"><div style="display:grid;gap:12px"><div class="glass"><h2>Entity relationships</h2><svg viewBox="0 0 500 130" style="width:100%;height:130px"><circle cx="70" cy="65" r="26" fill="rgba(255,45,85,.15)" stroke="#FF2D55"/><text x="70" y="69" text-anchor="middle" fill="#E6F7FB" font-size="10">attacker</text><text x="70" y="112" text-anchor="middle" fill="#9fb3c8" font-size="10" class="mono">${I.src}</text><path d="M100 65H200" stroke="#FF2D55" stroke-dasharray="4 3"/><text x="150" y="58" text-anchor="middle" fill="#c4b5fd" font-size="10">${I.techs.join(" · ")}</text><rect x="205" y="40" width="90" height="50" rx="10" fill="rgba(139,92,246,.15)" stroke="#8B5CF6"/><text x="250" y="69" text-anchor="middle" fill="#E6F7FB" font-size="10">edge gateway</text><path d="M300 65H390" stroke="#22D3EE"/><use href="#rack" x="395" y="35" width="60" height="60"/><text x="425" y="112" text-anchor="middle" fill="#9fb3c8" font-size="10">${I.dst}</text></svg></div>
+<div class="glass"><h2>Supporting alerts</h2>${al.length?`<table>${al.map(a=>`<tr class="r" data-act="alert" data-id="${a.id}"><td class="mono">${a.id}</td><td>${sevB(a.sev)}</td><td>${a.type}</td><td class="mono">${a.src}</td><td class="mono">${a.t}</td></tr>`).join("")}</table>`:`<div class="sub">Evidence unavailable in current stream window</div>`}</div>
+<div class="glass"><h2>Timeline</h2><div class="tlx"><div><span class="mono">${I.first}</span> First reconnaissance from ${I.src}</div><div><span class="mono">${I.last}</span> Peak activity, correlated into ${I.id}</div><div><span class="mono">14:33</span> Proposed ${ap?ap.type:"action"} drafted by AegisMesh AI</div></div></div></div>
+<div style="display:grid;gap:12px;align-content:start"><div class="glass glow"><h2>AI evidence</h2><div style="line-height:1.55">${I.sum}</div><div class="sub" style="margin-top:8px">Confidence <b class="mono" style="color:#22D3EE">${I.conf}</b> · based on ${al.map(a=>a.id).join(", ")||"no supporting alerts"}</div></div>
+<div class="glass"><h2>Kill chain</h2><div class="kc">${["Recon","Access","Exec","Lateral","Exfil","Impact"].map((k,i)=>`<div class="${i<I.stage?"done":i===I.stage?"cur":""}">${k}</div>`).join("")}</div></div>
+<div class="glass"><h2>Response · approval gate</h2>${ap?`<div class="kv"><span>Action</span><span class="mono">${ap.type}</span><span>Target</span><span class="mono">${ap.target}</span><span>Status</span><span>${ap.st}</span></div><div class="sub" style="margin-top:8px">🔒 Changes to live systems require admin approval.</div>`:`<div class="sub">No proposed action</div>`}</div></div></div></div>`};
+V.approvals=()=>{const p=S.approvals.filter(a=>a.st!=="DONE");return `<div data-ritual-screen="approvals" data-ritual-label="Approvals"><h1>Approvals</h1><div class="sub">Bounded actions awaiting an accountable decision · ${pend()} pending</div><div style="display:grid;gap:12px;margin-top:12px">${p.length?p.map(a=>`<div class="glass ${a.id==="ACT-778"?"glow":""}"><div style="display:flex;gap:10px;align-items:center"><b class="mono" style="color:#22D3EE">${a.type}</b><span class="mono">${a.target}</span><span class="tech">${a.tier}</span><span class="sub" style="margin-left:auto">${a.id} · <span class="link" data-act="incident" data-id="${a.inc}">${a.inc}</span></span></div>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:10px;font-size:12px"><div><div class="sub">Reasoning</div>${a.reason}</div><div><div class="sub">Blast radius</div>${a.blast}</div><div><div class="sub">Critic verdict</div>${a.critic}<div class="sub" style="margin-top:6px">Alerts: <span class="mono">${a.alerts.join(", ")}</span></div></div></div>
+<div style="display:flex;gap:8px;margin-top:12px;align-items:center">${a.st==="PENDING"?`<button class="btn" data-act="decide" data-id="${a.id}">Review & decide</button>`:`<span class="stat" style="color:#FFD60A">◌ ${a.st}…</span>`}</div></div>`).join(""):`<div class="glass" style="text-align:center;padding:40px">No actions are awaiting your decision.</div>`}</div></div>`};
+V.history=()=>`<div data-ritual-screen="history" data-ritual-label="Actions History"><h1>Actions History</h1><div class="sub">Every decision with approver and accountability comment</div><div class="glass" style="padding:0;margin-top:12px;overflow:hidden"><table><tr><th>Completed</th><th>Action</th><th>Target</th><th>Outcome</th><th>Approver</th><th>Comment</th></tr>${S.history.map(h=>`<tr class="${h.fresh?"new":""}"><td class="mono">${h.t}</td><td class="mono">${h.id} · ${h.type}</td><td class="mono">${h.target}</td><td><span class="sev ${h.out==="Approved"?"LOW":"HIGH"}">${h.out.toUpperCase()}</span></td><td>${h.by}</td><td style="white-space:normal">${h.c}</td></tr>`).join("")}</table></div></div>`;
+function simple(id,title,rows){return `<div data-ritual-screen="${id}" data-ritual-label="${LABELS[id]}"><h1>${title}</h1><div class="grid4">${rows.map(r=>`<div class="glass"><h2>${r[0]}</h2><div class="num" style="font-size:24px">${r[1]}</div><div class="sub">${r[2]}</div></div>`).join("")}</div></div>`}
+V.reports=()=>simple("reports","Reports",[["Weekly SOC summary","Dec 1–7","Generated Mon 08:00"],["Incidents closed","38","+12% vs last week"],["Analyst hours","212","Across 6 analysts"],["SLA met","97%","Critical within 15m"]]);
+V.coverage=()=>simple("coverage","Detection Coverage",[["Techniques covered","148/201","74% ATT&CK"],["Initial Access","11/12","Strong"],["Exfiltration","5/9","Gap: T1048"],["Rules active","1,402","34 updated today"]]);
+V.models=()=>simple("models","Models",[["Triage model","v4.2","Precision 0.93"],["DNS anomaly","v1.8","Recall 0.88"],["Critic","v2.0","Agreement 91%"],["Drift","Low","Checked 14:00"]]);
+V.health=()=>simple("health","System Health",[["Ingest rate","18.4k/s","All collectors up"],["Pipeline lag","1.2s","p95"],["MTTD","4.2m","Down from 6.1m"],["Storage","62%","Hot tier"]]);
+V.adminv=()=>`<div data-ritual-screen="adminv" data-ritual-label="Admin console"><h1>Admin console</h1><div class="sub">Dev Patel · ADMIN · approves Tier 1–3 actions</div><div class="grid4"><div class="glass glow kpi" data-act="nav" data-id="approvals"><h2>Awaiting you</h2><div class="num">${pend()}</div></div><div class="glass kpi" data-act="nav" data-id="history"><h2>Decided today</h2><div class="num">${S.history.length}</div></div><div class="glass"><h2>Analysts online</h2><div class="num">5</div></div><div class="glass"><h2>Policy</h2><div class="num" style="font-size:20px">Strict gate</div></div></div><div class="glass"><h2>Approval queue</h2><table>${S.approvals.map(a=>`<tr class="r" data-act="nav" data-id="approvals"><td class="mono">${a.id}</td><td class="mono">${a.type}</td><td class="mono">${a.target}</td><td>${a.tier}</td><td>${a.st}</td></tr>`).join("")}</table></div></div>`;
+V.login=()=>`<div data-ritual-screen="login" data-ritual-label="Sign in" style="display:grid;place-items:center;min-height:80vh"><div class="glass glow" style="width:380px;padding:28px"><div class="wm" style="width:auto;margin-bottom:6px">Aegis<b>Mesh</b></div><div class="mono sub" style="margin-bottom:16px">Initializing secure channel… OK</div><div class="sub">Email</div><input class="search mono" style="max-width:none;width:100%;margin:4px 0 10px" value="maya.chen@aegismesh.io"><div class="sub">Password</div><input class="search" type="password" style="max-width:none;width:100%;margin:4px 0 16px" value="••••••••••"><button class="btn" style="width:100%" data-act="nav" data-id="overview">Sign in as Analyst</button></div></div>`;
+function cta(){const c=$("cta");const m={overview:`<span class="note">STREAMING · ${alerts.length} live alerts · 1 critical</span><button class="btn red" data-act="urgent">Open most urgent alert</button>`,alerts:`<span class="note">${filtered().length} shown · ${S.paused?"PAUSED":"STREAMING"}</span><button class="btn" data-act="alert" data-id="${(filtered()[0]||alerts[0]).id}">Open top alert</button>`,incident:`<span class="note">${S.inc} · evidence stable for inspection</span><button class="btn" data-act="nav" data-id="approvals">Open related approval</button>`,approvals:pend()?`<span class="note">${pend()} awaiting decision</span><button class="btn" data-act="decide" data-id="${(S.approvals.find(a=>a.st==="PENDING")).id}">Review next action</button>`:`<span class="note">Queue clear</span><button class="btn" data-act="nav" data-id="history">View history</button>`,history:`<button class="btn" data-act="nav" data-id="overview">Back to command view</button>`};c.innerHTML=m[S.view]||`<button class="btn" data-act="nav" data-id="${S.side==="admin"?"approvals":"overview"}">${S.side==="admin"?"Open approval queue":"Back to command view"}</button>`}
+function render(){side();$("main").innerHTML=(V[S.view]||V.overview)();cta();document.querySelectorAll("[data-side]").forEach(b=>b.classList.toggle("act",b.dataset.side===S.side));const p=$("pill");p.className="pill "+(S.stream&&!S.paused?"on":"off");$("pillt").textContent=!S.stream?"DISCONNECTED":S.paused?"PAUSED":"STREAMING";document.body.classList.toggle("reduce",S.reduce);$("rsw").classList.toggle("on",S.reduce)}
+function go(id){if(!V[id])return false;S.view=id;closeAll();render();$("main").scrollTop=0;return true}
+function closeAll(){$("scrim").classList.remove("show");$("drawer").classList.remove("show");$("modal").classList.remove("show");S.sel=null}
+function openAlert(id){const a=alerts.find(x=>x.id===id);if(!a)return;S.sel=id;$("drawer").innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><h1 class="mono">${a.id}</h1><button class="btn ghost" data-act="closeall">Close</button></div><div style="margin:8px 0 14px">${sevB(a.sev)} <b>${a.type}</b></div>
+<div class="kv"><span>Time</span><span class="mono">2026-12-05 ${a.t} UTC</span><span>Source</span><span class="mono">${a.cc} ${a.src} · ${a.country}</span><span>Destination</span><span class="mono">${a.dst}</span><span>Technique</span><span><span class="tech mono">${a.tech}</span></span><span>Confidence</span><span class="mono">${a.conf}</span><span>Status</span><span>${a.st}</span><span>Incident</span><span>${a.inc?`<span class="link" data-act="incident" data-id="${a.inc}">${a.inc} →</span>`:`<span style="color:#FF8A00">Missing link</span> · not yet correlated`}</span></div>
+<h2 style="margin-top:16px">Timeline</h2><div class="tlx"><div><span class="mono">${a.t}</span> Event received from edge sensor</div><div>Enriched: ${a.country} ASN reputation poor</div><div>${a.inc?"Correlated into "+a.inc:"Awaiting correlation"}</div></div>
+<h2>Raw event</h2><pre class="mono">{
+  <span class="k">"id"</span>: <span class="s">"${a.id}"</span>,
+  <span class="k">"src_ip"</span>: <span class="s">"${a.src}"</span>,
+  <span class="k">"dst_ip"</span>: <span class="s">"${a.dst}"</span>,
+  <span class="k">"dst_port"</span>: <span class="n">${a.tech==="T1110"?22:443}</span>,
+  <span class="k">"signature"</span>: <span class="s">"${a.type}"</span>,
+  <span class="k">"confidence"</span>: <span class="n">${a.conf}</span>,
+  <span class="k">"mitre"</span>: <span class="s">"${a.tech}"</span>
+}</pre>${a.inc?`<button class="btn" style="position:fixed;bottom:20px;right:20px;width:420px" data-act="incident" data-id="${a.inc}">Open incident ${a.inc}</button>`:""}`;$("scrim").classList.add("show");$("drawer").classList.add("show")}
+function decide(id){const a=S.approvals.find(x=>x.id===id);$("modal").innerHTML=`<h1>${a.type} <span class="mono" style="font-size:14px;color:#22D3EE">${a.target}</span></h1><div class="sub" style="margin-bottom:10px">${a.tier} · ${a.blast}</div><div class="sub">Accountability comment (required)</div><textarea id="cmt">${a.comment}</textarea><div id="cerr" style="color:#FF2D55;font-size:12px;min-height:16px"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn ghost" data-act="closeall">Cancel</button><button class="btn red" data-act="final" data-id="${id}|Rejected">Reject</button><button class="btn" data-act="final" data-id="${id}|Approved">Approve</button></div>`;$("scrim").classList.add("show");$("modal").classList.add("show")}
+function finalize(id,out){const c=$("cmt").value.trim();if(!c){$("cerr").textContent="An accountability comment is required before deciding.";return}const a=S.approvals.find(x=>x.id===id);a.st="PROCESSING";closeAll();render();setTimeout(()=>{a.st="DONE";S.history.unshift({id:a.id,type:a.type,target:a.target,out,by:S.side==="admin"?"Dev Patel (ADMIN)":"Maya Chen (ANALYST, on behalf)",c,t:"14:3"+(3+S.history.length%6),fresh:true});if(a.inc&&incidents[a.inc])incidents[a.inc].st=out==="Approved"?"ACTIONED":"INVESTIGATING";toast((out==="Approved"?"🛡 Approved · ":"✕ Rejected · ")+a.id+" recorded in Actions History");render()},2200)}
+document.addEventListener("click",e=>{const sd=e.target.closest("[data-side]");if(sd){S.side=sd.dataset.side;go(S.side==="admin"?"adminv":"overview");return}const el=e.target.closest("[data-act]");if(!el)return;const act=el.dataset.act,id=el.dataset.id;
+if(act==="nav")go(id);else if(act==="alert")openAlert(id);else if(act==="urgent")openAlert((alerts.find(a=>a.sev==="CRITICAL")||alerts[0]).id);else if(act==="incident"){S.inc=incidents[id]?id:"INC-2041";go("incident")}
+else if(act==="closeall")closeAll();else if(act==="sev"){S.sev=id;render()}else if(act==="type"){const t=["ALL",...new Set(alerts.map(a=>a.type))];S.type=t[(t.indexOf(S.type)+1)%t.length];render()}
+else if(act==="clearf"){S.sev="ALL";S.type="ALL";S.ipq="";render()}else if(act==="pause"){if(S.paused){$("pillt").textContent="RECONNECTING";setTimeout(()=>{S.paused=false;render()},900)}else{S.paused=true;render()}}
+else if(act==="stream"){S.stream=!S.stream;render()}else if(act==="reduce"){S.reduce=!S.reduce;render()}else if(act==="decide")decide(id);else if(act==="final"){const p=id.split("|");finalize(p[0],p[1])}});
+document.addEventListener("input",e=>{if(e.target.id==="ipq"){S.ipq=e.target.value.trim();const pos=e.target.selectionStart;render();const i=$("ipq");if(i){i.focus();i.setSelectionRange(pos,pos)}}});
+setInterval(()=>{if(!S.stream||S.paused||S.sel||$("modal").classList.contains("show"))return;const p=pool[seq%pool.length];const sv=sevs[seq%sevs.length];const d=new Date(Date.UTC(2026,11,5,14,32,18+(seq-10482)*3));alerts.forEach(a=>a.fresh=false);alerts.unshift({id:"ALR-"+seq,t:d.toISOString().slice(11,19),src:p[0],cc:p[1],country:p[2],dst:"10.24.8."+(10+seq%30),type:p[3],sev:sv,conf:+(0.6+(seq%40)/100).toFixed(2),tech:p[4],st:"OPEN",inc:p[5],x:p[6],y:p[7],fresh:true});seq++;if(alerts.length>500){alerts.length=500;S.dropped++}if(S.view==="overview"||S.view==="alerts"){const sc=$("main").scrollTop;render();$("main").scrollTop=sc}},3000);
+window.ritual={screens:[["overview","Overview command view"],["alerts","Live Alerts"],["incident","Incident Detail"],["approvals","Approvals"],["history","Actions History"],["adminv","Admin console"],["reports","Reports"],["coverage","Detection Coverage"],["models","Models"],["health","System Health"],["login","Sign in"]].map(([id,label])=>({id,label})),go};
+render();
+})();
+</script>
+<!-- /block -->
+<script data-proto-backstop>(function(){var C="input,button,select,textarea,a,label,[onclick],[data-act],[role=button]";function h(e){for(var n=e;n&&n.nodeType===1;n=n.parentElement){var s=getComputedStyle(n);if(s.visibility==="hidden"||+s.opacity===0)return n;}return null;}document.addEventListener("click",function(e){var t=e.target;if(!t||t.nodeType!==1||!e.isTrusted)return;var x=h(t);if(!x||(x===t&&t.matches&&t.matches(C)))return;var a=document.elementsFromPoint(e.clientX,e.clientY);for(var i=0;i<a.length;i++){if(!h(a[i])){e.preventDefault();e.stopImmediatePropagation();if(/^(INPUT|TEXTAREA|SELECT)$/.test(a[i].tagName))a[i].focus();a[i].dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true,view:window,clientX:e.clientX,clientY:e.clientY}));return;}}},true);})();</script><style data-phone-pass>
+@media (max-width: 720px) {
+#app{grid-template-columns:1fr;grid-template-rows:56px 1fr}
+.top{grid-column:1/2;padding:0 10px;gap:8px;overflow:hidden}
+.top>.search,.top>.pill,.top>.tl,.top>.tog,.top>.sides,.top>.av{display:none}
+.wm{width:auto;flex:1;min-width:0}
+#side{display:none}
+main{padding:12px 12px 150px;overflow-x:hidden}
+#pp-burger{width:44px;height:44px;margin-left:auto;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);border-radius:10px;color:#E6F7FB;font-size:20px;cursor:pointer}
+#pp-sheet{position:fixed;inset:0;z-index:40;background:#05080F;overflow-y:auto;padding:12px;display:none}
+#pp-sheet.open{display:block}
+#pp-sheet .pp-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+#pp-sheet .pp-ctl{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+#pp-sheet .search{width:100%;max-width:none;min-height:44px}
+#pp-sheet .pill,#pp-sheet .tog,#pp-sheet .tl,#pp-sheet .av,#pp-sheet .sides button{min-height:44px}
+#pp-sheet .sides{margin-left:0}
+#pp-sheet .nav{min-height:44px}
+#pp-close{width:44px;height:44px;background:none;border:1px solid rgba(255,255,255,.2);border-radius:10px;color:#fff;font-size:18px}
+.grid4,.row2,.feed{grid-template-columns:1fr!important}
+main [style*="grid-template-columns"]{grid-template-columns:1fr!important}
+main svg{max-width:100%}
+main [style*="height:340px"]{height:auto!important}
+h1{overflow-wrap:anywhere}
+main *{overflow-wrap:anywhere}
+.kc{flex-wrap:wrap}.kc div{flex:1 1 30%}
+.chip{min-height:44px;display:inline-flex;align-items:center}
+main [style*="display:flex"]{flex-wrap:wrap}
+table,tbody,tr,td,th{display:block;width:100%}
+table tr:has(th){display:none}
+table tr{border-top:1px solid rgba(255,255,255,.1);padding:8px}
+td{max-width:none;white-space:normal;border:0;padding:4px 0;display:flex;gap:8px}
+td[data-label]:before{content:attr(data-label);color:#7d8fa6;font-size:11px;min-width:90px;flex:none}
+.cta{left:8px;right:8px;bottom:8px;flex-wrap:wrap}
+.cta .note{margin-right:0;flex:1 1 100%}
+.btn{min-height:44px}
+.cta .btn{flex:1}
+.drawer{width:100%}
+.drawer .btn[style*="position:fixed"]{width:auto!important;left:20px}
+.modal{width:calc(100% - 24px)}
+.modal [style*="display:flex"]{flex-wrap:wrap}
+pre{white-space:pre-wrap}
+.kv{grid-template-columns:100px 1fr}
+main [style*="width:380px"]{width:100%!important}
+}
+</style><style data-phone-pass-runtime>@media (min-width: 721px){[data-phone-pass]{display:none!important}}</style><script data-phone-pass>(function(){
+
+function phonePassApply(){
+var top=document.querySelector(".top");if(!top)return;
+var sheet=document.getElementById("pp-sheet");
+if(!document.getElementById("pp-burger")){
+var b=document.createElement("button");b.id="pp-burger";b.setAttribute("data-phone-pass","");b.setAttribute("aria-label","Menu");b.textContent="☰";top.appendChild(b);
+sheet=document.createElement("div");sheet.id="pp-sheet";sheet.setAttribute("data-phone-pass","");
+sheet.innerHTML='<div class="pp-head"><b>Menu</b><button id="pp-close" aria-label="Close">✕</button></div><div class="pp-ctl" id="pp-ctl"></div><div id="pp-nav"></div>';
+document.body.appendChild(sheet);
+b.addEventListener("click",function(){phonePassApply();sheet.classList.add("open")});
+document.getElementById("pp-close").addEventListener("click",function(){sheet.classList.remove("open")});
+sheet.addEventListener("click",function(e){
+var n=e.target.closest("[data-pp-nav]");
+if(n){var o=document.querySelector('#side .nav[data-id="'+n.getAttribute("data-pp-nav")+'"]');sheet.classList.remove("open");if(o)o.click();return}
+var c=e.target.closest("[data-pp-click]");
+if(c){var sel=c.getAttribute("data-pp-click");var t=document.querySelector(sel);sheet.classList.remove("open");if(t)t.click()}
+});
+var ctl=document.getElementById("pp-ctl");
+var q=document.getElementById("q");ctl.appendChild(q);
+var items=[["#pill","Stream: toggle"],[".top .tog,.pp-x","Reduce effects"],['[data-side="analyst"]',"Analyst view"],['[data-side="admin"]',"Admin view"],['.av[data-id="login"]',"Sign out (Maya Chen)"]];
+items.forEach(function(it){var x=document.createElement("button");x.className="btn ghost";x.setAttribute("data-pp-click",it[0]);x.textContent=it[1];ctl.appendChild(x)});
+}
+var nav=document.getElementById("pp-nav");
+if(nav){var h="";document.querySelectorAll("#side .nav").forEach(function(n){h+='<div class="nav'+(n.classList.contains("act")?" act":"")+'" data-pp-nav="'+n.getAttribute("data-id")+'">'+n.innerHTML+"</div>"});nav.innerHTML=h}
+document.querySelectorAll("main table").forEach(function(t){
+var hs=[];t.querySelectorAll("th").forEach(function(th){hs.push(th.textContent)});
+t.querySelectorAll("tr").forEach(function(r){r.querySelectorAll("td").forEach(function(td,i){if(hs[i])td.setAttribute("data-label",hs[i])})});
+});
+}
+
+if(typeof phonePassApply!=='function')return;
+var mq=window.matchMedia('(max-width: 720px)'),busy=false,t=0,obs=null;
+function own(n){return n&&n.nodeType===1&&(n.hasAttribute('data-phone-pass')||!!(n.closest&&n.closest('[data-phone-pass]')))}
+function run(){if(!mq.matches||busy)return;busy=true;if(obs)obs.disconnect();try{phonePassApply()}catch(e){if(window.console)console.warn('phone pass',e)}busy=false;if(obs)obs.observe(document.body,{childList:true,subtree:true})}
+function soon(){clearTimeout(t);t=setTimeout(run,120)}
+function start(){obs=new MutationObserver(function(ms){for(var i=0;i<ms.length;i++){if(!own(ms[i].target)){soon();return}}});run();obs.observe(document.body,{childList:true,subtree:true})}
+if(mq.addEventListener)mq.addEventListener('change',function(){if(mq.matches)run()});
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(start,0)});else setTimeout(start,0);
+})();</script></body></html>

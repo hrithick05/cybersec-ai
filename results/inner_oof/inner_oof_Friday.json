@@ -1,0 +1,8 @@
+{
+  "outer_day": "Friday",
+  "selected_binary_model": "random_forest",
+  "inner_rows": 266059,
+  "elapsed_seconds": 10762.7514313,
+  "threshold": 0.022743295229783782,
+  "saved": "results\\inner_oof\\inner_oof_Friday.npz"
+}

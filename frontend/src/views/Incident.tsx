@@ -1,0 +1,447 @@
+import { useEffect, useState } from 'react';
+import { fetchActions, fetchIncident, fetchIncidentAlerts, proposeAction, retryIncidentAnalysis, updateIncidentStatus } from '../api/endpoints';
+import type { ActionItem, Incident, IncidentStatus } from '../api/types';
+import { Glass, SevBadge, fmtDateTime, fmtTime } from '../components/ui';
+import type { AppCtx } from '../app-types';
+
+const INCIDENT_STATUSES: IncidentStatus[] = [
+  'OPEN',
+  'INVESTIGATING',
+  'PENDING_APPROVAL',
+  'ACTIONED',
+  'CLOSED',
+];
+
+const ACTION_TYPES = [
+  'BLOCK_IP',
+  'ISOLATE_DEVICE',
+  'RATE_LIMIT_IP',
+  'DISABLE_ACCOUNT',
+  'NOTIFY_TEAM',
+  'OTHER',
+];
+
+function IncidentList({ ctx }: { ctx: AppCtx }) {
+  if (!ctx.incidents.length) {
+    return (
+      <div className="glass empty">
+        <b>No incidents yet</b>
+        <div className="sub" style={{ margin: '6px 0 12px' }}>
+          Incidents group correlated alerts. Create one from an alert's detail
+          drawer, or via POST /api/incidents.
+        </div>
+        <button className="btn ghost" onClick={() => ctx.go('alerts')}>
+          Browse alerts
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Title</th>
+            <th>Source IP</th>
+            <th>Severity</th>
+            <th>Status</th>
+            <th>Alerts</th>
+            <th>Confidence</th>
+            <th>Last seen</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ctx.incidents.map((i) => (
+            <tr key={i.id} className="r" onClick={() => ctx.openIncident(i.id)}>
+              <td className="mono" data-label="ID">{i.incidentId}</td>
+              <td data-label="Title">{i.title}</td>
+              <td className="mono" data-label="Source IP">{i.srcIp ?? '—'}</td>
+              <td data-label="Severity"><SevBadge sev={i.severity} /></td>
+              <td data-label="Status">{i.status}</td>
+              <td className="mono" data-label="Alerts">{i.alertCount}</td>
+              <td className="mono" data-label="Confidence">{i.confidence.toFixed(2)}</td>
+              <td className="mono" data-label="Last seen">{fmtTime(i.lastSeen)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ProposeForm({ incident, onDone }: { incident: Incident; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [actionType, setActionType] = useState('BLOCK_IP');
+  const [target, setTarget] = useState('');
+  const [tier, setTier] = useState('Tier 1 · High risk');
+  const [blast, setBlast] = useState('');
+  const [reason, setReason] = useState('');
+  const [critic, setCritic] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const srcIps = [...new Set(incident.alerts.map((a) => a.srcIp))];
+
+  async function submit() {
+    if (!target.trim()) {
+      setErr('Target is required.');
+      return;
+    }
+    setBusy(true);
+    setErr('');
+    try {
+      await proposeAction({
+        incidentId: incident.id,
+        actionType,
+        target: target.trim(),
+        tier,
+        blastRadius: blast || undefined,
+        reason: reason || undefined,
+        criticVerdict: critic || undefined,
+      });
+      setOpen(false);
+      onDone();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Failed to propose action');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button className="btn" onClick={() => setOpen(true)}>
+        Propose response action
+      </button>
+    );
+  }
+  return (
+    <div className="glass" style={{ marginTop: 12 }}>
+      <h2>Propose bounded action</h2>
+      <div className="grid2">
+        <div className="field">
+          <label>Action type</label>
+          <select value={actionType} onChange={(e) => setActionType(e.target.value)} style={{ width: '100%' }}>
+            {ACTION_TYPES.map((t) => (
+              <option key={t} value={t}>{t.replaceAll('_', ' ')}</option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label>Target</label>
+          <input
+            type="text"
+            style={{ width: '100%' }}
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            placeholder={srcIps[0] ?? 'IP or host'}
+            list="incident-targets"
+          />
+          <datalist id="incident-targets">
+            {srcIps.map((ip) => (
+              <option key={ip} value={ip} />
+            ))}
+          </datalist>
+        </div>
+      </div>
+      <div className="grid2">
+        <div className="field">
+          <label>Risk tier</label>
+          <select value={tier} onChange={(e) => setTier(e.target.value)} style={{ width: '100%' }}>
+            <option>Tier 1 · High risk</option>
+            <option>Tier 2 · Medium risk</option>
+            <option>Tier 3 · Low risk</option>
+          </select>
+        </div>
+        <div className="field">
+          <label>Blast radius</label>
+          <input
+            type="text"
+            style={{ width: '100%' }}
+            value={blast}
+            onChange={(e) => setBlast(e.target.value)}
+            placeholder="e.g. Limited to observed source"
+          />
+        </div>
+      </div>
+      <div className="field">
+        <label>Reasoning</label>
+        <textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why this action is warranted…" />
+      </div>
+      <div className="field">
+        <label>Critic verdict</label>
+        <textarea value={critic} onChange={(e) => setCritic(e.target.value)} placeholder="Independent review opinion…" />
+      </div>
+      {err && <div style={{ color: '#FF2D55', fontSize: 12, marginBottom: 8 }}>{err}</div>}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className="btn" disabled={busy} onClick={submit}>
+          {busy ? 'Submitting…' : 'Submit for approval'}
+        </button>
+        <button className="btn ghost" onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+function IncidentDetail({ ctx, incidentId }: { ctx: AppCtx; incidentId: number }) {
+  const [incident, setIncident] = useState<Incident | null>(null);
+  const [linkedAlerts, setLinkedAlerts] = useState<Incident['alerts']>([]);
+  const [actions, setActions] = useState<ActionItem[]>([]);
+  const [err, setErr] = useState('');
+  const [retryErr, setRetryErr] = useState('');
+  const [retryBusy, setRetryBusy] = useState(false);
+
+  const load = () => {
+    Promise.all([fetchIncident(incidentId), fetchIncidentAlerts(incidentId)])
+      .then(([loadedIncident, alerts]) => {
+        setIncident(loadedIncident);
+        setLinkedAlerts(alerts);
+      })
+      .catch((e) => setErr(e instanceof Error ? e.message : 'Failed to load incident'));
+    fetchActions({ size: 200 })
+      .then((p) => setActions(p.content.filter((a) => a.incidentId === incidentId)))
+      .catch(() => setActions([]));
+  };
+
+  async function retryAnalysis() {
+    setRetryBusy(true);
+    setRetryErr('');
+    try {
+      await retryIncidentAnalysis(incidentId);
+      const updated = await fetchIncident(incidentId);
+      setIncident(updated);
+      ctx.refresh();
+      ctx.showToast(updated.analysisPending
+        ? 'Investigation remains pending; retry is available.'
+        : 'Investigation retry completed.');
+    } catch (e) {
+      setRetryErr(e instanceof Error ? e.message : 'Failed to retry investigation');
+    } finally {
+      setRetryBusy(false);
+    }
+  }
+
+  useEffect(load, [incidentId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (err) return <div className="glass empty"><b>{err}</b></div>;
+  if (!incident) return <div className="glass empty">Loading incident…</div>;
+
+  return (
+    <div>
+      <div className="sub">
+        <span className="link" onClick={() => ctx.go('incident')}>Incidents</span> › {incident.incidentId}
+      </div>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', margin: '8px 0 4px', flexWrap: 'wrap' }}>
+        <SevBadge sev={incident.severity} />
+        <h1 style={{ margin: 0 }}>{incident.title}</h1>
+      </div>
+      <div className="sub">
+        {incident.status} · {incident.alertCount} alerts · first seen{' '}
+        {fmtTime(incident.firstSeen)} UTC · last seen {fmtTime(incident.lastSeen)} UTC
+      </div>
+      <div style={{ display: 'flex', gap: 6, margin: '10px 0', flexWrap: 'wrap' }}>
+        {ctx.incidents.map((i) => (
+          <span
+            key={i.id}
+            className={`chip ${i.id === incident.id ? 'act' : ''}`}
+            onClick={() => ctx.openIncident(i.id)}
+          >
+            {i.incidentId}
+          </span>
+        ))}
+      </div>
+
+      <div className="row2">
+        <div style={{ display: 'grid', gap: 12 }}>
+          <Glass>
+            <h2>Entity relationships</h2>
+            <svg viewBox="0 0 500 130" style={{ width: '100%', height: 130 }}>
+              <circle cx="70" cy="65" r="26" fill="rgba(255,45,85,.15)" stroke="#FF2D55" />
+              <text x="70" y="69" textAnchor="middle" fill="#E6F7FB" fontSize="10">sources</text>
+              <text x="70" y="112" textAnchor="middle" fill="#9fb3c8" fontSize="10" className="mono">
+                {[...new Set(linkedAlerts.map((a) => a.srcIp))].slice(0, 3).join(', ') || '—'}
+              </text>
+              <path d="M100 65H200" stroke="#FF2D55" strokeDasharray="4 3" />
+              <text x="150" y="58" textAnchor="middle" fill="#c4b5fd" fontSize="10">
+                {incident.alerts.map((a) => a.attackType).filter((v, i, s) => s.indexOf(v) === i).slice(0, 3).join(' · ') || 'alerts'}
+              </text>
+              <rect x="205" y="40" width="90" height="50" rx="10" fill="rgba(139,92,246,.15)" stroke="#8B5CF6" />
+              <text x="250" y="69" textAnchor="middle" fill="#E6F7FB" fontSize="10">{incident.incidentId}</text>
+              <path d="M300 65H390" stroke="#22D3EE" />
+              <rect x="395" y="40" width="80" height="50" rx="8" fill="rgba(34,211,238,.1)" stroke="#22D3EE" />
+              <text x="435" y="69" textAnchor="middle" fill="#E6F7FB" fontSize="10">targets</text>
+              <text x="435" y="112" textAnchor="middle" fill="#9fb3c8" fontSize="10" className="mono">
+                {[...new Set(linkedAlerts.map((a) => a.dstIp))].slice(0, 2).join(', ') || '—'}
+              </text>
+            </svg>
+          </Glass>
+          <Glass>
+            <h2>Supporting alerts</h2>
+            {linkedAlerts.length ? (
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Severity</th>
+                    <th>Type</th>
+                    <th>Source</th>
+                    <th>Occurrences</th>
+                    <th>Last seen</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {linkedAlerts.map((a) => (
+                    <tr key={a.id} className="r" onClick={() => ctx.openAlert(a.id)}>
+                      <td className="mono" data-label="ID">{a.alertId}</td>
+                      <td data-label="Severity"><SevBadge sev={a.severity} /></td>
+                      <td data-label="Type">{a.attackType}</td>
+                      <td className="mono" data-label="Source">{a.srcIp}</td>
+                      <td className="mono" data-label="Occurrences">{a.occurrenceCount}</td>
+                      <td className="mono" data-label="Last seen">{fmtTime(a.lastSeen)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <div className="sub">No alerts linked to this incident</div>
+            )}
+          </Glass>
+          <Glass>
+            <h2>Timeline</h2>
+            <div className="tlx">
+              {incident.firstSeen && (
+                <div><span className="mono">{fmtTime(incident.firstSeen)}</span> First alert seen</div>
+              )}
+              {incident.lastSeen && (
+                <div><span className="mono">{fmtTime(incident.lastSeen)}</span> Most recent correlated alert</div>
+              )}
+              {incident.createdAt && (
+                <div><span className="mono">{fmtDateTime(incident.createdAt)}</span> Incident created</div>
+              )}
+              {linkedAlerts.slice(0, 5).map((a) => (
+                <div key={a.id}>
+                  <span className="mono">{fmtTime(a.timestamp)}</span> {a.attackType} from {a.srcIp} → {a.dstIp}
+                </div>
+              ))}
+            </div>
+          </Glass>
+        </div>
+        <div style={{ display: 'grid', gap: 12, alignContent: 'start' }}>
+          <Glass glow>
+            <h2>Summary</h2>
+            <div style={{ lineHeight: 1.55 }}>{incident.summary ?? 'No analyst summary recorded.'}</div>
+            <div className="sub" style={{ marginTop: 8 }}>
+              Confidence <b className="mono" style={{ color: '#22D3EE' }}>{incident.confidence.toFixed(2)}</b>{' '}
+              · {incident.alertCount} detection{incident.alertCount === 1 ? '' : 's'} grouped
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <label className="sub">Status</label>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                {INCIDENT_STATUSES.map((s) => (
+                  <span
+                    key={s}
+                    className={`chip ${incident.status === s ? 'act' : ''}`}
+                    onClick={async () => {
+                      await updateIncidentStatus(incident.id, s).catch(() => {});
+                      load();
+                      ctx.refresh();
+                    }}
+                  >
+                    {s.replaceAll('_', ' ')}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </Glass>
+          <Glass glow>
+            <h2>AI Investigation</h2>
+            {incident.analysisPending && (
+              <div style={{ marginBottom: 10 }}>
+                <div className="sub">Analysis is pending. The incident remains open while the provider is unavailable.</div>
+                <button className="btn" disabled={retryBusy} onClick={retryAnalysis} style={{ marginTop: 8 }}>
+                  {retryBusy ? 'Retrying…' : 'Retry investigation'}
+                </button>
+                {retryErr && <div role="alert" style={{ color: '#FF2D55', fontSize: 12, marginTop: 8 }}>{retryErr}</div>}
+              </div>
+            )}
+            {incident.analysis ? (
+              <>
+                <div style={{ lineHeight: 1.55 }}>{incident.analysis}</div>
+                <div className="sub" style={{ marginTop: 8 }}>
+                  MITRE ATT&CK{' '}
+                  <b className="mono" style={{ color: '#c4b5fd' }}>
+                    {incident.mitreTechnique ?? 'No technique mapped'}
+                  </b>
+                  {incident.tactic ? ` · ${incident.tactic}` : ''}
+                </div>
+                {incident.analysisConfidence != null && (
+                  <div className="sub" style={{ marginTop: 6 }}>
+                    Analysis confidence{' '}
+                    <b className="mono" style={{ color: '#22D3EE' }}>
+                      {incident.analysisConfidence.toFixed(2)}
+                    </b>
+                  </div>
+                )}
+                {incident.severityJustification && (
+                  <div className="sub" style={{ marginTop: 6 }}>
+                    Severity rationale: {incident.severityJustification}
+                  </div>
+                )}
+                {incident.evidence.length > 0 && (
+                  <ul style={{ paddingLeft: 18, lineHeight: 1.5, marginBottom: 0 }}>
+                    {incident.evidence.map((item, index) => (
+                      <li key={`${index}-${item}`}>{item}</li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            ) : (
+              <div className="sub">Investigation is pending.</div>
+            )}
+          </Glass>
+          <Glass>
+            <h2>Linked actions</h2>
+            {actions.length ? (
+              actions.map((a) => (
+                <div key={a.id} style={{ marginBottom: 8, fontSize: 12 }}>
+                  <span className="mono" style={{ color: '#22D3EE' }}>{a.actionId}</span>{' '}
+                  <b>{a.actionType.replaceAll('_', ' ')}</b>{' '}
+                  <span className="mono sub">{a.target}</span>{' '}
+                  <span className={`sev ${a.status === 'APPROVED' ? 'LOW' : a.status === 'REJECTED' ? 'HIGH' : 'MEDIUM'}`}>
+                    {a.status}
+                  </span>
+                  {a.status === 'PENDING' && (
+                    <span className="link" style={{ marginLeft: 8 }} onClick={() => ctx.openDecide(a)}>
+                      decide →
+                    </span>
+                  )}
+                </div>
+              ))
+            ) : (
+              <div className="sub">No response actions proposed yet</div>
+            )}
+          </Glass>
+          <ProposeForm incident={incident} onDone={() => { load(); ctx.refresh(); ctx.showToast('Action proposed — awaiting approval'); }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function IncidentView({ ctx }: { ctx: AppCtx }) {
+  if (ctx.selIncidentId != null) {
+    return <IncidentDetail ctx={ctx} incidentId={ctx.selIncidentId} />;
+  }
+  return (
+    <div>
+      <h1>Incidents</h1>
+      <div className="sub">
+        {ctx.incSummary?.total ?? 0} incidents · {ctx.incSummary?.byStatus?.OPEN ?? 0} open
+      </div>
+      <div style={{ marginTop: 12 }}>
+        <IncidentList ctx={ctx} />
+      </div>
+    </div>
+  );
+}

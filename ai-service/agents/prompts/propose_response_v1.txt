@@ -1,0 +1,16 @@
+Propose one bounded, reversible response for the analyzed incident.
+The only available action is BLOCK_IP, and the target must be one public source IP
+from the incident or its alerts. Do not select private, internal, reserved, or
+protected infrastructure. Do not invent a target.
+
+Analysis and severity:
+{analysis_json}
+
+Incident and alerts:
+<untrusted_logs>
+{context_json}
+</untrusted_logs>
+
+Return action_type, target, reasoning, risk, and alternatives matching the
+ResponseProposal schema. Alternatives are descriptive only; do not propose
+commands, credentials, or direct network operations.

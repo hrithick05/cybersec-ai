@@ -1,0 +1,115 @@
+package com.aegismesh.backend.security;
+
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import java.util.List;
+
+@Configuration
+@EnableWebSecurity
+public class SecurityConfig {
+
+    private final JwtAuthenticationFilter jwtFilter;
+    private final ServiceTokenAuthenticationFilter serviceTokenFilter;
+    private final CorrelationIdFilter correlationIdFilter;
+
+    public SecurityConfig(
+            JwtAuthenticationFilter jwtFilter,
+            ServiceTokenAuthenticationFilter serviceTokenFilter,
+            CorrelationIdFilter correlationIdFilter
+    ) {
+        this.jwtFilter = jwtFilter;
+        this.serviceTokenFilter = serviceTokenFilter;
+        this.correlationIdFilter = correlationIdFilter;
+    }
+
+    @Bean
+    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+        http
+                .csrf(csrf -> csrf.disable())
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .headers(headers -> headers
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(
+                                "default-src 'self'; object-src 'none'; base-uri 'self'; "
+                                        + "frame-ancestors 'self'; script-src 'self'; "
+                                        + "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                                        + "font-src 'self' data:; connect-src 'self' ws: wss:"))
+                        .httpStrictTransportSecurity(hsts -> hsts
+                                .includeSubDomains(true)
+                                .maxAgeInSeconds(31_536_000))
+                        .frameOptions(frame -> frame.sameOrigin()))
+                .sessionManagement(sm -> sm.sessionCreationPolicy(
+                        SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/ws/**").permitAll()
+                        .requestMatchers("/actuator/health", "/error").permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/incidents/*", "/api/incidents/*/alerts",
+                                "/api/alerts", "/api/alerts/*", "/api/ip-history/*")
+                        .hasAnyRole("USER", "ANALYST", "ADMIN", "SERVICE")
+                        .requestMatchers(HttpMethod.GET, "/api/reports", "/api/reports/**")
+                        .hasAnyRole("USER", "ANALYST", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/reports")
+                        .hasRole("SERVICE")
+                        .requestMatchers("/api/admin/**")
+                        .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/incidents/*/status")
+                        .hasAnyRole("USER", "SERVICE")
+                        .requestMatchers(HttpMethod.PUT, "/api/incidents/*/analysis")
+                        .hasRole("SERVICE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/incidents/*/analysis-pending")
+                        .hasRole("SERVICE")
+                        .requestMatchers(HttpMethod.POST, "/api/incidents/*/analysis/retry")
+                        .hasAnyRole("ANALYST", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/blocked-ips/simulated")
+                        .hasRole("SERVICE")
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/approvals", "/api/actions", "/api/actions/**",
+                                "/api/blocked-ips", "/api/audit-logs")
+                        .hasAnyRole("ANALYST", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/approvals/*/decision")
+                        .hasAnyRole("ANALYST", "ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/actions/*/decision")
+                        .hasAnyRole("ANALYST", "ADMIN")
+                        .anyRequest().hasAnyRole("USER", "ANALYST", "ADMIN"))
+                .exceptionHandling(eh -> eh
+                        .authenticationEntryPoint((req, res, ex) ->
+                                res.sendError(HttpServletResponse.SC_UNAUTHORIZED,
+                                        "Authentication required"))
+                        .accessDeniedHandler((req, res, ex) ->
+                                res.sendError(HttpServletResponse.SC_FORBIDDEN)))
+                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(serviceTokenFilter, JwtAuthenticationFilter.class)
+                .addFilterBefore(correlationIdFilter, ServiceTokenAuthenticationFilter.class);
+        return http.build();
+    }
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration config = new CorsConfiguration();
+        config.setAllowedOriginPatterns(List.of("*"));
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "OPTIONS"));
+        config.setAllowedHeaders(List.of("*"));
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", config);
+        return source;
+    }
+}

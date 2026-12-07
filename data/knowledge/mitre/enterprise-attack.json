@@ -1,0 +1,194 @@
+{
+  "name": "MITRE ATT&CK Enterprise curated starter subset",
+  "format": "aegismesh-techniques-v1",
+  "techniques": [
+    {
+      "id": "T1110",
+      "name": "Brute Force",
+      "tactic": "Credential Access",
+      "description": "An adversary repeatedly attempts to authenticate by guessing passwords, reusing known credentials, or trying common secrets. Activity can target one account or many accounts and may use SSH, VPN, web, or other remote login services. Many failed SSH logins from one IP are a common signal, but distributed attempts and low-and-slow behavior also occur.",
+      "detection": "Correlate failed authentication events by source IP, account, service, and time window. Look for bursts of failed SSH logins, repeated failures followed by success, password spraying across many users, and attempts against dormant accounts. Compare activity with expected users, access locations, and approved testing.",
+      "mitigations": [
+        "Enforce multi-factor authentication on remote access and privileged accounts.",
+        "Use rate limits, progressive delays, and lockout controls that resist denial-of-service abuse.",
+        "Use long unique passwords and screen new passwords against known compromised values."
+      ]
+    },
+    {
+      "id": "T1110.001",
+      "name": "Password Guessing",
+      "tactic": "Credential Access",
+      "description": "An adversary tries candidate passwords against one or a small number of accounts. Candidate values may be common defaults, organization-specific terms, or values derived from public information.",
+      "detection": "Group authentication failures by account and source over short and long windows. Look for sequential candidate passwords, repeated attempts against a single user, and an eventual successful login from the same source.",
+      "mitigations": [
+        "Require multi-factor authentication and unique passwords.",
+        "Apply progressive delays and alert on repeated failures without exposing account existence."
+      ]
+    },
+    {
+      "id": "T1110.003",
+      "name": "Password Spraying",
+      "tactic": "Credential Access",
+      "description": "An adversary tries a small number of likely passwords against many accounts to avoid per-account lockouts. Attempts may be spaced out or distributed across source addresses.",
+      "detection": "Correlate one or a few password-failure patterns across many usernames, source networks, and authentication services. Include identity-provider and VPN logs so distributed attempts are not hidden by per-host thresholds.",
+      "mitigations": [
+        "Require phishing-resistant or multi-factor authentication where possible.",
+        "Apply identity-provider rate controls and monitor failures across accounts and source networks."
+      ]
+    },
+    {
+      "id": "T1110.004",
+      "name": "Credential Stuffing",
+      "tactic": "Credential Access",
+      "description": "An adversary automates login attempts using username and password pairs exposed in unrelated data breaches. Reused credentials can produce successful logins even when the target service has not been directly compromised.",
+      "detection": "Look for high-volume logins with many distinct accounts, unfamiliar device or network attributes, automation-like timing, and success rates that differ from normal behavior. Correlate with breach-notification and identity-risk signals.",
+      "mitigations": [
+        "Require multi-factor authentication and screen passwords against compromised-password lists.",
+        "Use bot controls and risk-based authentication without relying on a single source-IP threshold."
+      ]
+    },
+    {
+      "id": "T1078",
+      "name": "Valid Accounts",
+      "tactic": "Initial Access, Persistence, Privilege Escalation, Defense Evasion",
+      "description": "An adversary uses legitimate credentials to access systems or services. Credentials can be stolen, guessed, purchased, or misused by an insider, making the activity resemble normal user behavior.",
+      "detection": "Review unusual login times, new devices, unfamiliar networks, impossible travel, privilege changes, and access inconsistent with the account's role. Correlate sign-in events with endpoint, VPN, and application audit data.",
+      "mitigations": [
+        "Enforce multi-factor authentication and least privilege.",
+        "Review privileged accounts, disable stale identities, and alert on risky sign-in patterns."
+      ]
+    },
+    {
+      "id": "T1021.004",
+      "name": "SSH",
+      "tactic": "Lateral Movement",
+      "description": "An adversary uses Secure Shell (SSH) to access another system remotely, potentially moving laterally with valid credentials or keys. SSH is commonly used for administration, so source host, account, and timing are important context.",
+      "detection": "Correlate SSH authentication successes and failures with source and destination hosts, account ownership, key changes, and subsequent commands or file transfers. Identify new host-to-host paths and access outside approved maintenance windows.",
+      "mitigations": [
+        "Restrict SSH exposure to approved management networks and identities.",
+        "Use strong key management, multi-factor authentication, and audited administrative access."
+      ]
+    },
+    {
+      "id": "T1046",
+      "name": "Network Service Discovery",
+      "tactic": "Discovery",
+      "description": "An adversary probes systems to identify listening network services and reachable ports. Broad or rapid connection attempts can reveal service banners, exposed administration interfaces, and internal network layout.",
+      "detection": "Look for one source contacting many destination ports or hosts, unusually high connection failures, and sequential or randomized probes. Compare events with approved scanners and asset-management records.",
+      "mitigations": [
+        "Limit inbound and east-west connectivity to required services.",
+        "Maintain asset inventory and alert on unexpected service exposure."
+      ]
+    },
+    {
+      "id": "T1595",
+      "name": "Active Scanning",
+      "tactic": "Reconnaissance",
+      "description": "An adversary actively probes externally reachable systems to discover hosts, services, or weaknesses before attempting access. Scanning may be broad, targeted, or spread over time.",
+      "detection": "Correlate connection attempts across public addresses, ports, request paths, and scanner fingerprints. Distinguish authorized testing from unapproved activity using schedules and source ownership.",
+      "mitigations": [
+        "Minimize exposed services and publish only necessary endpoints.",
+        "Use edge monitoring and keep internet-facing assets inventoried and patched."
+      ]
+    },
+    {
+      "id": "T1595.002",
+      "name": "Vulnerability Scanning",
+      "tactic": "Reconnaissance",
+      "description": "An adversary scans systems for known software weaknesses or vulnerable configurations that could support later exploitation. Probes may use recognizable paths, protocol negotiation, or version checks.",
+      "detection": "Inspect repeated requests for known vulnerability checks, unusual protocol probes, and broad target coverage. Correlate web, firewall, and host telemetry with vulnerability management and approved scanning schedules.",
+      "mitigations": [
+        "Patch exposed services based on risk and maintain a verified vulnerability inventory.",
+        "Use protective filtering and detection while avoiding disruption to legitimate scanning."
+      ]
+    },
+    {
+      "id": "T1498",
+      "name": "Network Denial of Service",
+      "tactic": "Impact",
+      "description": "An adversary degrades or prevents availability by overwhelming network capacity or service resources. Traffic can target a single service or multiple network paths and may use distributed sources.",
+      "detection": "Compare packet, connection, and request rates with service baselines. Identify affected destinations, protocol mix, geographic distribution, upstream saturation, and changes in error or latency rates.",
+      "mitigations": [
+        "Use upstream DDoS protection, capacity planning, and resilient network design.",
+        "Apply carefully scoped rate controls and preserve service health telemetry."
+      ]
+    },
+    {
+      "id": "T1498.001",
+      "name": "Direct Network Flood",
+      "tactic": "Impact",
+      "description": "An adversary sends a high volume of network traffic directly toward a target to consume bandwidth, connection state, or packet-processing capacity.",
+      "detection": "Look for abnormal packet or connection rates, protocol-specific floods, repeated source patterns, and network saturation. Compare edge, host, and upstream measurements to identify where capacity is exhausted.",
+      "mitigations": [
+        "Coordinate with upstream providers and use managed DDoS scrubbing when available.",
+        "Apply validated, bounded filtering and rate controls that protect legitimate traffic."
+      ]
+    },
+    {
+      "id": "T1190",
+      "name": "Exploit Public-Facing Application",
+      "tactic": "Initial Access",
+      "description": "An adversary exploits a weakness in an internet-facing application or service to gain access. Injection flaws, including SQL injection, can expose or alter application data when untrusted input is incorporated into queries.",
+      "detection": "Correlate suspicious parameters and payload patterns with web application firewall events, application errors, database audit logs, and unexpected data access. Preserve request identifiers and verify whether a request reached the vulnerable code path.",
+      "mitigations": [
+        "Use parameterized queries, input validation, and secure code review.",
+        "Patch public-facing components and apply narrowly scoped protective rules while fixing the root cause."
+      ]
+    },
+    {
+      "id": "T1071.001",
+      "name": "Web Protocols",
+      "tactic": "Command and Control",
+      "description": "An adversary communicates with compromised systems through common web protocols such as HTTP or HTTPS. Web traffic can blend into normal activity, so destination reputation, process context, and timing are useful signals.",
+      "detection": "Look for periodic outbound requests, unusual user agents, rare destinations, unexpected processes initiating web connections, and recurring request or response sizes. Correlate proxy, DNS, endpoint, and TLS metadata.",
+      "mitigations": [
+        "Restrict outbound web access through managed proxies and monitor destination reputation.",
+        "Use endpoint controls and investigate unusual periodic network behavior."
+      ]
+    },
+    {
+      "id": "T1071.004",
+      "name": "DNS",
+      "tactic": "Command and Control",
+      "description": "An adversary uses DNS queries or responses to exchange command-and-control information. Encoded subdomains, unusual record types, or high query volume can distinguish this from ordinary name resolution.",
+      "detection": "Monitor DNS query length, entropy, record types, response patterns, rare domains, and periodicity. Correlate resolver logs with endpoint process and outbound connection telemetry.",
+      "mitigations": [
+        "Use managed recursive resolvers and block known malicious domains.",
+        "Restrict direct external DNS and monitor anomalous query behavior."
+      ]
+    },
+    {
+      "id": "T1041",
+      "name": "Exfiltration Over C2 Channel",
+      "tactic": "Exfiltration",
+      "description": "An adversary transfers collected data through an established command-and-control channel. The transfer may be blended into normal protocol use or staged over time.",
+      "detection": "Correlate unusual outbound volume and timing with endpoint collection activity, process lineage, and known command-and-control destinations. Compare transfer size and destination with normal business use.",
+      "mitigations": [
+        "Apply egress controls and monitor sensitive-data movement.",
+        "Use endpoint detection and restrict access to data stores by role."
+      ]
+    },
+    {
+      "id": "T1048",
+      "name": "Exfiltration Over Alternative Protocol",
+      "tactic": "Exfiltration",
+      "description": "An adversary transfers data using a protocol or service different from the primary command-and-control channel. The protocol may be allowed for legitimate business use, making destination and volume context important.",
+      "detection": "Review abnormal outbound transfers over uncommon protocols, destinations, or accounts. Correlate network flow records with endpoint access to sensitive files and changes in transfer volume.",
+      "mitigations": [
+        "Limit outbound protocols and destinations to approved business requirements.",
+        "Monitor sensitive-data access and egress volume with clear escalation thresholds."
+      ]
+    },
+    {
+      "id": "T1567",
+      "name": "Exfiltration Over Web Service",
+      "tactic": "Exfiltration",
+      "description": "An adversary transfers collected information to a web-based service. The service may also be used legitimately, so account, endpoint, destination, and data-volume context are essential.",
+      "detection": "Look for unusual uploads to cloud storage or file-sharing services, large transfers outside normal hours, and endpoint processes accessing sensitive data before upload.",
+      "mitigations": [
+        "Use approved cloud services, identity controls, and data-loss prevention policies.",
+        "Review unusual uploads and restrict access to sensitive information."
+      ]
+    }
+  ]
+}
