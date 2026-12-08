@@ -246,10 +246,10 @@ New-Item -ItemType Directory -Force -Path $databaseDirectory | Out-Null
 $env:SERVER_PORT = '8080'
 $env:KAFKA_BOOTSTRAP_SERVERS = '127.0.0.1:9092'
 if ([string]::IsNullOrWhiteSpace($env:ADMIN_PASSWORD)) {
-    $env:ADMIN_PASSWORD = 'test-secret-password'
+    throw "Set ADMIN_PASSWORD in the environment before starting the local stack."
 }
 if ([string]::IsNullOrWhiteSpace($env:ANALYST_PASSWORD)) {
-    $env:ANALYST_PASSWORD = 'test-analyst-password'
+    throw "Set ANALYST_PASSWORD in the environment before starting the local stack."
 }
 if ([string]::IsNullOrWhiteSpace($env:ANALYST_USERNAME)) {
     $env:ANALYST_USERNAME = 'analyst'
