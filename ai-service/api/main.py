@@ -53,10 +53,12 @@ def get_investigation_runner() -> InvestigationRunner:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     configure_json_logging()
+    connector_thread = _start_connector_consumer()
     if os.getenv("INVESTIGATION_KAFKA_ENABLED", "false").lower() != "true":
         try:
             yield
         finally:
+            _stop_connector_consumer(connector_thread)
             if _runner is not None:
                 _runner.close()
         return
@@ -81,6 +83,7 @@ async def lifespan(_app: FastAPI):
     finally:
         stop_event.set()
         thread.join(timeout=10)
+        _stop_connector_consumer(connector_thread)
         if _runner is not None:
             if thread.is_alive():
                 logger.warning(
@@ -89,6 +92,58 @@ async def lifespan(_app: FastAPI):
                 )
             else:
                 _runner.close()
+
+
+_connector_thread: threading.Thread | None = None
+_connector_stop: threading.Event | None = None
+
+
+def _start_connector_consumer() -> threading.Thread | None:
+    """Start the Phase 3 connector consumer when enabled; else no-op."""
+    global _connector_thread, _connector_stop
+    if os.getenv("CONNECTOR_KAFKA_ENABLED", "false").lower() != "true":
+        return None
+    from connectors.service import ConnectorConsumer
+
+    topics = tuple(
+        t.strip() for t in os.getenv(
+            "CONNECTOR_TOPICS",
+            "events.network_flow,events.auth_log,events.firewall_alert,"
+            "events.endpoint_event,events.server_log",
+        ).split(",") if t.strip()
+    )
+    stop_event = threading.Event()
+    consumer = ConnectorConsumer(
+        flow_detector=service,
+        topics=topics,
+        alert_topic=os.getenv("KAFKA_ALERT_TOPIC", "alerts.detected"),
+        bootstrap=os.getenv(
+            "KAFKA_BOOTSTRAP_SERVERS", os.getenv("KAFKA_BOOTSTRAP", "localhost:9092")),
+        group_id=os.getenv("KAFKA_CONNECTOR_GROUP", "aegismesh-connectors"),
+        dlq_path=(Path(os.environ["CONNECTOR_DLQ_PATH"])
+                  if os.environ.get("CONNECTOR_DLQ_PATH") else None),
+        stop_event=stop_event,
+    )
+    _connector_stop = stop_event
+    thread = threading.Thread(
+        target=consumer.run, name="security-connector-consumer", daemon=True)
+    thread.start()
+    _connector_thread = thread
+    logger.info("Connector consumer started topics=%s", topics)
+    return thread
+
+
+def _stop_connector_consumer(thread: threading.Thread | None) -> None:
+    global _connector_thread, _connector_stop
+    if thread is None:
+        return
+    if _connector_stop is not None:
+        _connector_stop.set()
+    thread.join(timeout=10)
+    if thread.is_alive():
+        logger.warning("Connector consumer did not stop in time")
+    _connector_thread = None
+    _connector_stop = None
 
 
 class InvestigationRequest(BaseModel):
@@ -288,7 +343,15 @@ def models() -> dict[str, Any]:
 
 
 @app.get("/coverage")
-def coverage() -> dict[str, Any]:
+def coverage(tenant: str | None = None) -> dict[str, Any]:
+    from agents.tenancy import normalize_tenant
+
+    tenant_slug = None
+    if tenant:
+        try:
+            tenant_slug = normalize_tenant(tenant)
+        except ValueError:
+            tenant_slug = None
     technique_metadata: dict[str, dict[str, str]] = {}
     if _MITRE_PATH.is_file():
         mitre_data = json.loads(_MITRE_PATH.read_text(encoding="utf-8"))
@@ -311,11 +374,17 @@ def coverage() -> dict[str, Any]:
         attack_ids = rule.get("attack_ids", [])
         if not isinstance(attack_ids, list):
             attack_ids = []
+        enabled = bool(rule.get("enabled", False))
+        overrides = rule.get("tenant_overrides")
+        if tenant_slug and isinstance(overrides, dict):
+            enabled = enabled and bool(overrides.get(tenant_slug, True))
         rules.append({
             "id": str(rule.get("id", path.stem)),
             "name": str(rule.get("name", path.stem)),
             "threat_class": str(rule.get("threat_class", "unknown")),
-            "enabled": bool(rule.get("enabled", False)),
+            "engine": str(rule.get("engine", "threshold")),
+            "event_class": str(rule.get("event_class", "-")),
+            "enabled": enabled,
             "attack_ids": [str(item) for item in attack_ids if isinstance(item, str)],
         })
 
@@ -341,6 +410,7 @@ def coverage() -> dict[str, Any]:
         "technique_count": len(covered_ids),
         "techniques": techniques,
         "rules": rules,
+        "tenant": tenant_slug,
     }
 
 

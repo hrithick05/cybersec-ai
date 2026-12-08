@@ -1,0 +1,3 @@
+{"timestamp":"2026-12-06T10:00:00Z","level":"INFO","host":"app-01","service":"payments","message":"payment batch started"}
+{"timestamp":"2026-12-06T10:00:05Z","level":"ERROR","host":"app-01","service":"payments","message":"db connection refused 10.0.0.30:5432"}
+Dec  6 10:01:00 app-01 cron[88]: (root) CMD (run-parts /etc/cron.hourly)

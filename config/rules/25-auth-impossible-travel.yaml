@@ -1,0 +1,18 @@
+rule:
+  id: AUTH-003
+  version: 1
+  name: Impossible travel detection (auth.log)
+  threat_class: impossible_travel
+  attack_ids: ["T1078"]
+  event_types: [auth_log, endpoint_event]
+  engine: auth_stateful
+  event_class: all
+  alert_type: "Impossible Travel"
+  severity: HIGH
+  confidence: 0.75
+  enabled: true
+  tenant_overrides: {}
+  params:
+    max_distance_km: 500
+    max_hours: 3
+  false_positive_notes: VPN egress and anycast IPs can distort geo; GeoIP is a local stub, not authoritative.

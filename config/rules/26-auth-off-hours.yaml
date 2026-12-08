@@ -1,0 +1,19 @@
+rule:
+  id: AUTH-004
+  version: 1
+  name: Off-hours login detection (auth.log)
+  threat_class: off_hours_login
+  attack_ids: ["T1078"]
+  event_types: [auth_log, endpoint_event]
+  engine: auth_stateful
+  event_class: all
+  alert_type: "Off-Hours Login"
+  severity: MEDIUM
+  confidence: 0.6
+  enabled: true
+  tenant_overrides: {}
+  params:
+    start_hour_utc: 6
+    end_hour_utc: 22
+    cooldown_seconds: 3600
+  false_positive_notes: Shift workers and automated jobs; tune hours per tenant.

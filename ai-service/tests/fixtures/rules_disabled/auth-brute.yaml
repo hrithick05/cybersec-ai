@@ -1,0 +1,13 @@
+rule:
+  id: AUTH-T
+  name: test brute
+  threat_class: brute_force
+  attack_ids: ["T1110"]
+  engine: auth_stateful
+  event_class: all
+  alert_type: "Brute Force Login"
+  severity: HIGH
+  confidence: 0.9
+  enabled: true
+  tenant_overrides: {acme: false}
+  params: {window_seconds: 300, threshold: 2}

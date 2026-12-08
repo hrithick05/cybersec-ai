@@ -1,0 +1,2 @@
+{"timestamp":"2026-12-06T10:05:12.345Z","event_type":"alert","src_ip":"185.220.101.44","dest_ip":"10.0.0.10","proto":"TCP","alert":{"signature_id":2027863,"signature":"ET MALWARE Mirai Variant User-Agent Outbound","category":"A Network Trojan was detected","severity":1}}
+{"timestamp":"2026-12-06T10:05:40.100Z","event_type":"alert","src_ip":"10.0.0.10","dest_ip":"185.220.101.44","proto":"TCP","alert":{"signature_id":2001219,"signature":"ET SCAN Nmap Scripting Engine User-Agent Detected","category":"Attempted Information Leak","severity":2}}

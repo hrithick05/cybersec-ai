@@ -1,0 +1,52 @@
+[
+  {
+    "Event": {
+      "System": {
+        "EventID": 4625,
+        "TimeCreated": {"SystemTime": "2026-12-06T11:00:01.000Z"},
+        "Computer": "WS-1042.corp.local"
+      },
+      "EventData": {
+        "Data": [
+          {"Name": "SubjectUserSid", "Value": "S-1-5-18"},
+          {"Name": "TargetUserName", "Value": "administrator"},
+          {"Name": "IpAddress", "Value": "185.220.101.44"},
+          {"Name": "LogonType", "Value": "3"},
+          {"Name": "SubStatus", "Value": "0xC000006A"}
+        ]
+      }
+    }
+  },
+  {
+    "Event": {
+      "System": {
+        "EventID": 4624,
+        "TimeCreated": {"SystemTime": "2026-12-06T09:15:00.000Z"},
+        "Computer": "WS-1042.corp.local"
+      },
+      "EventData": {
+        "Data": [
+          {"Name": "TargetUserName", "Value": "jdoe"},
+          {"Name": "IpAddress", "Value": "8.8.8.8"},
+          {"Name": "LogonType", "Value": "10"}
+        ]
+      }
+    }
+  },
+  {
+    "Event": {
+      "System": {
+        "EventID": 4688,
+        "TimeCreated": {"SystemTime": "2026-12-06T11:20:00.000Z"},
+        "Computer": "WS-1042.corp.local"
+      },
+      "EventData": {
+        "Data": [
+          {"Name": "SubjectUserName", "Value": "jdoe"},
+          {"Name": "NewProcessName", "Value": "C:\\Windows\\System32\\cmd.exe"},
+          {"Name": "CommandLine", "Value": "cmd.exe /c whoami"}
+        ]
+      }
+    }
+  }
+]

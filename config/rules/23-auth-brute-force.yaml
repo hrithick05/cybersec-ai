@@ -1,0 +1,18 @@
+rule:
+  id: AUTH-001
+  version: 1
+  name: SSH brute force detection (auth.log)
+  threat_class: brute_force
+  attack_ids: ["T1110"]
+  event_types: [auth_log, endpoint_event]
+  engine: auth_stateful
+  event_class: all
+  alert_type: "Brute Force Login"
+  severity: HIGH
+  confidence: 0.85
+  enabled: true
+  tenant_overrides: {}
+  params:
+    window_seconds: 300
+    threshold: 5
+  false_positive_notes: Shared NATs and monitoring probes can trip this; tune threshold per tenant.

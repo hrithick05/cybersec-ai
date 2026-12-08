@@ -1,0 +1,4 @@
+timestamp,src_ip,dst_ip,action,protocol,dst_port,reason
+2026-12-06T10:00:01Z,185.220.101.44,10.0.0.10,deny,tcp,445,ET MALWARE Known sinkhole
+2026-12-06T10:00:05Z,192.168.1.5,93.184.216.34,allow,tcp,443,web-browsing
+2026-12-06T10:01:00Z,45.155.204.10,10.0.0.20,drop,udp,53,ET DNS Known bad domain
