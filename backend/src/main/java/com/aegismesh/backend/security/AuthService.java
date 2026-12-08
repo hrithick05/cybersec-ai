@@ -18,6 +18,7 @@ public class AuthService {
             Pattern.compile("^[a-z][a-z0-9._-]{2,63}$");
 
     private final AppUserRepository users;
+    private final com.aegismesh.backend.tenant.OrganizationRepository organizations;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final String dummyPasswordHash;
@@ -26,6 +27,7 @@ public class AuthService {
 
     public AuthService(
             AppUserRepository users,
+            com.aegismesh.backend.tenant.OrganizationRepository organizations,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
             @Value("${app.auth.max-failed-attempts:5}") int maxFailedAttempts,
@@ -35,6 +37,7 @@ public class AuthService {
             throw new IllegalArgumentException("Account lockout settings must be positive");
         }
         this.users = users;
+        this.organizations = organizations;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.maxFailedAttempts = maxFailedAttempts;
@@ -65,7 +68,13 @@ public class AuthService {
         }
         user.clearFailedLogins();
         String role = user.getRole().name();
-        return new LoginResult(true, jwtService.generateToken(user.getUsername(), role), role);
+        String tenantId = user.getTenantId();
+        String tenantName = organizations.findBySlug(tenantId)
+                .map(com.aegismesh.backend.tenant.Organization::getName)
+                .orElse(tenantId);
+        return new LoginResult(true,
+                jwtService.generateToken(user.getUsername(), role, tenantId),
+                role, tenantId, tenantName);
     }
 
     @Transactional
@@ -78,25 +87,46 @@ public class AuthService {
         if (!USERNAME_PATTERN.matcher(normalized).matches()) {
             throw new IllegalStateException("Configured bootstrap username is invalid");
         }
+        String tenantId = com.aegismesh.backend.tenant.TenantContext.get();
+        ensureOrganization(tenantId);
         if (users.findByUsername(normalized).isEmpty()) {
             users.save(new AppUser(
                     normalized,
                     passwordEncoder.encode(password),
-                    role
+                    role,
+                    tenantId
             ));
         }
     }
 
+    private void ensureOrganization(String slug) {
+        if (!organizations.existsBySlug(slug)) {
+            organizations.save(new com.aegismesh.backend.tenant.Organization(
+                    slug, slug.equals(com.aegismesh.backend.tenant.Organization.DEFAULT_SLUG)
+                            ? "Default Organization" : slug));
+        }
+    }
+
     @Transactional(readOnly = true)
-    public List<UserResponse> listUsers() {
+    public List<UserResponse> listUsers(String callerTenant, boolean platformWide) {
         return users.findAll().stream()
+                .filter(user -> platformWide
+                        || user.getTenantId().equals(callerTenant))
                 .sorted((left, right) -> left.getUsername().compareTo(right.getUsername()))
                 .map(UserResponse::from)
                 .toList();
     }
 
+    /** Backward-compatible overload: creates the user in the default tenant. */
     @Transactional
     public UserResponse createUser(CreateUserRequest request) {
+        return createUser(request,
+                com.aegismesh.backend.tenant.TenantContext.DEFAULT_TENANT, false);
+    }
+
+    @Transactional
+    public UserResponse createUser(CreateUserRequest request, String callerTenant,
+                                   boolean platformAdmin) {
         String username = normalize(request.username());
         if (!USERNAME_PATTERN.matcher(username).matches()) {
             throw new InvalidUserRequestException("Username has an invalid format");
@@ -105,16 +135,30 @@ public class AuthService {
             throw new UserConflictException("Username is already in use");
         }
         validatePasswordLength(request.password(), false);
+        if (!platformAdmin && request.role() == AppRole.PLATFORM_ADMIN) {
+            throw new InvalidUserRequestException(
+                    "Only platform administrators can grant the PLATFORM_ADMIN role");
+        }
+        String tenantId = callerTenant;
+        if (platformAdmin && request.tenant() != null && !request.tenant().isBlank()) {
+            tenantId = request.tenant().trim().toLowerCase(Locale.ROOT);
+            if (!com.aegismesh.backend.tenant.Tenants.isValidSlug(tenantId)) {
+                throw new InvalidUserRequestException("Invalid tenant slug");
+            }
+            ensureOrganization(tenantId);
+        }
         AppUser user = users.save(new AppUser(
                 username,
                 passwordEncoder.encode(request.password()),
-                request.role()
+                request.role(),
+                tenantId
         ));
         return UserResponse.from(user);
     }
 
     @Transactional
-    public UserResponse updateUser(long id, UpdateUserRequest request, String actor) {
+    public UserResponse updateUser(long id, UpdateUserRequest request, String actor,
+                                   String callerTenant, boolean platformAdmin) {
         if (request.role() == null && request.enabled() == null) {
             throw new InvalidUserRequestException(
                     "At least one of role or enabled must be provided");
@@ -123,13 +167,24 @@ public class AuthService {
                 users.findEnabledByRoleForUpdate(AppRole.ADMIN);
         AppUser user = users.findByIdForUpdate(id)
                 .orElseThrow(() -> new UserNotFoundException(id));
+        if (!platformAdmin && (!user.getTenantId().equals(callerTenant)
+                || user.getRole() == AppRole.PLATFORM_ADMIN)) {
+            throw new UserNotFoundException(id);
+        }
         AppRole nextRole = request.role() == null ? user.getRole() : request.role();
+        if (!platformAdmin && nextRole == AppRole.PLATFORM_ADMIN) {
+            throw new InvalidUserRequestException(
+                    "Only platform administrators can grant the PLATFORM_ADMIN role");
+        }
         boolean nextEnabled = request.enabled() == null
                 ? user.isEnabled() : request.enabled();
         boolean removesAdmin = user.isEnabled()
                 && user.getRole() == AppRole.ADMIN
                 && (!nextEnabled || nextRole != AppRole.ADMIN);
-        if (removesAdmin && enabledAdmins.size() <= 1) {
+        long tenantAdmins = enabledAdmins.stream()
+                .filter(admin -> admin.getTenantId().equals(user.getTenantId()))
+                .count();
+        if (removesAdmin && tenantAdmins <= 1) {
             throw new UserConflictException("At least one enabled administrator is required");
         }
         if (user.getUsername().equals(normalize(actor))
@@ -156,9 +211,10 @@ public class AuthService {
         }
     }
 
-    public record LoginResult(boolean authenticated, String token, String role) {
+    public record LoginResult(boolean authenticated, String token, String role,
+                              String tenantId, String tenantName) {
         public static LoginResult invalid() {
-            return new LoginResult(false, null, null);
+            return new LoginResult(false, null, null, null, null);
         }
     }
 

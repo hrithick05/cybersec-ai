@@ -17,7 +17,8 @@ import org.springframework.transaction.event.TransactionPhase;
 @Component
 public class AlertBroadcastListener {
 
-    public static final String ALERTS_TOPIC = "/topic/alerts";
+    public static final String ALERTS_TOPIC_PREFIX = "/topic/tenants/";
+    public static final String ALERTS_TOPIC_SUFFIX = "/alerts";
 
     private static final Logger log = LoggerFactory.getLogger(AlertBroadcastListener.class);
 
@@ -27,12 +28,20 @@ public class AlertBroadcastListener {
         this.messagingTemplate = messagingTemplate;
     }
 
+    public static String topicFor(String tenantId) {
+        return ALERTS_TOPIC_PREFIX + tenantId + ALERTS_TOPIC_SUFFIX;
+    }
+
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAlertPersisted(AlertPersistedEvent event) {
         AlertResponse payload = AlertResponse.from(event.alert());
+        String tenant = event.alert().getTenantId() != null
+                ? event.alert().getTenantId()
+                : com.aegismesh.backend.tenant.TenantContext.get();
+        String destination = topicFor(tenant);
         try {
-            messagingTemplate.convertAndSend(ALERTS_TOPIC, payload);
-            log.debug("Broadcast alert {} to {}", payload.alertId(), ALERTS_TOPIC);
+            messagingTemplate.convertAndSend(destination, payload);
+            log.debug("Broadcast alert {} to {}", payload.alertId(), destination);
         } catch (Exception ex) {
             // A failed broadcast must not affect persistence.
             log.warn("WebSocket broadcast failed for alert {}: {}",

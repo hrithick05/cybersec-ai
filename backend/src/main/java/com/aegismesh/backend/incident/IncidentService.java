@@ -248,7 +248,10 @@ public class IncidentService {
                 incident.getSrcIp(),
                 incident.getTitle(),
                 incident.getSeverity(),
-                incident.getCreatedAt()));
+                incident.getCreatedAt(),
+                incident.getTenantId() != null
+                        ? incident.getTenantId()
+                        : com.aegismesh.backend.tenant.TenantContext.get()));
     }
 
     private Incident findOpenCandidate(String srcIp) {

@@ -2,6 +2,8 @@ package com.aegismesh.backend.security;
 
 public enum AppRole {
     USER,
+    VIEWER,
     ANALYST,
-    ADMIN
+    ADMIN,
+    PLATFORM_ADMIN
 }

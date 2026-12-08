@@ -9,6 +9,7 @@ public record IncidentCreatedEvent(
         String srcIp,
         String title,
         Severity severity,
-        Instant createdAt
+        Instant createdAt,
+        String tenantId
 ) {
 }

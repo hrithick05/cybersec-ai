@@ -59,6 +59,12 @@ public class AuthController {
                 "token", result.token(),
                 "tokenType", "Bearer",
                 "role", result.role(),
+                "tenantId", result.tenantId() == null
+                        ? com.aegismesh.backend.tenant.TenantContext.DEFAULT_TENANT
+                        : result.tenantId(),
+                "tenantName", result.tenantName() == null
+                        ? com.aegismesh.backend.tenant.TenantContext.DEFAULT_TENANT
+                        : result.tenantName(),
                 "expiresInMs", expirationMs
         ));
     }

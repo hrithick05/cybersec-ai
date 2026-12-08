@@ -2,7 +2,9 @@ package com.aegismesh.backend.action;
 
 import com.aegismesh.backend.incident.Incident;
 import com.aegismesh.backend.incident.StringListJsonConverter;
+import com.aegismesh.backend.tenant.TenantContext;
 import jakarta.persistence.Column;
+import org.hibernate.annotations.TenantId;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -14,15 +16,18 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 
 @Entity
 @Table(
         name = "proposed_actions",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_proposed_actions_tenant_proposal",
+                columnNames = {"tenant_id", "proposal_id"}),
         indexes = {
             @Index(name = "idx_proposed_actions_status", columnList = "status"),
-            @Index(name = "idx_proposed_actions_created_at", columnList = "created_at"),
-            @Index(name = "idx_proposed_actions_proposal_id", columnList = "proposal_id", unique = true)
+            @Index(name = "idx_proposed_actions_created_at", columnList = "created_at")
         }
 )
 public class Action {
@@ -30,6 +35,10 @@ public class Action {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @TenantId
+    @Column(name = "tenant_id", nullable = false, length = 64)
+    private String tenantId = TenantContext.get();
 
     @Column(name = "proposal_id", length = 64)
     private String proposalId;
@@ -106,6 +115,10 @@ public class Action {
 
     public Long getId() {
         return id;
+    }
+
+    public String getTenantId() {
+        return tenantId;
     }
 
     public Incident getIncident() {

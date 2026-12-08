@@ -19,6 +19,19 @@ public record ActionProposalEvent(
         @Size(max = 16) String severity,
         @NotNull @Size(max = 20) List<@NotBlank @Size(max = 500) String> evidence,
         @Size(max = 32) String mitreTechnique,
-        @Size(max = 64) String tactic
+        @Size(max = 64) String tactic,
+        @Size(max = 64) String tenantId
 ) {
+    /** Backward-compatible constructor; defaults to the seeded tenant. */
+    public ActionProposalEvent(
+            String proposalId, Long incidentId, String actionType, String target,
+            String reasoning, String risk, List<String> alternatives,
+            String incidentTitle, String incidentSummary, String severity,
+            List<String> evidence, String mitreTechnique, String tactic
+    ) {
+        this(proposalId, incidentId, actionType, target, reasoning, risk,
+                alternatives, incidentTitle, incidentSummary, severity, evidence,
+                mitreTechnique, tactic,
+                com.aegismesh.backend.tenant.TenantContext.DEFAULT_TENANT);
+    }
 }

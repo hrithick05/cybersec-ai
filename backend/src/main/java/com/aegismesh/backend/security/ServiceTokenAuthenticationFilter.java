@@ -44,15 +44,24 @@ public class ServiceTokenAuthenticationFilter extends OncePerRequestFilter {
             FilterChain chain
     ) throws ServletException, IOException {
         String provided = request.getHeader("X-Service-Token");
-        if (!serviceToken.isBlank() && provided != null
-                && MessageDigest.isEqual(
-                        serviceToken.getBytes(StandardCharsets.UTF_8),
-                        provided.getBytes(StandardCharsets.UTF_8))) {
-            var authentication = new UsernamePasswordAuthenticationToken(
-                    "investigation-agent", null,
-                    List.of(new SimpleGrantedAuthority("ROLE_SERVICE")));
-            SecurityContextHolder.getContext().setAuthentication(authentication);
+        try {
+            if (!serviceToken.isBlank() && provided != null
+                    && MessageDigest.isEqual(
+                            serviceToken.getBytes(StandardCharsets.UTF_8),
+                            provided.getBytes(StandardCharsets.UTF_8))) {
+                String tenant = request.getHeader("X-Tenant-Id");
+                if (tenant != null
+                        && com.aegismesh.backend.tenant.Tenants.isValidSlug(tenant)) {
+                    com.aegismesh.backend.tenant.TenantContext.set(tenant);
+                }
+                var authentication = new UsernamePasswordAuthenticationToken(
+                        "investigation-agent", null,
+                        List.of(new SimpleGrantedAuthority("ROLE_SERVICE")));
+                SecurityContextHolder.getContext().setAuthentication(authentication);
+            }
+            chain.doFilter(request, response);
+        } finally {
+            com.aegismesh.backend.tenant.TenantContext.clear();
         }
-        chain.doFilter(request, response);
     }
 }

@@ -15,6 +15,7 @@ import org.springframework.web.client.RestTemplate;
 public class InvestigationDispatcher {
 
     private final RestTemplate restTemplate;
+    private final RestTemplate diagnosticsTemplate;
     private final String aiBaseUrl;
     private final String serviceToken;
 
@@ -27,11 +28,20 @@ public class InvestigationDispatcher {
                 .connectTimeout(Duration.ofSeconds(5))
                 .readTimeout(Duration.ofMinutes(5))
                 .build();
+        this.diagnosticsTemplate = builder
+                .connectTimeout(Duration.ofSeconds(2))
+                .readTimeout(Duration.ofSeconds(5))
+                .build();
         this.aiBaseUrl = aiBaseUrl.replaceAll("/+$", "");
         this.serviceToken = serviceToken;
     }
 
     public JsonNode retry(long incidentId) {
+        return retry(incidentId,
+                com.aegismesh.backend.tenant.TenantContext.get());
+    }
+
+    public JsonNode retry(long incidentId, String tenantId) {
         if (serviceToken == null || serviceToken.length() < 32
                 || serviceToken.isBlank()
                 || !serviceToken.equals(serviceToken.trim())) {
@@ -43,10 +53,25 @@ public class InvestigationDispatcher {
         headers.set("X-Service-Token", serviceToken);
         headers.set("X-Incident-ID", Long.toString(incidentId));
         headers.set("X-Correlation-ID", Long.toString(incidentId));
+        if (tenantId != null) {
+            headers.set("X-Tenant-Id", tenantId);
+        }
         return restTemplate.postForObject(
                 aiBaseUrl + "/investigate",
                 new HttpEntity<>(Map.of("incident_id", incidentId), headers),
                 JsonNode.class
         );
+    }
+
+    public JsonNode agentStatus() {
+        return diagnosticsTemplate.getForObject(aiBaseUrl + "/agent/status", JsonNode.class);
+    }
+
+    public JsonNode models() {
+        return diagnosticsTemplate.getForObject(aiBaseUrl + "/models", JsonNode.class);
+    }
+
+    public JsonNode coverage() {
+        return diagnosticsTemplate.getForObject(aiBaseUrl + "/coverage", JsonNode.class);
     }
 }

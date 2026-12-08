@@ -1,6 +1,7 @@
 package com.aegismesh.backend.report;
 
 import com.aegismesh.backend.alert.dto.ApiError;
+import com.aegismesh.backend.audit.AccessAuditService;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.ContentDisposition;
@@ -21,10 +22,16 @@ public class ReportController {
 
     private final ReportService reportService;
     private final ReportPdfService pdfService;
+    private final AccessAuditService accessAudit;
 
-    public ReportController(ReportService reportService, ReportPdfService pdfService) {
+    public ReportController(
+            ReportService reportService,
+            ReportPdfService pdfService,
+            AccessAuditService accessAudit
+    ) {
         this.reportService = reportService;
         this.pdfService = pdfService;
+        this.accessAudit = accessAudit;
     }
 
     @GetMapping
@@ -34,7 +41,9 @@ public class ReportController {
 
     @GetMapping("/{id}")
     public ResponseEntity<?> get(@PathVariable long id) {
-        return reportService.findById(id)
+        var found = reportService.findById(id);
+        found.ifPresent(r -> accessAudit.logRead("report", Long.toString(id)));
+        return found
                 .<ResponseEntity<?>>map(ResponseEntity::ok)
                 .orElseGet(() -> notFound(id));
     }
@@ -45,6 +54,7 @@ public class ReportController {
         if (report.isEmpty()) {
             return notFound(id);
         }
+        accessAudit.logRead("report_pdf", Long.toString(id));
         String filename = report.get().incidentPublicId().toLowerCase() + "-report.pdf";
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)

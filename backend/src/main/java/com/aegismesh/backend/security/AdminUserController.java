@@ -26,14 +26,17 @@ public class AdminUserController {
 
     @GetMapping
     public List<UserResponse> list() {
-        return authService.listUsers();
+        return authService.listUsers(
+                com.aegismesh.backend.tenant.TenantContext.get(), isPlatformAdmin());
     }
 
     @PostMapping
     public ResponseEntity<?> create(@Valid @RequestBody CreateUserRequest request) {
         try {
             return ResponseEntity.status(HttpStatus.CREATED)
-                    .body(authService.createUser(request));
+                    .body(authService.createUser(request,
+                            com.aegismesh.backend.tenant.TenantContext.get(),
+                            isPlatformAdmin()));
         } catch (AuthService.UserConflictException ex) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(ApiError.of(409, "Conflict", ex.getMessage(), "/api/admin/users"));
@@ -55,7 +58,8 @@ public class AdminUserController {
                             "/api/admin/users/" + id));
         }
         try {
-            return ResponseEntity.ok(authService.updateUser(id, request, principal.getName()));
+            return ResponseEntity.ok(authService.updateUser(id, request, principal.getName(),
+                    com.aegismesh.backend.tenant.TenantContext.get(), isPlatformAdmin()));
         } catch (AuthService.UserNotFoundException ex) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(ApiError.of(404, "Not Found", ex.getMessage(),
@@ -69,5 +73,12 @@ public class AdminUserController {
                     .body(ApiError.of(400, "Bad Request", ex.getMessage(),
                             "/api/admin/users/" + id));
         }
+    }
+
+    private static boolean isPlatformAdmin() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder
+                .getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a ->
+                a.getAuthority().equals("ROLE_PLATFORM_ADMIN"));
     }
 }

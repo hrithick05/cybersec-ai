@@ -55,7 +55,7 @@ public class RedisIncidentState {
             String digest = HexFormat.of().formatHex(
                     MessageDigest.getInstance("SHA-256")
                             .digest(ip.getBytes(StandardCharsets.UTF_8)));
-            return "aegismesh:incident:open:" + digest;
+            return "t:" + com.aegismesh.backend.tenant.TenantContext.get() + ":incident:open:" + digest;
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 is unavailable", ex);
         }

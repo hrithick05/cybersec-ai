@@ -130,15 +130,15 @@ public class RedisAlertState {
     }
 
     private static String ipEventsKey(String ip) {
-        return "aegismesh:ip:" + digest(ip) + ":events";
+        return "t:" + com.aegismesh.backend.tenant.TenantContext.get() + ":ip:" + digest(ip) + ":events";
     }
 
     private static String ipLastSeenKey(String ip) {
-        return "aegismesh:ip:" + digest(ip) + ":last_seen";
+        return "t:" + com.aegismesh.backend.tenant.TenantContext.get() + ":ip:" + digest(ip) + ":last_seen";
     }
 
     private static String deduplicationKey(String ip, String attackType) {
-        return "aegismesh:alert:dedup:" + digest(ip + "\u0000" + attackType);
+        return "t:" + com.aegismesh.backend.tenant.TenantContext.get() + ":alert:dedup:" + digest(ip + "\u0000" + attackType);
     }
 
     private static String digest(String value) {

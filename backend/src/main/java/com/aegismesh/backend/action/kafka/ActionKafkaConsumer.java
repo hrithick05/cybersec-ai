@@ -21,15 +21,18 @@ public class ActionKafkaConsumer {
     private final ActionService actionService;
     private final ObjectMapper objectMapper;
     private final Validator validator;
+    private final com.aegismesh.backend.tenant.TenantDirectory tenants;
 
     public ActionKafkaConsumer(
             ActionService actionService,
             ObjectMapper objectMapper,
-            Validator validator
+            Validator validator,
+            com.aegismesh.backend.tenant.TenantDirectory tenants
     ) {
         this.actionService = actionService;
         this.objectMapper = objectMapper;
         this.validator = validator;
+        this.tenants = tenants;
     }
 
     @KafkaListener(
@@ -51,6 +54,12 @@ public class ActionKafkaConsumer {
             log.error("Rejecting invalid actions.proposed message: {}", violations);
             throw new PoisonKafkaMessageException("Schema-invalid action proposal");
         }
+        if (!tenants.isKnownTenant(event.tenantId())) {
+            log.error("Rejecting action proposal {} for unknown tenant '{}'",
+                    event.proposalId(), event.tenantId());
+            throw new PoisonKafkaMessageException("Unknown tenant on action proposal");
+        }
+        com.aegismesh.backend.tenant.TenantContext.set(event.tenantId());
         try {
             actionService.propose(event);
         } catch (IllegalArgumentException ex) {
@@ -60,6 +69,8 @@ public class ActionKafkaConsumer {
         } catch (Exception ex) {
             log.error("Could not persist action proposal {}", event.proposalId(), ex);
             throw ex;
+        } finally {
+            com.aegismesh.backend.tenant.TenantContext.clear();
         }
     }
 }

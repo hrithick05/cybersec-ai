@@ -13,16 +13,21 @@ import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import com.aegismesh.backend.tenant.TenantDirectory;
 
 class ActionKafkaConsumerTest {
 
     private final ActionService actionService = mock(ActionService.class);
     private ActionKafkaConsumer consumer;
 
+    private final TenantDirectory tenants = mock(TenantDirectory.class);
+
     @BeforeEach
     void setUp() {
         Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
-        consumer = new ActionKafkaConsumer(actionService, new ObjectMapper(), validator);
+        org.mockito.Mockito.lenient().when(tenants.isKnownTenant(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(true);
+        consumer = new ActionKafkaConsumer(actionService, new ObjectMapper(), validator, tenants);
     }
 
     @Test

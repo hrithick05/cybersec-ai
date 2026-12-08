@@ -2,7 +2,9 @@ package com.aegismesh.backend.incident;
 
 import com.aegismesh.backend.alert.Alert;
 import com.aegismesh.backend.alert.Severity;
+import com.aegismesh.backend.tenant.TenantContext;
 import jakarta.persistence.Column;
+import org.hibernate.annotations.TenantId;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -38,6 +40,10 @@ public class Incident {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @TenantId
+    @Column(name = "tenant_id", nullable = false, length = 64)
+    private String tenantId = TenantContext.get();
 
     @Column(name = "title", nullable = false, length = 255)
     private String title;
@@ -125,6 +131,10 @@ public class Incident {
 
     public Long getId() {
         return id;
+    }
+
+    public String getTenantId() {
+        return tenantId;
     }
 
     public String getTitle() {

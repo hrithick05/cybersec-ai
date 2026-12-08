@@ -20,6 +20,17 @@ public record DetectionAlertMessage(
         @NotBlank String dst_ip,
         @NotBlank String attack_type,
         double confidence,
-        String model_version
+        String model_version,
+        String tenant_id
 ) {
+    /** Backward-compatible constructor; defaults to the seeded tenant. */
+    public DetectionAlertMessage(
+            String alert_id, String event_id, Instant timestamp,
+            String src_ip, String dst_ip, String attack_type,
+            double confidence, String model_version
+    ) {
+        this(alert_id, event_id, timestamp, src_ip, dst_ip, attack_type,
+                confidence, model_version,
+                com.aegismesh.backend.tenant.TenantContext.DEFAULT_TENANT);
+    }
 }

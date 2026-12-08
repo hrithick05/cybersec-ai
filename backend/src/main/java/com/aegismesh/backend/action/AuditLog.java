@@ -1,7 +1,9 @@
 package com.aegismesh.backend.action;
 
+import com.aegismesh.backend.tenant.TenantContext;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import org.hibernate.annotations.TenantId;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -22,6 +24,10 @@ public class AuditLog {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @TenantId
+    @Column(name = "tenant_id", nullable = false, length = 64)
+    private String tenantId = TenantContext.get();
 
     @Column(name = "action_id", nullable = false)
     private Long actionId;
@@ -70,6 +76,10 @@ public class AuditLog {
 
     public Long getId() {
         return id;
+    }
+
+    public String getTenantId() {
+        return tenantId;
     }
 
     public Long getActionId() {

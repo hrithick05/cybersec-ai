@@ -26,15 +26,18 @@ public class AlertKafkaConsumer {
     private final AlertService alertService;
     private final ObjectMapper objectMapper;
     private final Validator validator;
+    private final com.aegismesh.backend.tenant.TenantDirectory tenants;
 
     public AlertKafkaConsumer(
             AlertService alertService,
             ObjectMapper objectMapper,
-            Validator validator
+            Validator validator,
+            com.aegismesh.backend.tenant.TenantDirectory tenants
     ) {
         this.alertService = alertService;
         this.objectMapper = objectMapper;
         this.validator = validator;
+        this.tenants = tenants;
     }
 
     @KafkaListener(
@@ -66,6 +69,12 @@ public class AlertKafkaConsumer {
                     topic, partition, offset);
             throw new PoisonKafkaMessageException("Schema-invalid alert event");
         }
+        if (!tenants.isKnownTenant(message.tenant_id())) {
+            log.warn("Rejecting alert for unknown tenant '{}' topic={} partition={} offset={}",
+                    message.tenant_id(), topic, partition, offset);
+            throw new PoisonKafkaMessageException("Unknown tenant on alert event");
+        }
+        com.aegismesh.backend.tenant.TenantContext.set(message.tenant_id());
         try {
             alertService.ingest(message);
         } catch (Exception ex) {
@@ -74,6 +83,8 @@ public class AlertKafkaConsumer {
             log.error("Failed to persist alert from topic={} partition={} offset={}",
                     topic, partition, offset, ex);
             throw ex;
+        } finally {
+            com.aegismesh.backend.tenant.TenantContext.clear();
         }
     }
 }

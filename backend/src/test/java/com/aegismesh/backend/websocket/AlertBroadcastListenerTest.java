@@ -24,7 +24,7 @@ class AlertBroadcastListenerTest {
         listener.onAlertPersisted(new AlertPersistedEvent(listener, alert));
 
         verify(template).convertAndSend(
-                eq("/topic/alerts"),
+                eq("/topic/tenants/default/alerts"),
                 org.mockito.ArgumentMatchers.<Object>argThat(payload ->
                         payload instanceof com.aegismesh.backend.alert.dto.AlertResponse r
                                 && r.alertId().equals("a-1")

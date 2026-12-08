@@ -26,6 +26,9 @@ public class AppUser {
     @Column(name = "username", nullable = false, unique = true, length = 64)
     private String username;
 
+    @Column(name = "tenant_id", nullable = false, length = 64)
+    private String tenantId = com.aegismesh.backend.tenant.TenantContext.get();
+
     @Column(name = "password_hash", nullable = false, length = 100)
     private String passwordHash;
 
@@ -52,9 +55,19 @@ public class AppUser {
     }
 
     public AppUser(String username, String passwordHash, AppRole role) {
+        this(username, passwordHash, role,
+                com.aegismesh.backend.tenant.TenantContext.get());
+    }
+
+    public AppUser(String username, String passwordHash, AppRole role, String tenantId) {
         this.username = username;
         this.passwordHash = passwordHash;
         this.role = role;
+        this.tenantId = tenantId;
+    }
+
+    public String getTenantId() {
+        return tenantId;
     }
 
     public boolean isLockedAt(Instant now) {

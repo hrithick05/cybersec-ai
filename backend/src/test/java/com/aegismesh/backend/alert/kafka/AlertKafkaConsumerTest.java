@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import com.aegismesh.backend.tenant.TenantDirectory;
 
 @ExtendWith(MockitoExtension.class)
 class AlertKafkaConsumerTest {
@@ -31,13 +32,18 @@ class AlertKafkaConsumerTest {
     @Mock
     private AlertService alertService;
 
+    @Mock
+    private TenantDirectory tenants;
+
     private AlertKafkaConsumer consumer;
 
     @BeforeEach
     void setUp() {
         Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
-        consumer = new AlertKafkaConsumer(alertService, mapper, validator);
+        org.mockito.Mockito.lenient().when(tenants.isKnownTenant(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(true);
+        consumer = new AlertKafkaConsumer(alertService, mapper, validator, tenants);
     }
 
     @Test

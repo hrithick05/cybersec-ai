@@ -1,7 +1,9 @@
 package com.aegismesh.backend.action;
 
+import com.aegismesh.backend.tenant.TenantContext;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import org.hibernate.annotations.TenantId;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -26,6 +28,10 @@ public class BlockedIp {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @TenantId
+    @Column(name = "tenant_id", nullable = false, length = 64)
+    private String tenantId = TenantContext.get();
+
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "action_id", nullable = false)
     private Action action;
@@ -49,6 +55,10 @@ public class BlockedIp {
 
     public Long getId() {
         return id;
+    }
+
+    public String getTenantId() {
+        return tenantId;
     }
 
     public Action getAction() {

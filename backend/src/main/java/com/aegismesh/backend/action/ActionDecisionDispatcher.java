@@ -72,6 +72,10 @@ public class ActionDecisionDispatcher {
             if (response.decidedAt() != null) {
                 event.put("decidedAt", response.decidedAt());
             }
+            String tenantId = action.getTenantId() != null
+                    ? action.getTenantId()
+                    : com.aegismesh.backend.tenant.TenantContext.get();
+            event.put("tenantId", tenantId);
             String payload = objectMapper.writeValueAsString(event);
             kafkaTemplate.send(topic, response.proposalId(), payload)
                     .get(10, TimeUnit.SECONDS);
@@ -89,6 +93,10 @@ public class ActionDecisionDispatcher {
             headers.set("X-Incident-ID", correlationId);
             headers.set("X-Correlation-ID", correlationId);
         }
+        headers.set("X-Tenant-Id",
+                action.getTenantId() != null
+                        ? action.getTenantId()
+                        : com.aegismesh.backend.tenant.TenantContext.get());
         Map<String, Object> resume = new LinkedHashMap<>();
         resume.put("incident_id", response.incidentId());
         resume.put("proposal_id", response.proposalId());

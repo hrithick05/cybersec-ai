@@ -46,14 +46,20 @@ public class JwtService {
     }
 
     public String generateToken(String subject) {
-        return generateToken(subject, "USER");
+        return generateToken(subject, "USER", com.aegismesh.backend.tenant.TenantContext.DEFAULT_TENANT);
     }
 
     public String generateToken(String subject, String role) {
+        return generateToken(subject, role,
+                com.aegismesh.backend.tenant.TenantContext.DEFAULT_TENANT);
+    }
+
+    public String generateToken(String subject, String role, String tenantId) {
         Instant now = Instant.now();
         return Jwts.builder()
                 .subject(subject)
                 .claim("role", role)
+                .claim("tenantId", tenantId)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusMillis(expirationMs)))
                 .signWith(key)
@@ -67,9 +73,18 @@ public class JwtService {
     public String extractRole(String token) {
         String role = parseClaims(token).get("role", String.class);
         return switch (role == null ? "" : role) {
-            case "ADMIN", "ANALYST", "USER" -> role;
+            case "ADMIN", "ANALYST", "USER", "VIEWER", "PLATFORM_ADMIN" -> role;
             default -> "USER";
         };
+    }
+
+    public String extractTenantId(String token) {
+        String tenantId = parseClaims(token).get("tenantId", String.class);
+        if (tenantId == null || tenantId.isBlank()
+                || !com.aegismesh.backend.tenant.Tenants.isValidSlug(tenantId)) {
+            return com.aegismesh.backend.tenant.TenantContext.DEFAULT_TENANT;
+        }
+        return tenantId;
     }
 
     public boolean isValid(String token) {

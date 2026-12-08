@@ -30,23 +30,29 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain chain
     ) throws ServletException, IOException {
         String header = request.getHeader("Authorization");
-        if (header != null && header.startsWith("Bearer ")) {
-            String token = header.substring(7);
-            if (jwtService.isValid(token)) {
-                String subject = jwtService.extractSubject(token);
-                String tokenRole = jwtService.extractRole(token);
-                users.findByUsername(subject)
-                        .filter(AppUser::isEnabled)
-                        .filter(user -> user.getRole().name().equals(tokenRole))
-                        .ifPresent(user -> {
-                            var auth = new UsernamePasswordAuthenticationToken(
-                                    subject, null,
-                                    List.of(new SimpleGrantedAuthority(
-                                            "ROLE_" + user.getRole().name())));
-                            SecurityContextHolder.getContext().setAuthentication(auth);
-                        });
+        try {
+            if (header != null && header.startsWith("Bearer ")) {
+                String token = header.substring(7);
+                if (jwtService.isValid(token)) {
+                    String subject = jwtService.extractSubject(token);
+                    String tokenRole = jwtService.extractRole(token);
+                    users.findByUsername(subject)
+                            .filter(AppUser::isEnabled)
+                            .filter(user -> user.getRole().name().equals(tokenRole))
+                            .ifPresent(user -> {
+                                com.aegismesh.backend.tenant.TenantContext.set(
+                                        user.getTenantId());
+                                var auth = new UsernamePasswordAuthenticationToken(
+                                        subject, null,
+                                        List.of(new SimpleGrantedAuthority(
+                                                "ROLE_" + user.getRole().name())));
+                                SecurityContextHolder.getContext().setAuthentication(auth);
+                            });
+                }
             }
+            chain.doFilter(request, response);
+        } finally {
+            com.aegismesh.backend.tenant.TenantContext.clear();
         }
-        chain.doFilter(request, response);
     }
 }

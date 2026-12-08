@@ -59,38 +59,40 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/incidents/*", "/api/incidents/*/alerts",
                                 "/api/alerts", "/api/alerts/*", "/api/ip-history/*")
-                        .hasAnyRole("USER", "ANALYST", "ADMIN", "SERVICE")
+                        .hasAnyRole("USER", "VIEWER", "ANALYST", "ADMIN", "PLATFORM_ADMIN", "SERVICE")
                         .requestMatchers(HttpMethod.GET, "/api/reports", "/api/reports/**")
-                        .hasAnyRole("USER", "ANALYST", "ADMIN")
+                        .hasAnyRole("USER", "VIEWER", "ANALYST", "ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/reports")
                         .hasRole("SERVICE")
+                        .requestMatchers("/api/platform/**")
+                        .hasRole("PLATFORM_ADMIN")
                         .requestMatchers("/api/admin/**")
-                        .hasRole("ADMIN")
+                        .hasAnyRole("ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/evaluation/runs", "/api/evaluation/runs/*")
-                        .hasAnyRole("ANALYST", "ADMIN")
+                        .hasAnyRole("ANALYST", "ADMIN", "VIEWER", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/evaluation/runs/*/clear")
-                        .hasRole("ADMIN")
+                        .hasAnyRole("ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/incidents/*/status")
-                        .hasAnyRole("USER", "SERVICE")
+                        .hasAnyRole("USER", "ANALYST", "ADMIN", "PLATFORM_ADMIN", "SERVICE")
                         .requestMatchers(HttpMethod.PUT, "/api/incidents/*/analysis")
                         .hasRole("SERVICE")
                         .requestMatchers(HttpMethod.PATCH, "/api/incidents/*/analysis-pending")
                         .hasRole("SERVICE")
                         .requestMatchers(HttpMethod.POST, "/api/incidents/*/analysis/retry")
-                        .hasAnyRole("ANALYST", "ADMIN")
+                        .hasAnyRole("ANALYST", "ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/blocked-ips/simulated")
                         .hasRole("SERVICE")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/approvals", "/api/actions", "/api/actions/**",
                                 "/api/blocked-ips", "/api/audit-logs")
-                        .hasAnyRole("ANALYST", "ADMIN")
+                        .hasAnyRole("ANALYST", "ADMIN", "VIEWER", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/approvals/*/decision")
-                        .hasAnyRole("ANALYST", "ADMIN")
+                        .hasAnyRole("ANALYST", "ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/actions/*/decision")
-                        .hasAnyRole("ANALYST", "ADMIN")
-                        .anyRequest().hasAnyRole("USER", "ANALYST", "ADMIN"))
+                        .hasAnyRole("ANALYST", "ADMIN", "PLATFORM_ADMIN")
+                        .anyRequest().hasAnyRole("USER", "ANALYST", "ADMIN", "PLATFORM_ADMIN"))
                 .exceptionHandling(eh -> eh
                         .authenticationEntryPoint((req, res, ex) ->
                                 res.sendError(HttpServletResponse.SC_UNAUTHORIZED,

@@ -2,6 +2,7 @@ package com.aegismesh.backend.incident;
 
 import com.aegismesh.backend.alert.Severity;
 import com.aegismesh.backend.alert.dto.ApiError;
+import com.aegismesh.backend.audit.AccessAuditService;
 import com.aegismesh.backend.alert.dto.AlertResponse;
 import com.aegismesh.backend.incident.dto.CreateIncidentRequest;
 import com.aegismesh.backend.incident.dto.IncidentAnalysisRequest;
@@ -33,13 +34,16 @@ public class IncidentController {
 
     private final IncidentService incidentService;
     private final InvestigationDispatcher investigationDispatcher;
+    private final AccessAuditService accessAudit;
 
     public IncidentController(
             IncidentService incidentService,
-            InvestigationDispatcher investigationDispatcher
+            InvestigationDispatcher investigationDispatcher,
+            AccessAuditService accessAudit
     ) {
         this.incidentService = incidentService;
         this.investigationDispatcher = investigationDispatcher;
+        this.accessAudit = accessAudit;
     }
 
     @GetMapping
@@ -69,7 +73,9 @@ public class IncidentController {
 
     @GetMapping("/{id}")
     public ResponseEntity<?> get(@PathVariable Long id) {
-        return incidentService.findById(id)
+        var found = incidentService.findById(id);
+        found.ifPresent(i -> accessAudit.logRead("incident", id.toString()));
+        return found
                 .<ResponseEntity<?>>map(i -> ResponseEntity.ok(IncidentResponse.from(i, true)))
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
                         .body(ApiError.of(404, "Not Found", "Incident not found: " + id,
@@ -132,7 +138,9 @@ public class IncidentController {
 
     @GetMapping("/{id}/alerts")
     public ResponseEntity<?> alerts(@PathVariable Long id) {
-        return incidentService.findById(id)
+        var found = incidentService.findById(id);
+        found.ifPresent(i -> accessAudit.logRead("incident_alerts", id.toString()));
+        return found
                 .<ResponseEntity<?>>map(incident -> ResponseEntity.ok(
                         incident.getAlerts().stream().map(AlertResponse::from).toList()))
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)

@@ -1,7 +1,9 @@
 package com.aegismesh.backend.alert;
 
+import com.aegismesh.backend.tenant.TenantContext;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import org.hibernate.annotations.TenantId;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
@@ -9,11 +11,15 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 
 @Entity
 @Table(
         name = "alerts",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_alerts_tenant_alert_id",
+                columnNames = {"tenant_id", "alert_id"}),
         indexes = {
             @Index(name = "idx_alerts_status", columnList = "status"),
             @Index(name = "idx_alerts_severity", columnList = "severity"),
@@ -27,7 +33,11 @@ public class Alert {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "alert_id", nullable = false, unique = true, length = 64)
+    @TenantId
+    @Column(name = "tenant_id", nullable = false, length = 64)
+    private String tenantId = TenantContext.get();
+
+    @Column(name = "alert_id", nullable = false, length = 64)
     private String alertId;
 
     @Column(name = "event_id", nullable = false, length = 64)
@@ -96,6 +106,10 @@ public class Alert {
 
     public Long getId() {
         return id;
+    }
+
+    public String getTenantId() {
+        return tenantId;
     }
 
     public String getAlertId() {
