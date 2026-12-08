@@ -63,15 +63,23 @@ export interface Incident {
   evidence: string[];
 }
 
-export type AppRole = 'USER' | 'ANALYST' | 'ADMIN';
+export type AppRole = 'USER' | 'VIEWER' | 'ANALYST' | 'ADMIN' | 'PLATFORM_ADMIN';
 
 export interface AdminUser {
   id: number;
   username: string;
   role: AppRole;
+  tenantId?: string;
   enabled: boolean;
   failedLoginAttempts: number;
   lockedUntil: string | null;
+  createdAt: string;
+}
+
+export interface Organization {
+  id: number;
+  slug: string;
+  name: string;
   createdAt: string;
 }
 
@@ -187,4 +195,56 @@ export interface ActionSummary {
 export interface Health {
   status: string;
   [key: string]: unknown;
+}
+
+export interface AgentStatus {
+  provider: string;
+  model: string | null;
+  provider_ready: boolean;
+  investigation_consumer_enabled: boolean;
+  investigation_topic: string;
+  checkpoint_configured: boolean;
+}
+
+export interface ModelStatus {
+  model_version: string | null;
+  status: string;
+  artifact_verified: boolean;
+  degraded: boolean;
+  degraded_reason: string | null;
+  trained_at: string | null;
+  feature_count: number;
+  evaluation_status: string | null;
+  metrics_match_active_model: boolean;
+  precision: number | null;
+  recall: number | null;
+  false_positive_rate: number | null;
+  drift: {
+    status: string;
+    level?: string;
+    window_size?: number;
+    min_window?: number;
+  };
+}
+
+export interface CoverageTechnique {
+  technique_id: string;
+  name: string;
+  tactic: string;
+}
+
+export interface CoverageRule {
+  id: string;
+  name: string;
+  threat_class: string;
+  enabled: boolean;
+  attack_ids: string[];
+}
+
+export interface DetectionCoverage {
+  rule_count: number;
+  enabled_rule_count: number;
+  technique_count: number;
+  techniques: CoverageTechnique[];
+  rules: CoverageRule[];
 }

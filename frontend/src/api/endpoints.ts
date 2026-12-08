@@ -14,9 +14,13 @@ import type {
   IncidentStatus,
   IncidentSummary,
   IncidentReport,
+  Organization,
   Page,
   BlockedIp,
   Severity,
+  AgentStatus,
+  DetectionCoverage,
+  ModelStatus,
 } from './types';
 
 export interface AlertQuery {
@@ -120,6 +124,7 @@ export function createAdminUser(body: {
   username: string;
   password: string;
   role: AppRole;
+  tenant?: string;
 }): Promise<AdminUser> {
   return api<AdminUser>('/api/admin/users', {
     method: 'POST',
@@ -220,6 +225,34 @@ export function fetchHealth(): Promise<Health> {
     if (res.status === 503) return { status: 'DOWN' };
     if (!res.ok) throw new ApiError(res.status, `${res.status} ${res.statusText}`);
     return res.json() as Promise<Health>;
+  });
+}
+
+export function fetchAgentStatus(): Promise<AgentStatus> {
+  return api<AgentStatus>('/api/ai/status');
+}
+
+export function fetchModelStatus(): Promise<ModelStatus> {
+  return api<ModelStatus>('/api/ai/models');
+}
+
+export function fetchDetectionCoverage(): Promise<DetectionCoverage> {
+  return api<DetectionCoverage>('/api/ai/coverage');
+}
+
+// ---- Platform organization management (PLATFORM_ADMIN only) ---------------
+
+export function fetchOrganizations(): Promise<Organization[]> {
+  return api<Organization[]>('/api/platform/organizations');
+}
+
+export function createOrganization(body: {
+  slug: string;
+  name: string;
+}): Promise<Organization> {
+  return api<Organization>('/api/platform/organizations', {
+    method: 'POST',
+    body: JSON.stringify(body),
   });
 }
 

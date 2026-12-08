@@ -3,6 +3,8 @@ import {
   ApiError,
   clearSession,
   getRole,
+  getTenant,
+  getTenantName,
   getToken,
   getUser,
   login as apiLogin,
@@ -48,6 +50,7 @@ import Admin from './views/Admin';
 import Reports from './views/Reports';
 import { Coverage, HealthView, Models } from './views/Misc';
 import ExternalValidation from './views/ExternalValidation';
+import Orgs from './views/Orgs';
 
 const NAV: [ViewId, string][] = [
   ['overview', 'Overview'],
@@ -61,6 +64,7 @@ const NAV: [ViewId, string][] = [
   ['health', 'System Health'],
   ['eval', 'External Validation'],
   ['adminv', 'Admin'],
+  ['orgs', 'Organizations'],
 ];
 
 function Logo() {
@@ -217,6 +221,7 @@ function AlertDrawer({
               <span>Ingested</span><span className="mono">{fmtDateTime(alert.createdAt)}</span>
             </div>
             <h2 style={{ marginTop: 16 }}>Triage</h2>
+            {ctx.role !== 'VIEWER' && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {(['ACKNOWLEDGED', 'INVESTIGATING', 'RESOLVED', 'FALSE_POSITIVE'] as AlertStatus[]).map((s) => (
                 <span
@@ -228,8 +233,9 @@ function AlertDrawer({
                 </span>
               ))}
             </div>
+            )}
             <h2 style={{ marginTop: 16 }}>Correlate</h2>
-            {showIncForm ? (
+            {ctx.role !== 'VIEWER' && (showIncForm ? (
               <div className="glass" style={{ padding: 12 }}>
                 <div className="field">
                   <label>Incident title</label>
@@ -251,7 +257,7 @@ function AlertDrawer({
               <button className="btn ghost" onClick={() => setShowIncForm(true)}>
                 Create incident from this alert
               </button>
-            )}
+            ))}
             <h2 style={{ marginTop: 16 }}>Raw event</h2>
             <pre className="mono">{
 `{
@@ -457,6 +463,10 @@ function CtaBar({ ctx }: { ctx: AppCtx }) {
 export default function App() {
   const [user, setUser] = useState<string | null>(getToken() ? getUser() : null);
   const [role, setRole] = useState<string | null>(getToken() ? getRole() : null);
+  const [tenant, setTenant] = useState<string>(getToken() ? (getTenant() ?? 'default') : 'default');
+  const [tenantName, setTenantName] = useState<string>(
+    getToken() ? (getTenantName() ?? getTenant() ?? 'default') : 'default'
+  );
   const [view, setView] = useState<ViewId>('overview');
   const [side, setSide] = useState<'analyst' | 'admin'>('analyst');
   const [streamOn, setStreamOn] = useState(true);
@@ -576,6 +586,8 @@ export default function App() {
 
   const ctx: AppCtx = {
     user: user ?? '',
+    role: role ?? '',
+    tenant,
     view,
     go: (v) => {
       setView(v);
@@ -660,6 +672,8 @@ export default function App() {
     await apiLogin(u, p);
     setUser(getUser());
     setRole(getRole());
+    setTenant(getTenant() ?? 'default');
+    setTenantName(getTenantName() ?? getTenant() ?? 'default');
     setView('overview');
   }
 
@@ -693,6 +707,9 @@ export default function App() {
           <span className="dot"></span>
           <span>{!streamOn ? 'DISCONNECTED' : paused ? 'PAUSED' : 'STREAMING'}</span>
         </span>
+        <span className="tech" title={`Tenant: ${tenant}`}>
+          {tenantName}
+        </span>
         <span className="tl">
           <svg width="34" height="18" viewBox="0 0 34 18">
             <path d="M3 16a14 14 0 0128 0" stroke="#1b2536" strokeWidth="4" fill="none" />
@@ -714,7 +731,9 @@ export default function App() {
 
       <nav className="side">
         {NAV.filter(([id]) =>
-          id !== 'eval' || role === 'ANALYST' || role === 'ADMIN'
+          (id !== 'eval' || ['ANALYST', 'ADMIN', 'VIEWER', 'PLATFORM_ADMIN'].includes(role ?? ''))
+          && (id !== 'adminv' || role !== 'VIEWER')
+          && (id !== 'orgs' || role === 'PLATFORM_ADMIN')
         ).map(([id, label]) => (
           <div
             key={id}
@@ -745,6 +764,7 @@ export default function App() {
         {view === 'health' && <HealthView ctx={ctx} />}
         {view === 'eval' && <ExternalValidation ctx={ctx} />}
         {view === 'adminv' && <Admin ctx={ctx} />}
+        {view === 'orgs' && <Orgs ctx={ctx} />}
       </main>
 
       <CtaBar ctx={ctx} />

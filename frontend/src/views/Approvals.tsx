@@ -58,8 +58,10 @@ function ActionCard({ a, ctx }: { a: ActionItem; ctx: AppCtx }) {
         </div>
       )}
       <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center' }}>
-        {a.status === 'PENDING' ? (
+        {a.status === 'PENDING' && ctx.role !== 'VIEWER' ? (
           <button className="btn" onClick={() => ctx.openDecide(a)}>Review & decide</button>
+        ) : a.status === 'PENDING' ? (
+          <span className="sub" style={{ fontSize: 12 }}>Read-only access</span>
         ) : (
           <span className="stat" style={{ color: '#FFD60A' }}>◌ {a.status}…</span>
         )}

@@ -337,6 +337,9 @@ function IncidentDetail({ ctx, incidentId }: { ctx: AppCtx; incidentId: number }
             </div>
             <div style={{ marginTop: 10 }}>
               <label className="sub">Status</label>
+              {ctx.role === 'VIEWER' ? (
+                <div className="mono" style={{ marginTop: 4 }}>{incident.status.replaceAll('_', ' ')}</div>
+              ) : (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
                 {INCIDENT_STATUSES.map((s) => (
                   <span
@@ -352,6 +355,7 @@ function IncidentDetail({ ctx, incidentId }: { ctx: AppCtx; incidentId: number }
                   </span>
                 ))}
               </div>
+              )}
             </div>
           </Glass>
           <Glass glow>
@@ -359,9 +363,11 @@ function IncidentDetail({ ctx, incidentId }: { ctx: AppCtx; incidentId: number }
             {incident.analysisPending && (
               <div style={{ marginBottom: 10 }}>
                 <div className="sub">Analysis is pending. The incident remains open while the provider is unavailable.</div>
+                {ctx.role !== 'VIEWER' && (
                 <button className="btn" disabled={retryBusy} onClick={retryAnalysis} style={{ marginTop: 8 }}>
                   {retryBusy ? 'Retrying…' : 'Retry investigation'}
                 </button>
+                )}
                 {retryErr && <div role="alert" style={{ color: '#FF2D55', fontSize: 12, marginTop: 8 }}>{retryErr}</div>}
               </div>
             )}
@@ -411,7 +417,7 @@ function IncidentDetail({ ctx, incidentId }: { ctx: AppCtx; incidentId: number }
                   <span className={`sev ${a.status === 'APPROVED' ? 'LOW' : a.status === 'REJECTED' ? 'HIGH' : 'MEDIUM'}`}>
                     {a.status}
                   </span>
-                  {a.status === 'PENDING' && (
+                  {a.status === 'PENDING' && ctx.role !== 'VIEWER' && (
                     <span className="link" style={{ marginLeft: 8 }} onClick={() => ctx.openDecide(a)}>
                       decide →
                     </span>
@@ -422,7 +428,9 @@ function IncidentDetail({ ctx, incidentId }: { ctx: AppCtx; incidentId: number }
               <div className="sub">No response actions proposed yet</div>
             )}
           </Glass>
-          <ProposeForm incident={incident} onDone={() => { load(); ctx.refresh(); ctx.showToast('Action proposed — awaiting approval'); }} />
+          {ctx.role !== 'VIEWER' && (
+            <ProposeForm incident={incident} onDone={() => { load(); ctx.refresh(); ctx.showToast('Action proposed — awaiting approval'); }} />
+          )}
         </div>
       </div>
     </div>

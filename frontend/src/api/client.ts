@@ -1,6 +1,8 @@
 const TOKEN_KEY = 'aegismesh_token';
 const USER_KEY = 'aegismesh_user';
 const ROLE_KEY = 'aegismesh_role';
+const TENANT_KEY = 'aegismesh_tenant';
+const TENANT_NAME_KEY = 'aegismesh_tenant_name';
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -14,16 +16,34 @@ export function getRole(): string | null {
   return localStorage.getItem(ROLE_KEY);
 }
 
-export function setSession(token: string, username: string, role?: string) {
+export function getTenant(): string | null {
+  return localStorage.getItem(TENANT_KEY);
+}
+
+export function getTenantName(): string | null {
+  return localStorage.getItem(TENANT_NAME_KEY);
+}
+
+export function setSession(
+  token: string,
+  username: string,
+  role?: string,
+  tenantId?: string,
+  tenantName?: string
+) {
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(USER_KEY, username);
   if (role) localStorage.setItem(ROLE_KEY, role);
+  if (tenantId) localStorage.setItem(TENANT_KEY, tenantId);
+  if (tenantName) localStorage.setItem(TENANT_NAME_KEY, tenantName);
 }
 
 export function clearSession() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
   localStorage.removeItem(ROLE_KEY);
+  localStorage.removeItem(TENANT_KEY);
+  localStorage.removeItem(TENANT_NAME_KEY);
 }
 
 export class ApiError extends Error {
@@ -97,5 +117,5 @@ export async function login(username: string, password: string) {
     throw new ApiError(res.status, body?.error ?? 'Login failed');
   }
   const data = await res.json();
-  setSession(data.token, username, data.role);
+  setSession(data.token, username, data.role, data.tenantId, data.tenantName);
 }

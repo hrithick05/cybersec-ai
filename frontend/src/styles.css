@@ -79,6 +79,7 @@ pre{background:#060b15;border-radius:10px;padding:12px;font-size:11px;overflow:a
 .empty{padding:40px;text-align:center;color:#7d8fa6}
 .field{margin-bottom:10px}.field label{display:block;font-size:11px;color:#7d8fa6;margin-bottom:4px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 @media (max-width:720px){
 #app{grid-template-columns:1fr;grid-template-rows:56px 1fr}
 .top{grid-column:1/2;padding:0 10px;gap:8px;overflow:hidden}
@@ -86,7 +87,7 @@ pre{background:#060b15;border-radius:10px;padding:12px;font-size:11px;overflow:a
 .wm{width:auto;flex:1;min-width:0}
 .side{display:none}
 main{padding:12px 12px 150px;overflow-x:hidden}
-.grid4,.row2,.feed,.grid2{grid-template-columns:1fr!important}
+.grid4,.row2,.feed,.grid2,.grid3{grid-template-columns:1fr!important}
 main svg{max-width:100%}
 h1{overflow-wrap:anywhere}
 main *{overflow-wrap:anywhere}

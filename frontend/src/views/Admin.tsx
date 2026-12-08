@@ -116,6 +116,7 @@ export default function Admin({ ctx }: { ctx: AppCtx }) {
             <label htmlFor="new-role">Role</label>
             <select id="new-role" value={role} onChange={(e) => setRole(e.target.value as AppRole)}>
               <option value="USER">User</option>
+              <option value="VIEWER">Viewer</option>
               <option value="ANALYST">Analyst</option>
               <option value="ADMIN">Admin</option>
             </select>
@@ -133,6 +134,7 @@ export default function Admin({ ctx }: { ctx: AppCtx }) {
                   <td data-label="Role">
                     <select aria-label={`Role for ${user.username}`} value={user.role} onChange={(e) => void changeUser(user, { role: e.target.value as AppRole })}>
                       <option value="USER">User</option>
+              <option value="VIEWER">Viewer</option>
                       <option value="ANALYST">Analyst</option>
                       <option value="ADMIN">Admin</option>
                     </select>

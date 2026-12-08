@@ -21,10 +21,13 @@ export type ViewId =
   | 'models'
   | 'health'
   | 'eval'
-  | 'adminv';
+  | 'adminv'
+  | 'orgs';
 
 export interface AppCtx {
   user: string;
+  role: string;
+  tenant: string;
   view: ViewId;
   go: (v: ViewId) => void;
   side: 'analyst' | 'admin';
