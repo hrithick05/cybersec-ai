@@ -62,7 +62,19 @@ class IncidentInvestigationConsumer:
             )
         if incident_id <= 0:
             raise InvalidIncidentEvent("Incident event id must be positive")
-        return self.runner.run(incident_id)
+        return self.runner.run(incident_id, tenant_id=self._event_tenant(event))
+
+    @staticmethod
+    def _event_tenant(event: dict[str, Any]) -> str:
+        from agents.tenancy import DEFAULT_TENANT, normalize_tenant
+
+        raw = event.get("tenant_id", event.get("tenantId"))
+        if raw is None:
+            return DEFAULT_TENANT
+        try:
+            return normalize_tenant(raw) or DEFAULT_TENANT
+        except ValueError as ex:
+            raise InvalidIncidentEvent(f"Incident event has invalid tenant: {ex}") from ex
 
     def process_record(self, record: Any, producer: Any, stop_event: threading.Event) -> bool:
         incident_id = self._peek_incident_id(record.value)

@@ -66,6 +66,9 @@ class FakeBackend:
     def set_incident_context(self, incident_id: int) -> None:
         del incident_id
 
+    def set_tenant_context(self, tenant_id: str | None) -> None:
+        del tenant_id
+
     def update_status(self, incident_id: int, status: str) -> dict[str, Any]:
         self.statuses.append(status)
         return self.get_incident(incident_id)
@@ -507,7 +510,7 @@ def test_kafka_event_requires_a_numeric_incident_id():
         def __init__(self) -> None:
             self.seen: list[int] = []
 
-        def run(self, incident_id: int) -> dict[str, int]:
+        def run(self, incident_id: int, tenant_id: str | None = None) -> dict[str, int]:
             self.seen.append(incident_id)
             return {"id": incident_id}
 
@@ -573,7 +576,7 @@ def test_exhausted_kafka_processing_retries_go_to_dlq():
     class Runner:
         calls = 0
 
-        def run(self, _incident_id):
+        def run(self, _incident_id, tenant_id=None):
             self.calls += 1
             raise RuntimeError("temporary backend failure")
 
@@ -635,7 +638,7 @@ def test_manual_endpoint_is_service_token_protected(monkeypatch):
     from fastapi.testclient import TestClient
 
     class Runner:
-        def run(self, incident_id: int) -> dict[str, int]:
+        def run(self, incident_id: int, tenant_id: str | None = None) -> dict[str, int]:
             return {"incident_id": incident_id}
 
     service_token = "test-investigation-token-0123456789"
@@ -668,6 +671,7 @@ def test_resume_endpoint_is_service_token_protected(monkeypatch):
             decision: str,
             comment: str,
             decided_at: str | None = None,
+            tenant_id: str | None = None,
         ) -> dict[str, Any]:
             return {
                 "incident_id": incident_id,

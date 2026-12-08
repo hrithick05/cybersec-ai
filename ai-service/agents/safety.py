@@ -42,9 +42,35 @@ def is_protected_ip(ip: str) -> bool:
     return address.is_loopback or any(address in network for network in networks)
 
 
+def protected_assets_path_for(
+    tenant: str | None,
+    base: str | Path | None = None,
+) -> Path:
+    """Resolve the protected-asset config for a tenant.
+
+    A tenant-specific override file (``protected_assets.<tenant>.yaml`` next
+    to the base config) wins when present; otherwise the shared base config
+    applies. Tenants without an override inherit the platform defaults.
+    """
+    if base is not None:
+        base_path = Path(base)
+    elif os.getenv("PROTECTED_ASSETS_PATH"):
+        base_path = Path(os.environ["PROTECTED_ASSETS_PATH"])
+    else:
+        base_path = Path(__file__).with_name("protected_assets.yaml")
+    if tenant:
+        candidate = base_path.with_name(
+            f"{base_path.stem}.{tenant}{base_path.suffix}"
+        )
+        if candidate.is_file():
+            return candidate
+    return base_path
+
+
 def is_protected_target(
     target: str,
     config_path: str | Path | None = None,
+    tenant: str | None = None,
 ) -> bool:
     try:
         address = ipaddress.ip_address(target)
@@ -54,9 +80,10 @@ def is_protected_target(
     if not address.is_global or is_protected_ip(target):
         return True
 
-    configured_path = config_path or os.getenv("PROTECTED_ASSETS_PATH")
-    path = Path(configured_path) if configured_path else Path(__file__).with_name(
-        "protected_assets.yaml"
+    path = (
+        Path(config_path)
+        if config_path is not None
+        else protected_assets_path_for(tenant)
     )
     try:
         config: Any = yaml.safe_load(path.read_text(encoding="utf-8"))

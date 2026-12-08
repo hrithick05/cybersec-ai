@@ -254,7 +254,11 @@ def create_investigation_graph(
         }
         if response.target not in valid_targets:
             raise ValueError("Response target must match an incident or alert source IP")
-        if is_protected_target(response.target, protected_assets_path):
+        if is_protected_target(
+            response.target,
+            protected_assets_path,
+            tenant=state.get("tenant_id"),
+        ):
             raise ValueError(f"Refusing response against protected target {response.target}")
 
         return {

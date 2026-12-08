@@ -13,11 +13,13 @@ from typing import Any
 
 import yaml
 from agents.safety import valid_action
+from agents.tenancy import GLOBAL_TENANT
 
 DEFAULT_MODEL = "intfloat/e5-base-v2"
 DEFAULT_COLLECTION = "security_kb"
 DEFAULT_MAX_TOKENS = 507
 DEFAULT_OVERLAP = 100
+_TENANT_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 _FRONTMATTER = re.compile(r"\A---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n|$)", re.DOTALL)
 
 
@@ -28,6 +30,7 @@ class KnowledgeDocument:
     technique_id: str | None = None
     tactic: str | None = None
     title: str | None = None
+    tenant_id: str = GLOBAL_TENANT
     extra_metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -40,6 +43,7 @@ class KnowledgeChunk:
     title: str | None
     chunk_index: int
     token_count: int
+    tenant_id: str = GLOBAL_TENANT
     extra_metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -180,6 +184,23 @@ def _load_mitre_file(path: Path, source: str) -> list[KnowledgeDocument]:
     ]
 
 
+def _tenant_from_source(source: str) -> str | None:
+    parts = source.split("/")
+    if "tenants" in parts:
+        index = parts.index("tenants")
+        if index + 1 < len(parts):
+            return parts[index + 1]
+    return None
+
+
+def _resolve_document_tenant(metadata: dict[str, Any], source: str) -> str:
+    raw = metadata.get("tenant_id") or _tenant_from_source(source) or GLOBAL_TENANT
+    tenant = str(raw).strip().lower()
+    if not _TENANT_SLUG.fullmatch(tenant):
+        raise ValueError(f"Invalid tenant_id {raw!r} for knowledge source {source}")
+    return tenant
+
+
 def _load_markdown_file(path: Path, source: str) -> KnowledgeDocument:
     raw = path.read_text(encoding="utf-8")
     match = _FRONTMATTER.match(raw)
@@ -207,6 +228,7 @@ def _load_markdown_file(path: Path, source: str) -> KnowledgeDocument:
         technique_id=metadata.get("technique_id"),
         tactic=metadata.get("tactic"),
         title=str(title),
+        tenant_id=_resolve_document_tenant(metadata, source),
         extra_metadata={
             "recommended_whitelisted_actions": actions,
         } if actions else {},
@@ -278,6 +300,7 @@ def chunk_document(
             title=document.title,
             chunk_index=index,
             token_count=end - start,
+            tenant_id=document.tenant_id,
             extra_metadata=document.extra_metadata,
         ))
     return chunks
@@ -419,6 +442,7 @@ def ingest_knowledge(
                 "title": chunk.title,
                 "chunk_index": chunk.chunk_index,
                 "token_count": chunk.token_count,
+                "tenant_id": chunk.tenant_id,
                 **chunk.extra_metadata,
             }
             points.append(PointStruct(

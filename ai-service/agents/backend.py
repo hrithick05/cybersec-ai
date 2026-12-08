@@ -43,15 +43,27 @@ class BackendClient:
             headers={"X-Service-Token": self.service_token},
         )
         self._incident_id: int | None = None
+        self._tenant_id: str | None = None
 
     def set_incident_context(self, incident_id: int) -> None:
         self._incident_id = incident_id
 
+    def set_tenant_context(self, tenant_id: str | None) -> None:
+        self._tenant_id = tenant_id
+
+    @property
+    def tenant_id(self) -> str | None:
+        return self._tenant_id
+
     def _request_headers(self) -> dict[str, str]:
-        if self._incident_id is None:
-            return {}
-        value = str(self._incident_id)
-        return {"X-Incident-ID": value, "X-Correlation-ID": value}
+        headers: dict[str, str] = {}
+        if self._incident_id is not None:
+            value = str(self._incident_id)
+            headers["X-Incident-ID"] = value
+            headers["X-Correlation-ID"] = value
+        if self._tenant_id:
+            headers["X-Tenant-Id"] = self._tenant_id
+        return headers
 
     def get_incident(self, incident_id: int) -> dict[str, Any]:
         return self._get(f"/api/incidents/{incident_id}", incident_id)

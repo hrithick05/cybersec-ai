@@ -32,49 +32,96 @@ def _load_client(url: str, api_key: str | None) -> Any:
     return QdrantClient(url=url, api_key=api_key)
 
 
-def _qdrant_filter(value: Any) -> Any:
-    if value is None:
-        return None
-    if not isinstance(value, Mapping):
-        return value
+def _tenant_scope_condition(tenant: str) -> Any:
+    """Qdrant condition matching the tenant's own docs plus shared content."""
+    from agents.tenancy import GLOBAL_TENANT
 
-    try:
-        from qdrant_client.models import (
-            FieldCondition,
-            Filter,
-            MatchAny,
-            MatchValue,
+    from qdrant_client.models import FieldCondition, MatchAny
+
+    allowed = [tenant] if tenant == GLOBAL_TENANT else [tenant, GLOBAL_TENANT]
+    return FieldCondition(
+        key="tenant_id",
+        match=MatchAny(any=allowed),
+    )
+
+
+def _qdrant_filter(value: Any, tenant: str | None = None) -> Any:
+    conditions: list[Any] = []
+    if isinstance(value, Mapping):
+        try:
+            from qdrant_client.models import (
+                FieldCondition,
+                MatchAny,
+                MatchValue,
+            )
+        except ImportError as ex:
+            raise RuntimeError("qdrant-client is required to build search filters") from ex
+
+        for key, expected in value.items():
+            if expected is None:
+                continue
+            if isinstance(expected, Sequence) and not isinstance(expected, (str, bytes)):
+                conditions.append(FieldCondition(
+                    key=key,
+                    match=MatchAny(any=list(expected)),
+                ))
+            else:
+                conditions.append(FieldCondition(
+                    key=key,
+                    match=MatchValue(value=expected),
+                ))
+    elif value is not None:
+        if tenant is None:
+            return value
+        try:
+            from qdrant_client.models import Filter
+        except ImportError as ex:
+            raise RuntimeError("qdrant-client is required to build search filters") from ex
+        if not isinstance(value, Filter):
+            return value
+        must = list(value.must or [])
+        must.append(_tenant_scope_condition(tenant))
+        return Filter(
+            must=must,
+            should=value.should,
+            must_not=value.must_not,
+            min_should=value.min_should,
         )
-    except ImportError as ex:
-        raise RuntimeError("qdrant-client is required to build search filters") from ex
 
-    conditions = []
-    for key, expected in value.items():
-        if expected is None:
-            continue
-        if isinstance(expected, Sequence) and not isinstance(expected, (str, bytes)):
-            conditions.append(FieldCondition(
-                key=key,
-                match=MatchAny(any=list(expected)),
-            ))
-        else:
-            conditions.append(FieldCondition(
-                key=key,
-                match=MatchValue(value=expected),
-            ))
+    if tenant is not None:
+        conditions.append(_tenant_scope_condition(tenant))
+    if not conditions:
+        return None
+    from qdrant_client.models import Filter
+
     return Filter(must=conditions)
+
+
+def _resolve_search_tenant(tenant: str | None) -> str:
+    if tenant is not None:
+        from agents.tenancy import normalize_tenant
+
+        return normalize_tenant(tenant) or "default"
+    try:
+        from agents.tenancy import current_tenant
+
+        return current_tenant()
+    except Exception:
+        return "default"
 
 
 def search_knowledge(
     query: str,
     top_k: int = 4,
     filter: Any = None,
+    tenant: str | None = None,
 ) -> list[dict[str, Any]]:
     if not query or not query.strip():
         raise ValueError("query must not be empty")
     if top_k < 1:
         raise ValueError("top_k must be at least one")
 
+    tenant_slug = _resolve_search_tenant(tenant)
     model_name = os.getenv("RAG_EMBEDDING_MODEL", DEFAULT_MODEL)
     qdrant_url = os.getenv("RAG_QDRANT_URL", "http://localhost:6333")
     collection = os.getenv("RAG_QDRANT_COLLECTION", DEFAULT_COLLECTION)
@@ -89,7 +136,7 @@ def search_knowledge(
     hits = client.search(
         collection_name=collection,
         query_vector=query_vector,
-        query_filter=_qdrant_filter(filter),
+        query_filter=_qdrant_filter(filter, tenant_slug),
         limit=top_k,
         with_payload=True,
     )

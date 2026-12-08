@@ -56,6 +56,7 @@ class ResponseProposal(BaseModel):
 
 
 class InvestigationState(TypedDict, total=False):
+    tenant_id: str
     incident: dict[str, Any]
     alerts: list[dict[str, Any]]
     related_logs: list[dict[str, Any]]

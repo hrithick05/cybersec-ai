@@ -13,6 +13,7 @@ from agents.backend import BackendClient
 from agents.investigation_graph import create_investigation_graph
 from agents.llm import LLMProviderUnavailable, LLMResponseInvalid
 from agents.logging_config import incident_log_context
+from agents.tenancy import normalize_tenant, tenant_context
 
 logger = logging.getLogger(__name__)
 
@@ -52,21 +53,24 @@ class InvestigationRunner:
         self._thread_locks: dict[str, threading.Lock] = {}
         self._graph_lock = threading.RLock()
 
-    def _thread_lock(self, incident_id: int) -> threading.Lock:
-        thread_id = str(incident_id)
+    def _thread_lock(self, tenant_slug: str, incident_id: int) -> threading.Lock:
+        thread_id = f"{tenant_slug}:{incident_id}"
         with self._lock_guard:
             if thread_id not in self._thread_locks:
                 self._thread_locks[thread_id] = threading.Lock()
             return self._thread_locks[thread_id]
 
-    def run(self, incident_id: int) -> dict[str, Any]:
+    def run(self, incident_id: int, tenant_id: str | None = None) -> dict[str, Any]:
+        slug = normalize_tenant(tenant_id) or "default"
         with (
+            tenant_context(slug),
             self._graph_lock,
-            self._thread_lock(incident_id),
+            self._thread_lock(slug, incident_id),
             incident_log_context(incident_id),
         ):
             self.backend.set_incident_context(incident_id)
-            config = self._config(incident_id)
+            self.backend.set_tenant_context(slug)
+            config = self._config(slug, incident_id)
             if self._checkpoint_connection is not None:
                 snapshot = self.graph.get_state(config)
                 if snapshot.values and "await_approval" in snapshot.next:
@@ -81,7 +85,7 @@ class InvestigationRunner:
             self.backend.update_status(incident_id, "INVESTIGATING")
             try:
                 result = self.graph.invoke(
-                    {"incident": {"id": incident_id}},
+                    {"incident": {"id": incident_id}, "tenant_id": slug},
                     config=config,
                 )
                 return self._public_state(result)
@@ -123,16 +127,20 @@ class InvestigationRunner:
         decision: str,
         comment: str,
         decided_at: str | None = None,
+        tenant_id: str | None = None,
     ) -> dict[str, Any]:
         if decision not in {"APPROVED", "REJECTED"}:
             raise ValueError("decision must be APPROVED or REJECTED")
+        slug = normalize_tenant(tenant_id) or "default"
         with (
+            tenant_context(slug),
             self._graph_lock,
-            self._thread_lock(incident_id),
+            self._thread_lock(slug, incident_id),
             incident_log_context(incident_id),
         ):
             self.backend.set_incident_context(incident_id)
-            config = self._config(incident_id)
+            self.backend.set_tenant_context(slug)
+            config = self._config(slug, incident_id)
             snapshot = self.graph.get_state(config)
             values = snapshot.values
             if values.get("proposal_id") != proposal_id:
@@ -191,8 +199,8 @@ class InvestigationRunner:
         return state
 
     @staticmethod
-    def _config(incident_id: int) -> dict[str, Any]:
-        return {"configurable": {"thread_id": str(incident_id)}}
+    def _config(tenant_slug: str, incident_id: int) -> dict[str, Any]:
+        return {"configurable": {"thread_id": f"{tenant_slug}:{incident_id}"}}
 
     def close(self) -> None:
         self.backend.close()

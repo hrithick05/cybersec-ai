@@ -1,10 +1,12 @@
 import hmac
+import json
 import logging
 import os
 import threading
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from agents.backend import BackendClient
 from agents.consumer import IncidentInvestigationConsumer
@@ -31,6 +33,13 @@ from pydantic import (
 logger = logging.getLogger(__name__)
 _runner: InvestigationRunner | None = None
 _runner_lock = threading.Lock()
+_REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+_MODEL_DIR = _REPOSITORY_ROOT / "models"
+_RULES_DIR = _REPOSITORY_ROOT / "config" / "rules"
+_KNOWLEDGE_DIR = Path(os.getenv(
+    "RAG_KNOWLEDGE_DIR", str(_REPOSITORY_ROOT / "data" / "knowledge")
+))
+_MITRE_PATH = _KNOWLEDGE_DIR / "mitre" / "enterprise-attack.json"
 
 
 def get_investigation_runner() -> InvestigationRunner:
@@ -147,7 +156,7 @@ async def correlation_context(request, call_next):
     response.headers["X-Correlation-ID"] = correlation_id or incident_id or "unassigned"
     return response
 
-_drift_reference_path = Path("models/drift_reference.json")
+_drift_reference_path = _MODEL_DIR / "drift_reference.json"
 _drift_monitor = (
     DriftMonitor(load_reference(_drift_reference_path))
     if _drift_reference_path.is_file()
@@ -192,6 +201,149 @@ def health() -> dict:
     return snapshot
 
 
+@app.get("/agent/status")
+def agent_status() -> dict[str, Any]:
+    provider = os.getenv("LLM_PROVIDER", "mock").strip().lower() or "mock"
+    if provider == "mock":
+        provider_ready = True
+        model = "MockProvider"
+    elif provider == "openai":
+        provider_ready = bool(os.getenv("OPENAI_API_KEY", "").strip())
+        model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+    elif provider == "openrouter":
+        provider_ready = bool(os.getenv("OPENROUTER_API_KEY", "").strip())
+        model = os.getenv("OPENROUTER_MODEL", "particle-ai/particle-1:free")
+    else:
+        provider_ready = False
+        model = None
+
+    return {
+        "provider": provider,
+        "model": model,
+        "provider_ready": provider_ready,
+        "investigation_consumer_enabled": (
+            os.getenv("INVESTIGATION_KAFKA_ENABLED", "false").lower() == "true"
+        ),
+        "investigation_topic": os.getenv(
+            "KAFKA_INCIDENT_TOPIC", "incidents.created"
+        ),
+        "checkpoint_configured": bool(
+            os.getenv("LANGGRAPH_CHECKPOINT_DB", "data/state/investigations.sqlite3")
+        ),
+    }
+
+
+@app.get("/models")
+def models() -> dict[str, Any]:
+    detector_health = service.health()["detector"]
+    model_version = detector_health.get("model_version")
+    manifest_path = _MODEL_DIR / "detector.manifest.json"
+    metrics_path = _MODEL_DIR / "metrics.json"
+    manifest = (
+        json.loads(manifest_path.read_text(encoding="utf-8"))
+        if manifest_path.is_file()
+        else {}
+    )
+    training_metrics = (
+        json.loads(metrics_path.read_text(encoding="utf-8"))
+        if metrics_path.is_file()
+        else {}
+    )
+
+    deployment = training_metrics.get("deployment_model", {})
+    metrics_match = (
+        bool(model_version)
+        and deployment.get("model_version") == model_version
+        and training_metrics.get("evaluation_status") == "complete"
+    )
+    evaluation = (
+        training_metrics.get("protocol_a", {}).get("mean_and_worst_day", {})
+        if metrics_match
+        else {}
+    )
+
+    return {
+        "model_version": model_version,
+        "status": detector_health.get("status", "unavailable"),
+        "artifact_verified": detector_health.get("artifact_verified", False),
+        "degraded": detector_health.get(
+            "degraded", detector_health.get("status") == "degraded"
+        ),
+        "degraded_reason": detector_health.get("degraded_reason"),
+        "trained_at": manifest.get("trained_at_utc"),
+        "feature_count": len(manifest.get("feature_list", [])),
+        "evaluation_status": (
+            training_metrics.get("evaluation_status") if metrics_match else None
+        ),
+        "metrics_match_active_model": metrics_match,
+        "precision": evaluation.get("precision"),
+        "recall": evaluation.get("recall"),
+        "false_positive_rate": evaluation.get("false_positive_rate"),
+        "drift": (
+            _drift_monitor.evaluate()
+            if _drift_monitor is not None
+            else {"status": "not_configured"}
+        ),
+    }
+
+
+@app.get("/coverage")
+def coverage() -> dict[str, Any]:
+    technique_metadata: dict[str, dict[str, str]] = {}
+    if _MITRE_PATH.is_file():
+        mitre_data = json.loads(_MITRE_PATH.read_text(encoding="utf-8"))
+        for technique in mitre_data.get("techniques", []):
+            technique_id = technique.get("id")
+            if isinstance(technique_id, str):
+                technique_metadata[technique_id] = {
+                    "name": str(technique.get("name", technique_id)),
+                    "tactic": str(technique.get("tactic", "Unknown")),
+                }
+
+    rules = []
+    for path in sorted(_RULES_DIR.glob("*.yaml")):
+        import yaml
+
+        payload = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        rule = payload.get("rule", {})
+        if not isinstance(rule, dict):
+            continue
+        attack_ids = rule.get("attack_ids", [])
+        if not isinstance(attack_ids, list):
+            attack_ids = []
+        rules.append({
+            "id": str(rule.get("id", path.stem)),
+            "name": str(rule.get("name", path.stem)),
+            "threat_class": str(rule.get("threat_class", "unknown")),
+            "enabled": bool(rule.get("enabled", False)),
+            "attack_ids": [str(item) for item in attack_ids if isinstance(item, str)],
+        })
+
+    enabled_rules = [rule for rule in rules if rule["enabled"]]
+    covered_ids = sorted({
+        technique_id
+        for rule in enabled_rules
+        for technique_id in rule["attack_ids"]
+    })
+    techniques = [
+        {
+            "technique_id": technique_id,
+            **technique_metadata.get(
+                technique_id,
+                {"name": technique_id, "tactic": "Unknown"},
+            ),
+        }
+        for technique_id in covered_ids
+    ]
+    return {
+        "rule_count": len(rules),
+        "enabled_rule_count": len(enabled_rules),
+        "technique_count": len(covered_ids),
+        "techniques": techniques,
+        "rules": rules,
+    }
+
+
 @app.get("/metrics")
 def metrics():
     from fastapi.responses import Response
@@ -225,10 +377,22 @@ def metrics():
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
+def _request_tenant(x_tenant_id: str | None) -> str:
+    from agents.tenancy import DEFAULT_TENANT, normalize_tenant
+
+    if x_tenant_id is None:
+        return DEFAULT_TENANT
+    try:
+        return normalize_tenant(x_tenant_id) or DEFAULT_TENANT
+    except ValueError as ex:
+        raise HTTPException(status_code=400, detail=str(ex)) from ex
+
+
 @app.post("/investigate")
 def investigate(
     request: InvestigationRequest,
     x_service_token: str | None = Header(default=None),
+    x_tenant_id: str | None = Header(default=None),
 ) -> dict:
     expected_token = os.getenv("INVESTIGATION_SERVICE_TOKEN", "")
     if (
@@ -238,13 +402,16 @@ def investigate(
         or not hmac.compare_digest(expected_token, x_service_token)
     ):
         raise HTTPException(status_code=401, detail="Invalid service token")
-    return get_investigation_runner().run(request.incident_id)
+    return get_investigation_runner().run(
+        request.incident_id, tenant_id=_request_tenant(x_tenant_id)
+    )
 
 
 @app.post("/resume")
 def resume(
     request: ResumeRequest,
     x_service_token: str | None = Header(default=None),
+    x_tenant_id: str | None = Header(default=None),
 ) -> dict:
     expected_token = os.getenv("INVESTIGATION_SERVICE_TOKEN", "")
     if (
@@ -262,6 +429,7 @@ def resume(
             request.decision,
             request.comment,
             request.decided_at.isoformat() if request.decided_at else None,
+            tenant_id=_request_tenant(x_tenant_id),
         )
     except ValueError as ex:
         raise HTTPException(status_code=409, detail=str(ex)) from ex
