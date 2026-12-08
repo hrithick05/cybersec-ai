@@ -71,7 +71,12 @@ public class InvestigationDispatcher {
         return diagnosticsTemplate.getForObject(aiBaseUrl + "/models", JsonNode.class);
     }
 
-    public JsonNode coverage() {
-        return diagnosticsTemplate.getForObject(aiBaseUrl + "/coverage", JsonNode.class);
+    public JsonNode coverage(String tenantId) {
+        String url = aiBaseUrl + "/coverage";
+        if (tenantId != null && !tenantId.isBlank()) {
+            url += "?tenant=" + java.net.URLEncoder.encode(
+                    tenantId, java.nio.charset.StandardCharsets.UTF_8);
+        }
+        return diagnosticsTemplate.getForObject(url, JsonNode.class);
     }
 }

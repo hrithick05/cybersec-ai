@@ -74,6 +74,16 @@ public class SecurityConfig {
                         .hasRole("PLATFORM_ADMIN")
                         .requestMatchers("/api/admin/**")
                         .hasAnyRole("ADMIN", "PLATFORM_ADMIN")
+                        // Ingest data plane authenticates via X-Api-Key inside
+                        // the controller; the key-management plane stays JWT.
+                        .requestMatchers(HttpMethod.POST, "/api/ingest/events/**")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/ingest/keys")
+                        .hasAnyRole("USER", "VIEWER", "ANALYST", "ADMIN", "PLATFORM_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/ingest/keys")
+                        .hasAnyRole("ADMIN", "PLATFORM_ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/ingest/keys/*")
+                        .hasAnyRole("ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/evaluation/runs", "/api/evaluation/runs/*")
                         .hasAnyRole("ANALYST", "ADMIN", "VIEWER", "PLATFORM_ADMIN")
