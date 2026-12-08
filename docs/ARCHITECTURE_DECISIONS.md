@@ -50,3 +50,39 @@ should keep the OPEN + analysisPending + retry behavior.
   for Threat Intel Agent on low-severity incidents.
 - `propose_response` whitelist/protected checks → natural skip for RESPONSE
   agent when severity/confidence below threshold (to be defined in Phase 2).
+
+## Phase 2 implementation notes (as built)
+
+- Supervisor graph: `fetch_context → investigation → risk → (reinvestigate? |
+  threat_intel | persist_analysis) → response → publish_proposal →
+  await_approval → execute/close → generate_report`.
+- Agents wrapped by `agents/agent_runtime.run_agent`: per-agent timeout
+  (`AGENT_TIMEOUT_SECONDS`, default 120s), one bounded retry, structured trace
+  entry (`agent_trace` state field, persisted via
+  `PATCH /api/incidents/{id}/agent-trace` and embedded in the analysis
+  payload), data-gap degradation for non-infra failures. `LLMProviderUnavailable`
+  / `LLMResponseInvalid` still propagate → OPEN + analysisPending + retry.
+- **Deviation**: MITRE candidate retrieval + constrained selection moved inside
+  the Threat Intel Agent, so `ti_warranted=false` (rule floor < MEDIUM and
+  confidence < `TI_MIN_CONFIDENCE`=0.6) skips MITRE mapping too. The report
+  records this as a data gap. If MITRE mapping is wanted even for low-signal
+  incidents, split retrieval from selection in Phase 3+.
+- **Deviation**: response-agent guardrail refusals (whitelist, target match,
+  protected asset) now produce `proposal=None` + `proposal_refusal` → report
+  generated with a data gap, instead of raising → DLQ. Only true infra
+  failures still dead-letter.
+- Reporting: only the deterministic `build_incident_report` step is
+  agent-wrapped (trace/timeout); `backend.save_report` stays infrastructure so
+  persistence failures keep retry semantics. Report gains `threatIntelligence`
+  and `riskAssessment` sections (schema-compatible additions).
+- Risk Agent: `final = max(rule_floor, llm_severity)` preserved; adds
+  `business_impact` (0-100, documented formula in `risk_agent.py`),
+  per-tenant `assets` criticality matching (new `/api/assets` CRUD,
+  `V3__assets_and_agent_trace.sql`), and `evidence_sufficient` → bounded
+  re-investigation (`RISK_MAX_REINVESTIGATIONS`, default 1 extra pass).
+- Threat Intel Agent: offline-first IOC CSV feeds (`TI_IOC_FEED_DIR`,
+  `global.csv` + `{tenant}.csv`), optional external lookup behind
+  `TI_EXTERNAL_LOOKUP=1` with timeout + cache, MITRE via tenant-scoped RAG.
+- Response Agent: same guardrails as before; proposal schema gains optional
+  `parameters` dict so future action types need no envelope change. Only
+  `BLOCK_IP` remains enabled.

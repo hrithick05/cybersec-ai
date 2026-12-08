@@ -62,6 +62,18 @@ function ReportViewer({
         {content.mitreMapping.rationale && (
           <div className="sub" style={{ marginTop: 5 }}>{content.mitreMapping.rationale}</div>
         )}
+        {content.threatIntelligence && (
+          <>
+            <h2>Threat intelligence</h2>
+            <div style={{ lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{content.threatIntelligence}</div>
+          </>
+        )}
+        {content.riskAssessment && (
+          <>
+            <h2>Risk assessment</h2>
+            <div style={{ lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{content.riskAssessment}</div>
+          </>
+        )}
       </Glass>
 
       <div className="grid2" style={{ marginTop: 12 }}>

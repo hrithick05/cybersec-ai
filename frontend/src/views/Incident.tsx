@@ -184,6 +184,56 @@ function ProposeForm({ incident, onDone }: { incident: Incident; onDone: () => v
   );
 }
 
+interface AgentTraceEntry {
+  agent: string;
+  status: string;
+  duration_ms?: number;
+  attempts?: number;
+  tokens?: number | null;
+  error?: string | null;
+}
+
+function parseAgentTrace(raw: string | null): AgentTraceEntry[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function AgentTrace({ raw }: { raw: string | null }) {
+  const trace = parseAgentTrace(raw);
+  if (!trace.length) return null;
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div className="sub" style={{ marginBottom: 6 }}>Agent trace</div>
+      <table>
+        <thead>
+          <tr><th>Agent</th><th>Status</th><th>Duration</th><th>Attempts</th><th>Tokens</th></tr>
+        </thead>
+        <tbody>
+          {trace.map((entry, index) => (
+            <tr key={`${entry.agent}-${index}`}>
+              <td className="mono" data-label="Agent">{entry.agent}</td>
+              <td data-label="Status">
+                <span className={`sev ${entry.status === 'success' ? 'LOW' : entry.status === 'skipped' ? 'INFO' : 'HIGH'}`}>
+                  {entry.status}
+                </span>
+                {entry.error ? <div className="sub" style={{ color: '#FF2D55', fontSize: 11 }}>{entry.error}</div> : null}
+              </td>
+              <td className="mono" data-label="Duration">{entry.duration_ms != null ? `${entry.duration_ms.toFixed(0)} ms` : '—'}</td>
+              <td className="mono" data-label="Attempts">{entry.attempts ?? '—'}</td>
+              <td className="mono" data-label="Tokens">{entry.tokens ?? '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function IncidentDetail({ ctx, incidentId }: { ctx: AppCtx; incidentId: number }) {
   const [incident, setIncident] = useState<Incident | null>(null);
   const [linkedAlerts, setLinkedAlerts] = useState<Incident['alerts']>([]);
@@ -401,6 +451,7 @@ function IncidentDetail({ ctx, incidentId }: { ctx: AppCtx; incidentId: number }
                     ))}
                   </ul>
                 )}
+                <AgentTrace raw={incident.agentTrace} />
               </>
             ) : (
               <div className="sub">Investigation is pending.</div>

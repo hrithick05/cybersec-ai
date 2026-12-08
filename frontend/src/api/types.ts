@@ -61,6 +61,7 @@ export interface Incident {
   analysisPending: boolean;
   severityJustification: string | null;
   evidence: string[];
+  agentTrace: string | null;
 }
 
 export type AppRole = 'USER' | 'VIEWER' | 'ANALYST' | 'ADMIN' | 'PLATFORM_ADMIN';
@@ -161,6 +162,8 @@ export interface ReportContent {
   recommendations: ReportRecommendation[];
   lessonsLearned: string[];
   dataGaps: string[];
+  threatIntelligence?: string | null;
+  riskAssessment?: string | null;
 }
 
 export interface IncidentReport {
