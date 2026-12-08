@@ -66,6 +66,12 @@ class ReportOutput(BaseModel):
     recommendations: list[ReportRecommendation] = Field(max_length=100)
     lessons_learned: list[str] = Field(max_length=100, alias="lessonsLearned")
     data_gaps: list[str] = Field(max_length=100, alias="dataGaps")
+    threat_intelligence: str | None = Field(
+        default=None, max_length=4_000, alias="threatIntelligence"
+    )
+    risk_assessment: str | None = Field(
+        default=None, max_length=4_000, alias="riskAssessment"
+    )
 
 
 def _read_timestamp(value: Any) -> datetime | None:
@@ -96,9 +102,9 @@ def build_incident_report(state: InvestigationState) -> ReportOutput:
     alerts = state.get("alerts", [])
     analysis = state.get("analysis", {})
     execution = state.get("execution", {})
-    proposal = state.get("proposal", {})
+    proposal = state.get("proposal") or {}
     ip_history = state.get("ip_history", {})
-    gaps: list[str] = []
+    gaps: list[str] = list(state.get("data_gaps") or [])
 
     incident_label = incident.get("incidentId") or incident.get("id")
     if not incident_label:
@@ -135,6 +141,42 @@ def build_incident_report(state: InvestigationState) -> ReportOutput:
         gaps.append("No MITRE ATT&CK technique is mapped in the graph state.")
     elif not tactic:
         gaps.append("The mapped MITRE ATT&CK tactic is missing.")
+
+    threat_intel = state.get("threat_intel") or {}
+    ioc_matches = state.get("ioc_matches") or []
+    if threat_intel.get("summary") or ioc_matches:
+        ti_lines = [str(threat_intel.get("summary") or "")]
+        for match in ioc_matches[:10]:
+            ti_lines.append(
+                f"IOC match: {match.get('value')} ({match.get('type')}, "
+                f"confidence {match.get('confidence')}, source {match.get('source')}) "
+                f"for {match.get('ip')}"
+            )
+        threat_intelligence = "\n".join(line for line in ti_lines if line)
+    else:
+        threat_intelligence = None
+        if state.get("ti_warranted"):
+            gaps.append("Threat intelligence section produced no results.")
+
+    risk = state.get("risk") or {}
+    if risk:
+        impact = risk.get("business_impact")
+        crit = risk.get("asset_criticality")
+        risk_assessment = (
+            f"Final severity {risk.get('severity')} (rule floor "
+            f"{risk.get('rule_severity')}). Business impact score: {impact}/100. "
+            f"Matched critical assets: {', '.join(risk.get('matched_assets') or []) or 'none'}"
+            f"{f'; highest asset criticality {crit}' if crit else ''}. "
+            f"Justification: {risk.get('justification')}"
+        )
+    else:
+        risk_assessment = None
+        gaps.append("Risk assessment section is missing.")
+
+    if state.get("proposal_refusal"):
+        gaps.append(
+            f"Response agent declined to propose an action: {state['proposal_refusal']}"
+        )
 
     assets: list[str] = []
     excess_assets = 0
@@ -313,4 +355,6 @@ def build_incident_report(state: InvestigationState) -> ReportOutput:
         recommendations=recommendations,
         lessons_learned=lessons_learned,
         data_gaps=list(dict.fromkeys(gaps)),
+        threat_intelligence=threat_intelligence,
+        risk_assessment=risk_assessment,
     )

@@ -25,6 +25,8 @@ class SeverityAssessment(BaseModel):
 
     severity: str = Field(pattern=r"^(CRITICAL|HIGH|MEDIUM|LOW|INFO)$")
     justification: str = Field(min_length=1, max_length=500)
+    # False asks the supervisor for one bounded re-investigation pass.
+    evidence_sufficient: bool = True
 
 
 class ResponseProposal(BaseModel):
@@ -35,6 +37,9 @@ class ResponseProposal(BaseModel):
     reasoning: str = Field(min_length=1, max_length=1000)
     risk: str = Field(min_length=1, max_length=500)
     alternatives: list[str] = Field(min_length=1, max_length=5)
+    # Extension point: per-action parameters so future action types can carry
+    # structured inputs without changing the proposal envelope.
+    parameters: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("target")
     @classmethod
@@ -80,3 +85,14 @@ class InvestigationState(TypedDict, total=False):
     decision_timestamp: str | None
     report: dict[str, Any]
     report_id: int
+    # Phase 2 supervisor / specialist state.
+    agent_trace: list[dict[str, Any]]
+    data_gaps: list[str]
+    threat_intel: dict[str, Any]
+    ioc_matches: list[dict[str, Any]]
+    risk: dict[str, Any]
+    ti_warranted: bool
+    needs_reinvestigation: bool
+    reinvestigate_hint: str
+    reinvestigations: int
+    proposal_refusal: str

@@ -123,15 +123,17 @@ def _analysis_response(
 
 
 def _responses(technique_id: str = "T1110") -> list[str]:
+    # LLM call order in the Phase 2 graph: investigation analysis, risk
+    # severity assessment, threat-intel MITRE selection, response proposal.
     return [
         _analysis_response(),
         json.dumps({
-            "technique_id": technique_id,
-            "rationale": "Repeated authentication failures match the retrieved candidate.",
-        }),
-        json.dumps({
             "severity": "MEDIUM",
             "justification": "High-confidence repeated login failures warrant prompt review.",
+        }),
+        json.dumps({
+            "technique_id": technique_id,
+            "rationale": "Repeated authentication failures match the retrieved candidate.",
         }),
     ]
 
@@ -327,10 +329,15 @@ def test_response_proposal_refuses_configured_protected_asset():
     })])
     runner = _runner(backend, provider)
 
-    with pytest.raises(ValueError, match="protected target"):
-        runner.run(42)
+    # Phase 2: guardrail refusals degrade to "no proposal" instead of
+    # dead-lettering the investigation; the report still gets generated.
+    state = runner.run(42)
+
+    assert state["proposal"] is None
+    assert "protected" in state["proposal_refusal"]
     assert backend.proposals == []
     assert backend.simulated_blocks == []
+    assert state["report_id"] == 1
 
 
 def test_persistent_interrupt_resumes_once_and_stale_decision_is_rejected(tmp_path):

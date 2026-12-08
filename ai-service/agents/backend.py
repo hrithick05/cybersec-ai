@@ -121,6 +121,24 @@ class BackendClient:
         response.raise_for_status()
         return response.json()
 
+    def get_assets(self) -> list[dict[str, Any]]:
+        result = self._get("/api/assets")
+        if not isinstance(result, list):
+            raise TypeError("Backend assets response must be a list")
+        return result
+
+    def save_agent_trace(
+        self, incident_id: int, agent_trace: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        response = self.client.patch(
+            f"/api/incidents/{incident_id}/agent-trace",
+            json={"agentTrace": agent_trace},
+            headers=self._request_headers(),
+        )
+        response.raise_for_status()
+        result = response.json()
+        return result if isinstance(result, dict) else {}
+
     def execute_simulated_block(self, action_id: int) -> dict[str, Any]:
         response = self.client.post(
             "/api/blocked-ips/simulated",
