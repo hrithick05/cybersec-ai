@@ -4,6 +4,7 @@ import com.aegismesh.backend.alert.Severity;
 import com.aegismesh.backend.alert.dto.ApiError;
 import com.aegismesh.backend.audit.AccessAuditService;
 import com.aegismesh.backend.alert.dto.AlertResponse;
+import com.aegismesh.backend.incident.dto.AgentTraceRequest;
 import com.aegismesh.backend.incident.dto.CreateIncidentRequest;
 import com.aegismesh.backend.incident.dto.IncidentAnalysisRequest;
 import com.aegismesh.backend.incident.dto.IncidentAnalysisPendingRequest;
@@ -94,6 +95,21 @@ public class IncidentController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(ApiError.of(404, "Not Found", ex.getMessage(),
                             "/api/incidents/" + id + "/analysis"));
+        }
+    }
+
+    @PatchMapping("/{id}/agent-trace")
+    public ResponseEntity<?> agentTrace(
+            @PathVariable Long id,
+            @Valid @RequestBody AgentTraceRequest request
+    ) {
+        try {
+            return ResponseEntity.ok(IncidentResponse.from(
+                    incidentService.updateAgentTrace(id, request.agentTrace()), true));
+        } catch (IncidentService.IncidentNotFoundException ex) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiError.of(404, "Not Found", ex.getMessage(),
+                            "/api/incidents/" + id + "/agent-trace"));
         }
     }
 

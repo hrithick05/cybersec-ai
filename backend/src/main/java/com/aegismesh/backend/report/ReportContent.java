@@ -15,6 +15,8 @@ public record ReportContent(
         @NotNull @Size(max = 100) List<@NotBlank @Size(max = 1_000) String> actionsTaken,
         @NotNull @Size(max = 100) List<@Valid ReportRecommendation> recommendations,
         @NotNull @Size(max = 100) List<@NotBlank @Size(max = 1_000) String> lessonsLearned,
-        @NotNull @Size(max = 100) List<@NotBlank @Size(max = 500) String> dataGaps
+        @NotNull @Size(max = 100) List<@NotBlank @Size(max = 500) String> dataGaps,
+        @Size(max = 4_000) String threatIntelligence,
+        @Size(max = 4_000) String riskAssessment
 ) {
 }

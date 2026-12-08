@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import java.util.Map;
 
 public record IncidentAnalysisRequest(
         @NotBlank @Size(max = 2000) String analysis,
@@ -15,6 +16,7 @@ public record IncidentAnalysisRequest(
         @NotNull Severity severity,
         @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double analysisConfidence,
         @NotBlank @Size(max = 500) String severityJustification,
-        @NotNull @Size(max = 20) List<@NotBlank @Size(max = 500) String> evidence
+        @NotNull @Size(max = 20) List<@NotBlank @Size(max = 500) String> evidence,
+        @Size(max = 50) List<Map<String, Object>> agentTrace
 ) {
 }

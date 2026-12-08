@@ -96,6 +96,9 @@ public class Incident {
     @Column(name = "analysis_evidence", columnDefinition = "TEXT")
     private List<String> analysisEvidence = new ArrayList<>();
 
+    @Column(name = "agent_trace", columnDefinition = "TEXT")
+    private String agentTrace;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
             name = "incident_alerts",
@@ -267,6 +270,14 @@ public class Incident {
     public void setAnalysisEvidence(List<String> analysisEvidence) {
         this.analysisEvidence = analysisEvidence == null
                 ? new ArrayList<>() : new ArrayList<>(analysisEvidence);
+    }
+
+    public String getAgentTrace() {
+        return agentTrace;
+    }
+
+    public void setAgentTrace(String agentTrace) {
+        this.agentTrace = agentTrace;
     }
 
     private void updateSeen(Instant timestamp) {

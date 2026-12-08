@@ -29,7 +29,8 @@ public record IncidentResponse(
         Double analysisConfidence,
         boolean analysisPending,
         String severityJustification,
-        List<String> evidence
+        List<String> evidence,
+        String agentTrace
 ) {
     public static IncidentResponse from(Incident incident) {
         return from(incident, false);
@@ -71,7 +72,8 @@ public record IncidentResponse(
                 incident.getAnalysisConfidence(),
                 incident.isAnalysisPending(),
                 incident.getSeverityJustification(),
-                incident.getAnalysisEvidence()
+                incident.getAnalysisEvidence(),
+                incident.getAgentTrace()
         );
     }
 }

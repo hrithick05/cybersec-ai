@@ -4,6 +4,8 @@ import com.aegismesh.backend.alert.Alert;
 import com.aegismesh.backend.alert.AlertRepository;
 import com.aegismesh.backend.alert.Severity;
 import com.aegismesh.backend.incident.dto.IncidentAnalysisRequest;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Duration;
@@ -34,6 +36,7 @@ public class IncidentService {
     private final RedisIncidentState redisState;
     private final ApplicationEventPublisher events;
     private final Duration groupingWindow;
+    private final ObjectMapper objectMapper;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -43,6 +46,7 @@ public class IncidentService {
             AlertRepository alertRepository,
             RedisIncidentState redisState,
             ApplicationEventPublisher events,
+            ObjectMapper objectMapper,
             @Value("${app.incidents.grouping-window-ms:300000}") long groupingWindowMs
     ) {
         if (groupingWindowMs <= 0) {
@@ -52,6 +56,7 @@ public class IncidentService {
         this.alertRepository = alertRepository;
         this.redisState = redisState;
         this.events = events;
+        this.objectMapper = objectMapper;
         this.groupingWindow = Duration.ofMillis(groupingWindowMs);
     }
 
@@ -200,6 +205,7 @@ public class IncidentService {
         incident.setAnalysisConfidence(request.analysisConfidence());
         incident.setSeverityJustification(request.severityJustification());
         incident.setAnalysisEvidence(request.evidence());
+        incident.setAgentTrace(serializeAgentTrace(request.agentTrace()));
         incident.setAnalysisPending(false);
         if (incident.getStatus() == IncidentStatus.INVESTIGATING) {
             incident.setStatus(IncidentStatus.OPEN);
@@ -207,6 +213,25 @@ public class IncidentService {
         Incident saved = repository.save(incident);
         initAlerts(saved);
         return saved;
+    }
+
+    private String serializeAgentTrace(List<Map<String, Object>> agentTrace) {
+        if (agentTrace == null || agentTrace.isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(agentTrace);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalArgumentException("agentTrace is not serializable", ex);
+        }
+    }
+
+    @Transactional
+    public Incident updateAgentTrace(Long id, List<Map<String, Object>> agentTrace) {
+        Incident incident = repository.findById(id)
+                .orElseThrow(() -> new IncidentNotFoundException(id));
+        incident.setAgentTrace(serializeAgentTrace(agentTrace));
+        return repository.save(incident);
     }
 
     @Transactional

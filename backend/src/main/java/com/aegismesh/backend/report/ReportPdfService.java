@@ -42,6 +42,12 @@ public class ReportPdfService {
             addList(document, "Affected assets", report.report().affectedAssets());
             addList(document, "Actions taken", report.report().actionsTaken());
             addRecommendations(document, report.report().recommendations());
+            if (report.report().threatIntelligence() != null) {
+                addSection(document, "Threat intelligence", report.report().threatIntelligence());
+            }
+            if (report.report().riskAssessment() != null) {
+                addSection(document, "Risk assessment", report.report().riskAssessment());
+            }
             addList(document, "Lessons learned", report.report().lessonsLearned());
             addList(document, "Data gaps", report.report().dataGaps());
             document.close();
