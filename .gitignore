@@ -34,3 +34,6 @@ results/external_run/*/alerts.jsonl
 results/external_run/*/smoke/events.jsonl
 results/external_run/*/smoke/sends.jsonl
 results/external_run/*/smoke/alerts.jsonl
+
+# AI-service runtime state (checkpoints, connector DLQ)
+ai-service/data/

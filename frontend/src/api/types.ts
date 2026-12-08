@@ -240,6 +240,8 @@ export interface CoverageRule {
   id: string;
   name: string;
   threat_class: string;
+  engine?: string;
+  event_class?: string;
   enabled: boolean;
   attack_ids: string[];
 }
@@ -250,4 +252,5 @@ export interface DetectionCoverage {
   technique_count: number;
   techniques: CoverageTechnique[];
   rules: CoverageRule[];
+  tenant?: string | null;
 }
