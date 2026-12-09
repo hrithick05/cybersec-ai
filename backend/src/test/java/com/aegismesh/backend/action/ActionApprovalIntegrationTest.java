@@ -165,6 +165,15 @@ class ActionApprovalIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].adapterMode").value("DRY_RUN"))
                 .andExpect(jsonPath("$[0].rollbackPayload").exists());
+
+        mockMvc.perform(post("/api/blocked-ips/" + actionId + "/rollback")
+                        .header("X-Service-Token", "test-investigation-token-0123456789")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ROLLED_BACK"))
+                .andExpect(jsonPath("$.real").value(false));
+        assertThat(blockedIpRepository.count()).isEqualTo(0);
     }
 
     private long proposeAction(String token) throws Exception {

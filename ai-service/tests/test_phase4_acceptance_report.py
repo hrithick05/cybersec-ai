@@ -48,3 +48,34 @@ def test_real_adapter_is_flagged_off_by_default(monkeypatch):
         assert "disabled" in str(exc)
     else:
         raise AssertionError("real adapter must not execute with flag off")
+
+
+def test_dry_run_refuses_command_injection_targets():
+    adapter = DryRunCommandAdapter()
+    for target in ("1.2.3.4; rm -rf /", "1.2.3.4 -j ACCEPT"):
+        try:
+            adapter.dry_run({"action_id": 9, "target": target, "ttl_seconds": 60})
+        except ValueError as exc:
+            assert "valid IP address" in str(exc)
+        else:
+            raise AssertionError(f"unsafe target accepted: {target}")
+
+
+def test_real_adapter_refuses_allowlist_and_cidr_mismatch(monkeypatch):
+    monkeypatch.setenv("AEGISMESH_REAL_RESPONSE_ENABLED", "true")
+    monkeypatch.setenv(
+        "AEGISMESH_REAL_RESPONSE_TENANTS",
+        '{"acme":{"enabled":true,"allowed_cidrs":["10.0.0.0/8"]}}',
+    )
+    adapter = RealAdapter()
+
+    try:
+        adapter.execute({
+            "action_id": 12,
+            "tenant_id": "acme",
+            "target": "8.8.8.8",
+        })
+    except PermissionError as exc:
+        assert "allowlist" in str(exc)
+    else:
+        raise AssertionError("CIDR allowlist must refuse public target outside tenant range")

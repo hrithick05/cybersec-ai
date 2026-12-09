@@ -61,4 +61,25 @@ public class BlockedIpController {
                     409, "Conflict", ex.getMessage(), "/api/blocked-ips/dry-run"));
         }
     }
+
+    @PostMapping("/{actionId}/rollback")
+    public ResponseEntity<?> rollback(
+            @org.springframework.web.bind.annotation.PathVariable Long actionId
+    ) {
+        try {
+            blockedIpService.rollbackSimulatedBlock(actionId);
+            return ResponseEntity.ok(java.util.Map.of(
+                    "actionId", actionId,
+                    "status", "ROLLED_BACK",
+                    "real", false));
+        } catch (ActionService.ActionNotFoundException ex) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiError.of(
+                    404, "Not Found", ex.getMessage(),
+                    "/api/blocked-ips/" + actionId + "/rollback"));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiError.of(
+                    409, "Conflict", ex.getMessage(),
+                    "/api/blocked-ips/" + actionId + "/rollback"));
+        }
+    }
 }

@@ -4,10 +4,12 @@ import com.aegismesh.backend.tenant.TenantIdentifierResolver;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer;
 import org.springframework.context.annotation.Bean;
 
 @SpringBootApplication
+@EnableScheduling
 public class AegisMeshApplication {
 
     public static void main(String[] args) {

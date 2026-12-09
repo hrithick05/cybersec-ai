@@ -85,4 +85,24 @@ public class Organization {
     public int getResponseBlockTtlSeconds() {
         return responseBlockTtlSeconds;
     }
+
+    public void setResponseAdapterMode(String responseAdapterMode) {
+        this.responseAdapterMode = responseAdapterMode;
+    }
+
+    public void setEnabledResponseActions(String enabledResponseActions) {
+        this.enabledResponseActions = enabledResponseActions;
+    }
+
+    public void setRealResponseEnabled(boolean realResponseEnabled) {
+        this.realResponseEnabled = realResponseEnabled;
+    }
+
+    public void setRealResponseAllowedCidrs(String realResponseAllowedCidrs) {
+        this.realResponseAllowedCidrs = realResponseAllowedCidrs;
+    }
+
+    public void setResponseBlockTtlSeconds(int responseBlockTtlSeconds) {
+        this.responseBlockTtlSeconds = responseBlockTtlSeconds;
+    }
 }

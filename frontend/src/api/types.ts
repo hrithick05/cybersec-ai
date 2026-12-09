@@ -121,6 +121,11 @@ export interface BlockedIp {
   target: string;
   mode: 'SIMULATED';
   createdAt: string;
+  adapterMode: string;
+  beforeState: string | null;
+  afterState: string | null;
+  rollbackPayload: string | null;
+  expiresAt: string | null;
 }
 
 export interface AuditLog {

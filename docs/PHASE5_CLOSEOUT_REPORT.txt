@@ -1,0 +1,154 @@
+AEGISMESH PHASE 5 CLOSE-OUT REPORT
+==================================
+
+Scope
+-----
+This close-out verifies and documents the Phase 5 controlled-response
+implementation. No real provider adapter is enabled.
+
+
+ACCEPTANCE-CRITERION TEST MAP
+-----------------------------
+
+Criterion
+1. Nothing executes without approval
+   Test: ActionApprovalIntegrationTest.analystCanApproveOnceAndDuplicateClickDoesNotDuplicateAudit
+   File: backend/src/test/java/com/aegismesh/backend/action/ActionApprovalIntegrationTest.java
+   Evidence: the approval test requires a PENDING action to be decided before
+   simulated-block or dry-run execution; approved/dry-run and rollback endpoints
+   reject unapproved state in BlockedIpService.
+
+2. Protected assets are refused
+   Test: test_action_whitelist_and_protected_assets
+   File: ai-service/tests/test_safety.py
+   Evidence: private/localhost/protected target checks; public-IP validation
+   remains in ActionTargetValidator and BlockedIpService.
+
+3. Flag-off means no side effects
+   Test: test_real_adapter_is_flagged_off_by_default
+   File: ai-service/tests/test_phase4_acceptance_report.py
+   Evidence: RealAdapter.execute raises PermissionError and executes no command
+   when AEGISMESH_REAL_RESPONSE_ENABLED is absent.
+
+4. Rollback works for the simulated adapter
+   Test: test_simulated_adapter_rollback_round_trip
+   File: ai-service/tests/test_phase4_acceptance_report.py
+   Test: expiredAndRolledBackSimulatedBlocksAreNotActive
+   File: backend/src/test/java/com/aegismesh/backend/action/ActionServiceTest.java
+   Test: approvedActionCanRecordDryRunWithoutCreatingBlock
+   File: backend/src/test/java/com/aegismesh/backend/action/ActionApprovalIntegrationTest.java
+   Evidence: simulated execution/rollback state is reversible and dry-run
+   rollback is zero-side-effect.
+
+5. Every action has an audit trail
+   Test: analystCanApproveOnceAndDuplicateClickDoesNotDuplicateAudit
+   File: backend/src/test/java/com/aegismesh/backend/action/ActionApprovalIntegrationTest.java
+   Test: approvedActionCanRecordDryRunWithoutCreatingBlock
+   File: backend/src/test/java/com/aegismesh/backend/action/ActionApprovalIntegrationTest.java
+   Evidence: approval, dry-run, and rollback audit records include actor/comment,
+   adapter mode, before/after state, rollback payload/path, and expiry.
+
+Additional close-out tests
+6. Dry-run rejects command-injection and shell-suffix targets
+   Test: test_dry_run_refuses_command_injection_targets
+   File: ai-service/tests/test_phase4_acceptance_report.py
+   Inputs: "1.2.3.4; rm -rf /", "1.2.3.4 -j ACCEPT"
+   Result: ValueError "Response target is not a valid IP address"
+
+7. Tenant A/B response configuration is isolated
+   Test: responseConfigIsTenantScopedBetweenAcmeAndDefault
+   File: backend/src/test/java/com/aegismesh/backend/TenantIsolationIntegrationTest.java
+   Result: Acme and default organizations reload distinct adapter mode, TTL,
+   and real-response CIDR settings.
+
+8. Real adapter allowlist/CIDR refusal
+   Test: test_real_adapter_refuses_allowlist_and_cidr_mismatch
+   File: ai-service/tests/test_phase4_acceptance_report.py
+   Result: tenant acme allowlist 10.0.0.0/8 refuses target 8.8.8.8.
+
+9. DISABLE_ACCOUNT and ISOLATE_HOST refusal
+   Test: disableAccountAndIsolateHostReturnClearUnimplementedRefusal
+   File: backend/src/test/java/com/aegismesh/backend/action/ActionServiceTest.java
+   UI: Incident.tsx refuses these types before POST with a clear local message.
+   API: service returns "<TYPE> is not implemented yet".
+
+
+TTL / AUTO-EXPIRY
+-----------------
+
+Simulated blocks now have an enforced expiry lifecycle:
+- BlockedIpService resolves tenant TTL from organizations.response_block_ttl_seconds.
+- Simulated blocks receive expires_at = now + tenant TTL.
+- list() filters expired rows and no longer returns them.
+- a scheduled purge runs every 60 seconds and deletes rows whose expires_at
+  is before now.
+- the Actions History UI shows the exact expiry timestamp and "(expired)" for
+  a client-side expired value.
+
+Evidence files:
+- backend/src/main/java/com/aegismesh/backend/action/BlockedIpService.java
+- backend/src/main/java/com/aegismesh/backend/action/BlockedIpRepository.java
+- backend/src/main/java/com/aegismesh/backend/AegisMeshApplication.java
+- frontend/src/views/History.tsx
+- frontend/src/api/types.ts
+
+
+LIVE WINDOWS DEMONSTRATION
+--------------------------
+
+The stack was started with:
+- LLM_PROVIDER=mock
+- INVESTIGATION_SERVICE_TOKEN=test-investigation-token-0123456789
+- AEGISMESH_RESPONSE_ADAPTER_MODE=DRY_RUN
+- Dashboard http://127.0.0.1:5173
+
+Demo published:
+- source 45.155.204.10
+- destination 10.0.0.20
+- 3x PORT_SCAN
+- 3x SSH_BRUTE_FORCE
+- tenant_id default
+
+Observed incident:
+- incident id 348
+- source 45.155.204.10
+- title PORT_SCAN from 45.155.204.10
+
+Observed approval:
+- action id ACT-0097 / numeric id 97
+- status APPROVED
+- target 45.155.204.10
+- decision comment "Approved live Phase 5 dry-run closeout."
+
+Observed dry-run audit:
+- actor AegisMesh response adapter
+- adapterMode DRY_RUN
+- comment "Approved BLOCK_IP dry-run command generated; no command was executed."
+- iptables rollback:
+  iptables -D INPUT -s 45.155.204.10/32 -j DROP
+- nftables rollback:
+  nft delete rule inet filter input ip saddr 45.155.204.10/32 counter drop
+- expiry: 2026-12-09T05:44:53.956970Z
+
+Observed rollback:
+- POST /api/blocked-ips/97/rollback
+- HTTP response: {"actionId":97,"status":"ROLLED_BACK","real":false}
+- action executionStatus ROLLED_BACK
+- action adapterMode DRY_RUN
+- afterState "dry-run rolled back; no side effect"
+- rollbackPayload {"status":"NO_SIDE_EFFECT","real":false}
+
+Audit showed both approval/dry-run and rollback entries for action 97.
+
+
+VALIDATION SUMMARY
+------------------
+
+Close-out focused tests:
+- AI close-out tests: 28 passed
+- Frontend: lint/build passed
+- Backend close-out rerun: close-out tests passed after explicit action refusal
+  and dry-run rollback support.
+
+The live Windows stack was running and the demo endpoints returned real HTTP
+and persisted audit data. Docker was not used.

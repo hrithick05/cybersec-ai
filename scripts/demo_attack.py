@@ -23,6 +23,7 @@ def build_alert(src_ip: str, dst_ip: str, attack_type: str, confidence: float) -
         "attack_type": attack_type,
         "confidence": confidence,
         "model_version": "demo-simulated",
+        "tenant_id": "default",
     }
 
 

@@ -13,6 +13,13 @@ class ResponseAdapter(ABC):
     def propose(self, action: dict[str, Any]) -> dict[str, Any]:
         raise NotImplementedError
 
+
+def validated_ip(target: Any) -> str:
+    try:
+        return str(ipaddress.ip_address(str(target).strip()))
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Response target is not a valid IP address: {target}") from exc
+
     @abstractmethod
     def dry_run(self, action: dict[str, Any]) -> dict[str, Any]:
         raise NotImplementedError
@@ -38,11 +45,12 @@ class SimulatedAdapter(ResponseAdapter):
         return self.dry_run(action)
 
     def dry_run(self, action: dict[str, Any]) -> dict[str, Any]:
+        target = validated_ip(action["target"])
         return {
             "mode": "SIMULATED",
             "before": {"blocked": False},
-            "after": {"blocked": True, "target": action["target"], "real": False},
-            "rollback": {"operation": "REMOVE_SIMULATED_BLOCK", "target": action["target"]},
+            "after": {"blocked": True, "target": target, "real": False},
+            "rollback": {"operation": "REMOVE_SIMULATED_BLOCK", "target": target},
         }
 
     def execute(self, action: dict[str, Any]) -> dict[str, Any]:
@@ -51,10 +59,11 @@ class SimulatedAdapter(ResponseAdapter):
         return {**self.dry_run(action), **result, "real": False, "status": "EXECUTED"}
 
     def rollback(self, action: dict[str, Any]) -> dict[str, Any]:
+        target = validated_ip(action["target"])
         return {
             "mode": "SIMULATED",
             "status": "ROLLED_BACK",
-            "before": {"blocked": True, "target": action["target"]},
+            "before": {"blocked": True, "target": target},
             "after": {"blocked": False},
         }
 
@@ -67,7 +76,7 @@ class DryRunCommandAdapter(ResponseAdapter):
         return self.dry_run(action)
 
     def dry_run(self, action: dict[str, Any]) -> dict[str, Any]:
-        target = str(action["target"])
+        target = validated_ip(action["target"])
         ttl = max(1, int(action.get("ttl_seconds", 3600)))
         iptables = (
             f"iptables -I INPUT -s {target}/32 -m comment --comment "

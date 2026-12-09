@@ -11,7 +11,7 @@ export default function History({ ctx }: { ctx: AppCtx }) {
         {ctx.blockedIps.length ? (
           <table>
             <thead>
-              <tr><th>Recorded</th><th>Target</th><th>Mode</th><th>Action</th><th>Incident</th></tr>
+              <tr><th>Recorded</th><th>Target</th><th>Mode</th><th>Expires</th><th>Action</th><th>Incident</th></tr>
             </thead>
             <tbody>
               {ctx.blockedIps.map((item) => (
@@ -19,6 +19,11 @@ export default function History({ ctx }: { ctx: AppCtx }) {
                   <td className="mono">{fmtDateTime(item.createdAt)}</td>
                   <td className="mono">{item.target}</td>
                   <td><span className="stat">{item.mode}</span></td>
+                  <td className="mono">
+                    {item.expiresAt
+                      ? `${fmtDateTime(item.expiresAt)}${new Date(item.expiresAt).getTime() <= Date.now() ? ' (expired)' : ''}`
+                      : 'No expiry'}
+                  </td>
                   <td className="mono">{item.actionPublicId}</td>
                   <td>
                     {item.incidentPublicId ? (

@@ -14,11 +14,8 @@ const INCIDENT_STATUSES: IncidentStatus[] = [
 
 const ACTION_TYPES = [
   'BLOCK_IP',
-  'ISOLATE_DEVICE',
-  'RATE_LIMIT_IP',
   'DISABLE_ACCOUNT',
-  'NOTIFY_TEAM',
-  'OTHER',
+  'ISOLATE_HOST',
 ];
 
 function IncidentList({ ctx }: { ctx: AppCtx }) {
@@ -84,6 +81,10 @@ function ProposeForm({ incident, onDone }: { incident: Incident; onDone: () => v
   const srcIps = [...new Set(incident.alerts.map((a) => a.srcIp))];
 
   async function submit() {
+    if (actionType === 'DISABLE_ACCOUNT' || actionType === 'ISOLATE_HOST') {
+      setErr(`${actionType} is not enabled yet. This action was not proposed.`);
+      return;
+    }
     if (!target.trim()) {
       setErr('Target is required.');
       return;

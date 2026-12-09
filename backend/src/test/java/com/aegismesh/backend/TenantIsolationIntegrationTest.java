@@ -182,6 +182,34 @@ class TenantIsolationIntegrationTest {
     }
 
     @Test
+    void responseConfigIsTenantScopedBetweenAcmeAndDefault() {
+        Organization acme = organizations.findBySlug("acme").orElseThrow();
+        acme.setResponseAdapterMode("DRY_RUN");
+        acme.setEnabledResponseActions("BLOCK_IP");
+        acme.setRealResponseEnabled(false);
+        acme.setRealResponseAllowedCidrs("10.0.0.0/8");
+        acme.setResponseBlockTtlSeconds(60);
+        organizations.save(acme);
+
+        Organization defaultOrg = organizations.findBySlug("default").orElseThrow();
+        defaultOrg.setResponseAdapterMode("SIMULATED");
+        defaultOrg.setEnabledResponseActions("BLOCK_IP");
+        defaultOrg.setRealResponseEnabled(false);
+        defaultOrg.setRealResponseAllowedCidrs("203.0.113.0/24");
+        defaultOrg.setResponseBlockTtlSeconds(3600);
+        organizations.save(defaultOrg);
+
+        Organization reloadedAcme = organizations.findBySlug("acme").orElseThrow();
+        Organization reloadedDefault = organizations.findBySlug("default").orElseThrow();
+        assertThat(reloadedAcme.getResponseAdapterMode()).isEqualTo("DRY_RUN");
+        assertThat(reloadedAcme.getResponseBlockTtlSeconds()).isEqualTo(60);
+        assertThat(reloadedAcme.getRealResponseAllowedCidrs()).isEqualTo("10.0.0.0/8");
+        assertThat(reloadedDefault.getResponseAdapterMode()).isEqualTo("SIMULATED");
+        assertThat(reloadedDefault.getResponseBlockTtlSeconds()).isEqualTo(3600);
+        assertThat(reloadedDefault.getRealResponseAllowedCidrs()).isEqualTo("203.0.113.0/24");
+    }
+
+    @Test
     void defaultTenantAdminGets404OnEveryAcmeResourceId() throws Exception {
         // Incidents
         mockMvc.perform(get("/api/incidents/" + acmeIncident.getId())

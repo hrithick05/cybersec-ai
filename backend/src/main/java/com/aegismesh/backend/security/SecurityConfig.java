@@ -104,6 +104,8 @@ public class SecurityConfig {
                         .hasRole("SERVICE")
                         .requestMatchers(HttpMethod.POST, "/api/blocked-ips/dry-run")
                         .hasRole("SERVICE")
+                        .requestMatchers(HttpMethod.POST, "/api/blocked-ips/*/rollback")
+                        .hasRole("SERVICE")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/approvals", "/api/actions", "/api/actions/**",
                                 "/api/blocked-ips", "/api/audit-logs")

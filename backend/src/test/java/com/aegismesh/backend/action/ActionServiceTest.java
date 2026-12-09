@@ -107,4 +107,56 @@ class ActionServiceTest {
         assertThatThrownBy(() -> service.recordSimulatedBlock(20L))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    void expiredAndRolledBackSimulatedBlocksAreNotActive() {
+        ActionRepository actions = org.mockito.Mockito.mock(ActionRepository.class);
+        BlockedIpRepository blocked = org.mockito.Mockito.mock(BlockedIpRepository.class);
+        AuditLogRepository audit = org.mockito.Mockito.mock(AuditLogRepository.class);
+        com.aegismesh.backend.tenant.OrganizationRepository organizations = org.mockito.Mockito.mock(
+                com.aegismesh.backend.tenant.OrganizationRepository.class);
+
+        Action action = new Action(ActionType.BLOCK_IP, "8.8.8.8");
+        ReflectionTestUtils.setField(action, "id", 21L);
+        action.setStatus(ActionStatus.APPROVED);
+        BlockedIp block = new BlockedIp(action);
+        ReflectionTestUtils.setField(block, "id", 22L);
+        block.setExpiresAt(java.time.Instant.now().minusSeconds(60));
+        when(actions.findByIdForUpdate(21L)).thenReturn(Optional.of(action));
+        when(blocked.findByAction_Id(21L)).thenReturn(Optional.of(block));
+        when(blocked.findAllByOrderByCreatedAtDesc(any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(List.of(block));
+
+        BlockedIpService service = new BlockedIpService(
+                blocked, actions, audit, organizations);
+
+        assertThat(service.list(100)).isEmpty();
+
+        action.setStatus(ActionStatus.APPROVED);
+        block.setExpiresAt(java.time.Instant.now().plusSeconds(3600));
+        service.rollbackSimulatedBlock(21L);
+        verify(blocked).delete(block);
+        assertThat(action.getExecutionStatus()).isEqualTo("ROLLED_BACK");
+        assertThat(action.getAfterState()).contains("\"blocked\":false");
+    }
+
+    @Test
+    void disableAccountAndIsolateHostReturnClearUnimplementedRefusal() {
+        ActionRepository actions = org.mockito.Mockito.mock(ActionRepository.class);
+        IncidentRepository incidents = org.mockito.Mockito.mock(IncidentRepository.class);
+        AuditLogRepository audit = org.mockito.Mockito.mock(AuditLogRepository.class);
+        ActionService service = new ActionService(actions, incidents, audit);
+
+        assertThatThrownBy(() -> service.propose(
+                ActionType.DISABLE_ACCOUNT, "analyst@example.com",
+                "HIGH", "Account", "User account response", null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("not implemented yet");
+
+        assertThatThrownBy(() -> service.propose(
+                ActionType.ISOLATE_HOST, "host-42",
+                "HIGH", "Host", "Endpoint isolation", null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("not implemented yet");
+    }
 }

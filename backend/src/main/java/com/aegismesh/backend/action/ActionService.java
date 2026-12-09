@@ -74,14 +74,19 @@ public class ActionService {
     public Action propose(ActionType type, String target, String tier,
                           String blastRadius, String reason, String criticVerdict,
                           Long incidentId) {
+        if (type == ActionType.DISABLE_ACCOUNT || type == ActionType.ISOLATE_HOST) {
+            throw new IllegalArgumentException(
+                    type.name() + " is not implemented yet");
+        }
+        if (type == ActionType.DISABLE_ACCOUNT || type == ActionType.ISOLATE_HOST) {
+            throw new IllegalArgumentException(
+                    type.name() + " is not implemented yet");
+        }
         if (!actionEnabledForTenant(type)) {
             throw new IllegalArgumentException("Action type is not enabled for this tenant");
         }
         if (type == ActionType.BLOCK_IP && !ActionTargetValidator.isPublicIp(target)) {
             throw new IllegalArgumentException("BLOCK_IP target must be public");
-        }
-        if (type == ActionType.DISABLE_ACCOUNT || type == ActionType.ISOLATE_HOST) {
-            throw new IllegalArgumentException("Simulated action type is not implemented yet");
         }
         Action action = new Action(type, target);
         action.setTier(tier);
@@ -126,6 +131,9 @@ public class ActionService {
         } catch (IllegalArgumentException ex) {
             throw new IllegalArgumentException("Unknown proposed action type", ex);
         }
+        if (type == ActionType.DISABLE_ACCOUNT || type == ActionType.ISOLATE_HOST) {
+            throw new IllegalArgumentException(type.name() + " is not implemented yet");
+        }
         if (!actionEnabledForTenant(type)) {
             throw new IllegalArgumentException("Action type is not enabled for this tenant");
         }
@@ -133,8 +141,6 @@ public class ActionService {
             if (!ActionTargetValidator.isPublicIp(event.target())) {
                 throw new IllegalArgumentException("Proposed action is not permitted");
             }
-        } else if (type == ActionType.DISABLE_ACCOUNT || type == ActionType.ISOLATE_HOST) {
-            throw new IllegalArgumentException("Simulated action type is not implemented yet");
         } else {
             throw new IllegalArgumentException("Proposed action is not permitted");
         }
