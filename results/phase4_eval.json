@@ -1,0 +1,444 @@
+{
+  "schema_version": 1,
+  "generated_by": "scripts/evaluate_detection.py",
+  "evaluation_status": "complete",
+  "model_version": "4b38d6b55a4e3eb1",
+  "seed": 20261201,
+  "budget": {
+    "inner_max_rows_per_day_family": 50000,
+    "outer_max_rows_per_day_family": 100000,
+    "maximum_hyperparameter_trials": 10,
+    "maximum_candidate_models": 3,
+    "models_used": [
+      "Random Forest",
+      "LightGBM",
+      "Extra Trees"
+    ],
+    "pruning": "One low-tree screening fold prunes the lowest-ranked candidate before the remaining inner folds; all pruning is within outer-training days.",
+    "seed": 20261201
+  },
+  "protocol": {
+    "name": "Protocol A \u2014 nested leave-one-day-out, cross-day generalization",
+    "method": "For each outer capture day, model and threshold selection use leave-one-day-out CV on the other four days only; fit on those days and score the outer day's cached valid rows once.",
+    "outer_day_results_used_for_selection": false,
+    "threshold_selection": "inner grouped folds only"
+  },
+  "per_day": [
+    {
+      "day": "Friday",
+      "status": "complete",
+      "model": "random_forest",
+      "threshold": 0.022743295229783782,
+      "support": {
+        "benign": 413928,
+        "attack": 288785
+      },
+      "precision": 0.9014913460450734,
+      "recall": 0.9934276364769639,
+      "false_positive_rate": 0.07573539359502135,
+      "roc_auc": 0.9694859412220279,
+      "pr_auc": 0.9508665954961943,
+      "recall_at_fixed_fpr_1pct": 0.4600135048565542,
+      "macro_f1": 0.9517937345977074,
+      "confusion_matrix": [
+        [
+          382579,
+          31349
+        ],
+        [
+          1898,
+          286887
+        ]
+      ],
+      "fp_per_million_benign_flows": 75735.39359502135,
+      "attack_prevalence_analysis": {
+        "attack_10%": {
+          "expected_precision": 0.5930747755083281,
+          "expected_fp_per_million_benign_flows": 75735.39359502135
+        },
+        "attack_1%": {
+          "expected_precision": 0.11699452835534951,
+          "expected_fp_per_million_benign_flows": 75735.39359502135
+        },
+        "attack_0.1%": {
+          "expected_precision": 0.012960047539087272,
+          "expected_fp_per_million_benign_flows": 75735.39359502135
+        }
+      },
+      "unseen_family_attacks": {
+        "count": 160760,
+        "detected_by_stage1": 158862,
+        "sent_to_unknown_anomaly": 158862,
+        "fraction_of_all_unseen_attacks_sent_to_unknown": 0.9881935804926598,
+        "fraction_of_detected_unseen_attacks_sent_to_unknown": 1.0
+      },
+      "not_generalization_tested": [
+        "Botnet",
+        "Recon"
+      ],
+      "outer_result_file": "results/outer_Friday.json"
+    },
+    {
+      "day": "Monday",
+      "status": "complete",
+      "model": "lightgbm",
+      "threshold": 0.46581169018355384,
+      "support": {
+        "benign": 529450,
+        "attack": 0
+      },
+      "precision": null,
+      "recall": null,
+      "false_positive_rate": 0.0007479459816791009,
+      "roc_auc": null,
+      "pr_auc": null,
+      "recall_at_fixed_fpr_1pct": null,
+      "macro_f1": 0.9996258871010407,
+      "confusion_matrix": [
+        [
+          529054,
+          396
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "fp_per_million_benign_flows": 747.9459816791009,
+      "attack_prevalence_analysis": {},
+      "unseen_family_attacks": {
+        "count": 0,
+        "detected_by_stage1": 0,
+        "sent_to_unknown_anomaly": 0,
+        "fraction_of_all_unseen_attacks_sent_to_unknown": null,
+        "fraction_of_detected_unseen_attacks_sent_to_unknown": null
+      },
+      "not_generalization_tested": [],
+      "outer_result_file": "results/outer_Monday.json"
+    },
+    {
+      "day": "Thursday",
+      "status": "complete",
+      "model": "random_forest",
+      "threshold": 0.5907879636221,
+      "support": {
+        "benign": 456267,
+        "attack": 2216
+      },
+      "precision": 0.14041977852176152,
+      "recall": 0.9842057761732852,
+      "false_positive_rate": 0.029261375466557958,
+      "roc_auc": 0.9966280421625002,
+      "pr_auc": 0.9418641870075862,
+      "recall_at_fixed_fpr_1pct": 0.983754512635379,
+      "macro_f1": 0.6154439519457994,
+      "confusion_matrix": [
+        [
+          442916,
+          13351
+        ],
+        [
+          35,
+          2181
+        ]
+      ],
+      "fp_per_million_benign_flows": 29261.375466557958,
+      "attack_prevalence_analysis": {
+        "attack_10%": {
+          "expected_precision": 0.7889057291117384,
+          "expected_fp_per_million_benign_flows": 29261.375466557958
+        },
+        "attack_1%": {
+          "expected_precision": 0.2535905681770323,
+          "expected_fp_per_million_benign_flows": 29261.375466557958
+        },
+        "attack_0.1%": {
+          "expected_precision": 0.032571993561649436,
+          "expected_fp_per_million_benign_flows": 29261.375466557958
+        }
+      },
+      "unseen_family_attacks": {
+        "count": 2216,
+        "detected_by_stage1": 2181,
+        "sent_to_unknown_anomaly": 2181,
+        "fraction_of_all_unseen_attacks_sent_to_unknown": 0.9842057761732852,
+        "fraction_of_detected_unseen_attacks_sent_to_unknown": 1.0
+      },
+      "not_generalization_tested": [
+        "Infiltration",
+        "WebAttack"
+      ],
+      "outer_result_file": "results/outer_Thursday.json"
+    },
+    {
+      "day": "Tuesday",
+      "status": "complete",
+      "model": "random_forest",
+      "threshold": 0.7529826085254699,
+      "support": {
+        "benign": 431809,
+        "attack": 13832
+      },
+      "precision": 0.9846724174805732,
+      "recall": 0.9985540775014459,
+      "false_positive_rate": 0.0004979053238816235,
+      "roc_auc": 0.9999960515887484,
+      "pr_auc": 0.9998752654254199,
+      "recall_at_fixed_fpr_1pct": 1.0,
+      "macro_f1": 0.9956462462078417,
+      "confusion_matrix": [
+        [
+          431594,
+          215
+        ],
+        [
+          20,
+          13812
+        ]
+      ],
+      "fp_per_million_benign_flows": 497.90532388162353,
+      "attack_prevalence_analysis": {
+        "attack_10%": {
+          "expected_precision": 0.9955324122210419,
+          "expected_fp_per_million_benign_flows": 497.90532388162353
+        },
+        "attack_1%": {
+          "expected_precision": 0.9529581695017977,
+          "expected_fp_per_million_benign_flows": 497.90532388162353
+        },
+        "attack_0.1%": {
+          "expected_precision": 0.6674998521900045,
+          "expected_fp_per_million_benign_flows": 497.90532388162353
+        }
+      },
+      "unseen_family_attacks": {
+        "count": 13832,
+        "detected_by_stage1": 13812,
+        "sent_to_unknown_anomaly": 13271,
+        "fraction_of_all_unseen_attacks_sent_to_unknown": 0.9594418739155581,
+        "fraction_of_detected_unseen_attacks_sent_to_unknown": 0.9608311613090067
+      },
+      "not_generalization_tested": [
+        "BruteForce"
+      ],
+      "outer_result_file": "results/outer_Tuesday.json"
+    },
+    {
+      "day": "Wednesday",
+      "status": "complete",
+      "model": "random_forest",
+      "threshold": 0.5829566357466373,
+      "support": {
+        "benign": 439668,
+        "attack": 251722
+      },
+      "precision": 0.9953888791551854,
+      "recall": 0.9930558314330888,
+      "false_positive_rate": 0.002633805507792243,
+      "roc_auc": 0.9998728910698572,
+      "pr_auc": 0.999779095413587,
+      "recall_at_fixed_fpr_1pct": 0.9973343609219695,
+      "macro_f1": 0.9954592180833487,
+      "confusion_matrix": [
+        [
+          438510,
+          1158
+        ],
+        [
+          1748,
+          249974
+        ]
+      ],
+      "fp_per_million_benign_flows": 2633.805507792243,
+      "attack_prevalence_analysis": {
+        "attack_10%": {
+          "expected_precision": 0.9766864867995785,
+          "expected_fp_per_million_benign_flows": 2633.805507792243
+        },
+        "attack_1%": {
+          "expected_precision": 0.7920352453280359,
+          "expected_fp_per_million_benign_flows": 2633.805507792243
+        },
+        "attack_0.1%": {
+          "expected_precision": 0.2740048250818472,
+          "expected_fp_per_million_benign_flows": 2633.805507792243
+        }
+      },
+      "unseen_family_attacks": {
+        "count": 11,
+        "detected_by_stage1": 4,
+        "sent_to_unknown_anomaly": 4,
+        "fraction_of_all_unseen_attacks_sent_to_unknown": 0.36363636363636365,
+        "fraction_of_detected_unseen_attacks_sent_to_unknown": 1.0
+      },
+      "not_generalization_tested": [
+        "Heartbleed"
+      ],
+      "outer_result_file": "results/outer_Wednesday.json"
+    }
+  ],
+  "summary": {
+    "attack_days": [
+      "Friday",
+      "Thursday",
+      "Tuesday",
+      "Wednesday"
+    ],
+    "excluded_days_under_500_attack_flows": [
+      "Monday"
+    ],
+    "mean_precision": 0.7554931053006484,
+    "mean_recall": 0.9923108303961959,
+    "mean_fpr": 0.027032119973313295,
+    "mean_macro_f1": 0.8895857877086744,
+    "worst_day_recall": 0.9842057761732852,
+    "worst_day_macro_f1": 0.6154439519457994,
+    "worst_day_fpr": 0.07573539359502135
+  },
+  "unseen_family": {
+    "unseen_family_unknown_fraction_by_day": null,
+    "days_with_not_generalization_tested": {
+      "Friday": [
+        "Botnet",
+        "Recon"
+      ],
+      "Thursday": [
+        "Infiltration",
+        "WebAttack"
+      ],
+      "Tuesday": [
+        "BruteForce"
+      ],
+      "Wednesday": [
+        "Heartbleed"
+      ]
+    }
+  },
+  "drift_data_quality": {
+    "source": "results/drift_baseline.json",
+    "observed_day_vs_rest_max_feature_psi": {
+      "Friday": 0.16043704170346668,
+      "Monday": 0.4450740971403022,
+      "Thursday": 0.3032865647291168,
+      "Tuesday": 0.44485660994034454,
+      "Wednesday": 0.10580606148868124
+    },
+    "observed_day_vs_rest_score_psi": {
+      "Friday": 0.037267531706380246,
+      "Monday": 0.09816948101698493,
+      "Thursday": 0.06172525309041332,
+      "Tuesday": 0.026861839855418304,
+      "Wednesday": 0.016744859647825964
+    },
+    "warning_psi": 0.6676111457104533,
+    "critical_psi": 1.7802963885612089,
+    "note": "Feature and score PSI references use benign rows only (families == 'Benign') from the cleaned day caches through the deployment preprocessor. Serving-time PSI is therefore measured against benign traffic drift; attack-mix shifts will still move the score PSI and are expected to alert."
+  },
+  "artifact": {
+    "verified": true,
+    "model_version": "4b38d6b55a4e3eb1",
+    "artifact_sha256": "afc7d573477e186169606a5c4435318ae53913e6e942063f53038d8d0a28ee76",
+    "git_commit": "43f27be133b3c38ac68481bdb23c004e3caf2679",
+    "trained_at_utc": "2026-12-05T09:57:24.907936+00:00",
+    "data_cache_key": "ffe4d50c2377512cc959",
+    "config_hash": "578148018b949616088eef771164acf6416174b2ade530e9ab5fc7e2a7af37f5",
+    "metrics_sha256": null
+  },
+  "experiments": {
+    "note": "Candidates evaluated on the cached per-row outer-day scores (results/outer_scores/*.npz). Thresholds and combination rules were fixed a priori; no outer-day label tuned any parameter. Verdicts reflect held-out-day evidence only.",
+    "per_source_baseline": {
+      "candidate": "per-source rolling score baseline (past-only)",
+      "verdict": "rejected",
+      "days_where_deviation_better": [],
+      "per_day": {
+        "Friday": {
+          "auc_raw_score": 0.9694823763604297,
+          "auc_source_deviation": 0.43784140627994145,
+          "unique_sources": 7098
+        },
+        "Thursday": {
+          "auc_raw_score": 0.9966321600052107,
+          "auc_source_deviation": 0.4139912236018244,
+          "unique_sources": 7230
+        },
+        "Tuesday": {
+          "auc_raw_score": 0.9999960515887483,
+          "auc_source_deviation": 0.4549315260402984,
+          "unique_sources": 7191
+        },
+        "Wednesday": {
+          "auc_raw_score": 0.9998728910698572,
+          "auc_source_deviation": 0.4275157124325352,
+          "unique_sources": 7686
+        }
+      },
+      "note": "Deviation from a source's own past-score median is not a usable signal on these captures: dominant attacker sources establish high baselines, so their attacks deviate least."
+    },
+    "recalibration": {
+      "candidate": "leave-one-day-out isotonic recalibration",
+      "verdict": "rejected",
+      "fit": "isotonic on other four outer days, 400,000 row subsample, seed 0",
+      "per_day": {
+        "Friday": {
+          "ece_before": 0.09780136280034166,
+          "ece_after": 0.16311861954363902,
+          "brier_before": 0.06871185764842455,
+          "brier_after": 0.1484734003734299
+        },
+        "Thursday": {
+          "ece_before": 0.082391731076514,
+          "ece_after": 0.06853889601828245,
+          "brier_before": 0.039755147493728195,
+          "brier_after": 0.04867146125874885
+        },
+        "Tuesday": {
+          "ece_before": 0.1702506292784459,
+          "ece_after": 0.00910945530212641,
+          "brier_before": 0.030904582423107733,
+          "brier_after": 0.002404517460627339
+        },
+        "Wednesday": {
+          "ece_before": 0.11074199427796026,
+          "ece_after": 0.02097249339596271,
+          "brier_before": 0.021685768962431642,
+          "brier_after": 0.0066493338587455845
+        }
+      },
+      "note": "Mixed result: recalibration improves Tuesday/Wednesday but degrades Friday badly (different score distribution per fold model), so it is not adopted."
+    },
+    "anomaly_routing": {
+      "candidate": "isolation-forest anomaly score for routing",
+      "verdict": "rejected - remains diagnostic_only",
+      "days_where_isolation_better": [],
+      "per_day": {
+        "Friday": {
+          "auc_calibrated_score": 0.9694823763604297,
+          "auc_isolation_score": 0.8370684686723565,
+          "auc_family_confidence": 0.9911401758519447
+        },
+        "Thursday": {
+          "auc_calibrated_score": 0.9966321600052107,
+          "auc_isolation_score": 0.7166052940461527,
+          "auc_family_confidence": 0.9643774214665728
+        },
+        "Tuesday": {
+          "auc_calibrated_score": 0.9999960515887483,
+          "auc_isolation_score": 0.6611761463613605,
+          "auc_family_confidence": 0.9991291173990007
+        },
+        "Wednesday": {
+          "auc_calibrated_score": 0.9998728910698572,
+          "auc_isolation_score": 0.9630494440437447,
+          "auc_family_confidence": 0.9959007223325747
+        }
+      },
+      "note": "Isolation scores trail the calibrated score and family_confidence on every attack day; the existing diagnostic_only role is correct."
+    }
+  },
+  "known_limitations": [
+    "These CICIDS2017 days were accessed in earlier development work; results are not a pristine benchmark.",
+    "Families absent from an outer training split are reported as not generalisation-tested.",
+    "Full-run cache and training caps bound computation and should be recorded with every result.",
+    "A smoke run uses a deterministic 2% sample and is only a pipeline check, not model evidence."
+  ]
+}
