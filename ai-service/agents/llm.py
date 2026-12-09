@@ -81,13 +81,25 @@ class MockProvider:
         return json.dumps(value)
 
 
-class OpenAIProvider:
-    def __init__(self) -> None:
-        self.api_key = os.getenv("OPENAI_API_KEY", "")
-        self.base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-        self.model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+class OpenAICompatibleProvider:
+    def __init__(
+        self,
+        *,
+        api_key_env: str,
+        base_url_env: str,
+        default_base_url: str,
+        model_env: str,
+        default_model: str,
+        provider_name: str,
+    ) -> None:
+        self.provider_name = provider_name
+        self.api_key = os.getenv(api_key_env, "").strip()
+        self.base_url = os.getenv(base_url_env, default_base_url).rstrip("/")
+        self.model = os.getenv(model_env, default_model)
         if not self.api_key:
-            raise RuntimeError("OPENAI_API_KEY is required when LLM_PROVIDER=openai")
+            raise RuntimeError(
+                f"{api_key_env} is required when LLM_PROVIDER={provider_name}"
+            )
 
     def generate(
         self,
@@ -98,10 +110,16 @@ class OpenAIProvider:
         timeout: float,
     ) -> str:
         del schema
+        headers = {"Authorization": f"Bearer {self.api_key}"}
+        if self.provider_name == "openrouter":
+            headers["X-Title"] = os.getenv("OPENROUTER_APP_NAME", "AegisMesh")
+            site_url = os.getenv("OPENROUTER_SITE_URL", "").strip()
+            if site_url:
+                headers["HTTP-Referer"] = site_url
         with httpx.Client(timeout=timeout) as client:
             response = client.post(
                 f"{self.base_url}/chat/completions",
-                headers={"Authorization": f"Bearer {self.api_key}"},
+                headers=headers,
                 json={
                     "model": self.model,
                     "messages": [
@@ -120,6 +138,93 @@ class OpenAIProvider:
         if not isinstance(content, str):
             raise TypeError("LLM provider returned non-text message content")
         return content
+
+
+class OpenAIProvider(OpenAICompatibleProvider):
+    def __init__(self) -> None:
+        super().__init__(
+            api_key_env="OPENAI_API_KEY",
+            base_url_env="OPENAI_BASE_URL",
+            default_base_url="https://api.openai.com/v1",
+            model_env="OPENAI_MODEL",
+            default_model="gpt-4o-mini",
+            provider_name="openai",
+        )
+
+
+class OpenRouterProvider(OpenAICompatibleProvider):
+    def __init__(self) -> None:
+        super().__init__(
+            api_key_env="OPENROUTER_API_KEY",
+            base_url_env="OPENROUTER_BASE_URL",
+            default_base_url="https://openrouter.ai/api/v1",
+            model_env="OPENROUTER_MODEL",
+            default_model="nvidia/nemotron-3-ultra-550b-a55b:free",
+            provider_name="openrouter",
+        )
+        if self.model == "openrouter/free":
+            raise RuntimeError("openrouter/free is forbidden; configure a specific main model")
+        self.fallback_model = os.getenv(
+            "OPENROUTER_FALLBACK_MODEL",
+            "google/gemma-4-31b-it:free",
+        ).strip()
+        if not self.fallback_model:
+            raise RuntimeError("OPENROUTER_FALLBACK_MODEL must not be blank")
+        if self.fallback_model == "openrouter/free":
+            raise RuntimeError("openrouter/free is forbidden; configure a specific fallback model")
+
+    def generate(
+        self,
+        prompt: str,
+        schema: type[BaseModel],
+        *,
+        system_prompt: str,
+        timeout: float,
+    ) -> str:
+        del schema
+        headers = {"Authorization": f"Bearer {self.api_key}"}
+        headers["X-Title"] = os.getenv("OPENROUTER_APP_NAME", "AegisMesh")
+        site_url = os.getenv("OPENROUTER_SITE_URL", "").strip()
+        if site_url:
+            headers["HTTP-Referer"] = site_url
+
+        models = [self.model]
+        if self.fallback_model != self.model:
+            models.append(self.fallback_model)
+        last_error: httpx.HTTPStatusError | None = None
+        for model in models:
+            try:
+                with httpx.Client(timeout=timeout) as client:
+                    response = client.post(
+                        f"{self.base_url}/chat/completions",
+                        headers=headers,
+                        json={
+                            "model": model,
+                            "messages": [
+                                {"role": "system", "content": system_prompt},
+                                {"role": "user", "content": prompt},
+                            ],
+                            "response_format": {"type": "json_object"},
+                        },
+                    )
+                    response.raise_for_status()
+                    body = response.json()
+                try:
+                    content = body["choices"][0]["message"]["content"]
+                except (KeyError, IndexError, TypeError) as ex:
+                    raise RuntimeError("LLM provider returned no JSON message content") from ex
+                if not isinstance(content, str):
+                    raise TypeError("LLM provider returned non-text message content")
+                return content
+            except httpx.HTTPStatusError as ex:
+                status = ex.response.status_code
+                last_error = ex
+                if status not in {429, 500, 502, 503, 504}:
+                    raise
+                continue
+        if last_error is not None:
+            raise last_error
+        raise LLMProviderUnavailable("OpenRouter models are unavailable")
 
 
 def _candidate_ids(prompt: str) -> list[str]:
@@ -167,6 +272,8 @@ def get_provider(name: str | None = None) -> JsonProvider:
         return MockProvider()
     if selected == "openai":
         return OpenAIProvider()
+    if selected == "openrouter":
+        return OpenRouterProvider()
     raise ValueError(f"Unsupported LLM_PROVIDER: {selected}")
 
 

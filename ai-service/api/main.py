@@ -267,7 +267,10 @@ def agent_status() -> dict[str, Any]:
         model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
     elif provider == "openrouter":
         provider_ready = bool(os.getenv("OPENROUTER_API_KEY", "").strip())
-        model = os.getenv("OPENROUTER_MODEL", "particle-ai/particle-1:free")
+        model = os.getenv(
+            "OPENROUTER_MODEL",
+            "nvidia/nemotron-3-ultra-550b-a55b:free",
+        )
     else:
         provider_ready = False
         model = None

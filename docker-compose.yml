@@ -59,6 +59,12 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-nvidia/nemotron-3-ultra-550b-a55b:free}
+      OPENROUTER_FALLBACK_MODEL: ${OPENROUTER_FALLBACK_MODEL:-google/gemma-4-31b-it:free}
+      OPENROUTER_SITE_URL: ${OPENROUTER_SITE_URL:-}
+      OPENROUTER_APP_NAME: ${OPENROUTER_APP_NAME:-AegisMesh}
       REDIS_URL: redis://redis:6379/0
       RAG_QDRANT_URL: http://qdrant:6333
       RAG_QDRANT_COLLECTION: security_kb
@@ -75,6 +81,8 @@ services:
       PROTECTED_ASSETS_PATH: /app/agents/protected_assets.yaml
     ports: ["${AI_SERVICE_PORT:-8000}:8000"]
     volumes:
+      - ./models:/models:ro
+      - ./config:/config:ro
       - ./data/knowledge:/app/data/knowledge:ro
       - ai-state:/app/data/state
     depends_on: [redis, qdrant, kafka, backend]

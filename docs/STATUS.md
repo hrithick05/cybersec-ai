@@ -69,7 +69,7 @@ them automatically; Kafka/Redis were already provisioned on this machine).
 | Human-approval interrupt + `/resume` | yes | yes | partial | no | resume verified via direct call (incident 221 → ACTIONED); see Bug B4 |
 | SQLite checkpoints | yes | yes | yes | no | `data/state/investigations.sqlite3` exists; `checkpoint_configured:true` |
 | Qdrant RAG / MITRE retrieval | yes | yes | yes | no | `security_kb` collection, 47 chunks; T1046 mapped live; fails hard when Qdrant down (B3) |
-| LLM providers (mock/OpenAI/OpenRouter) | yes | partial | yes | no | mock verified end-to-end; OpenRouter `particle-ai/particle-1:free` currently unusable — account free-tier cap exhausted (see LLM note) |
+| LLM providers (mock/OpenAI/OpenRouter) | yes | partial | yes | no | OpenRouter uses Nemotron as main and explicit Gemma fallback; random `openrouter/free` is prohibited |
 | Deterministic incident report + PDF | yes | yes | yes (ReportApiIntegrationTest) | no | `/api/reports` JSON + `/api/reports/1/pdf` → valid PDF (2911 bytes) |
 | Protected assets / whitelist / prompt-injection delimiters | yes | yes | yes | no | `protected_assets.yaml`, `safety.py`, `<untrusted_logs>` delimiters observed refusing TEST-NET/private targets |
 | Detector evaluation scripts (`scripts/eval*`, `docs/evaluation.md`) | yes | n/a | partial | no | numbers exist; Phase 4 will re-verify reproducibility |
@@ -86,14 +86,12 @@ them automatically; Kafka/Redis were already provisioned on this machine).
 
 ## LLM provider note (important for reproduction)
 
-`.env` sets `LLM_PROVIDER=openrouter`, `OPENROUTER_MODEL=particle-ai/particle-1:free`.
-On 2026-12-08 the OpenRouter account hit the **account-wide** free-model daily
-cap: `GET /api/v1/auth/key` → `free_model_daily_requests: {used: 51, limit: 50,
-remaining: 0}`, `total_credits: 0`, resets `2026-12-09T00:00:00Z`. EVERY `:free`
-model returns 429 (verified for particle-1, gemma-4-31b, nemotron-3-ultra,
-flint-latest). With 0 credits no paid model works either. Until reset/credits,
-run with `$env:LLM_PROVIDER='mock'` (what this audit used) or an
-`OPENAI_API_KEY` + `LLM_PROVIDER=openai`. With openrouter and the cap exhausted,
+.env uses OpenRouter with `nvidia/nemotron-3-ultra-550b-a55b:free` as main and
+`google/gemma-4-31b-it:free` as explicit fallback. `openrouter/free` is never
+selected. If the main model is rate-limited or unavailable, only the configured
+Gemma fallback is attempted.
+Until a live provider quota is available, run with `$env:LLM_PROVIDER='mock'`
+(what the local audit used) or an `OPENAI_API_KEY` + `LLM_PROVIDER=openai`. With openrouter and exhausted quota,
 investigations degrade to `analysisPending=true` + OPEN status (bounded retries,
 no DLQ) — observed live.
 

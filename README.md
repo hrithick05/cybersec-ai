@@ -23,12 +23,28 @@ docker compose --profile demo up --build
 ## Local live-data demo (Windows, no Docker)
 
 Run the services with `.\scripts\run_local.ps1` and stop the processes it
-started with `.\scripts\stop_local.ps1`. The local Spring profile stores data
-in a file-based H2 database under `%LOCALAPPDATA%\AegisMesh\db` and applies
+started with `.\scripts\stop_local.ps1`. The local launcher reads `.env` if
+present; existing PowerShell environment variables take precedence. The local
+Spring profile stores data in a file-based H2 database under
+`%LOCALAPPDATA%\AegisMesh\db` and applies
 Flyway migrations; the bootstrap admin and analyst users are inserted only
 when absent. The demo credentials default to `admin` / `test-secret-password`
 and `analyst` / `test-analyst-password`; set `ADMIN_PASSWORD` and
 `ANALYST_PASSWORD` before starting to override them.
+
+The local launcher enables the Kafka investigation consumer. Without provider
+configuration it uses the deterministic mock LLM. To use OpenRouter, set
+`LLM_PROVIDER=openrouter` and `OPENROUTER_API_KEY`; the default main model is
+`nvidia/nemotron-3-ultra-550b-a55b:free`. The explicit fallback is
+`google/gemma-4-31b-it:free` (override with `OPENROUTER_MODEL` and
+`OPENROUTER_FALLBACK_MODEL`). `openrouter/free` is not used. OpenAI is
+also supported through `LLM_PROVIDER=openai` and `OPENAI_API_KEY`. Keep
+provider keys in local environment variables or `.env`, never in source
+control. The Models page shows the active detector
+artifact and whether its evaluation metrics match that artifact. The AI
+service container mounts `models/` and `config/` read-only so detector
+metadata and ATT&CK rule coverage are available without training inside the
+container.
 
 The replay producer streams CICIDS flows to Kafka at 20 events/second, uses a
 deterministic 30% attack-label sample without publishing labels, and preserves
