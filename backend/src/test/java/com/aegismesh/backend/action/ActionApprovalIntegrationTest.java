@@ -1,5 +1,6 @@
 package com.aegismesh.backend.action;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -134,6 +135,36 @@ class ActionApprovalIntegrationTest {
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void approvedActionCanRecordDryRunWithoutCreatingBlock() throws Exception {
+        long actionId = proposeAction(adminToken);
+        mockMvc.perform(post("/api/approvals/" + actionId + "/decision")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"APPROVED\",\"comment\":\"Approved for dry-run.\"}"))
+                .andExpect(status().isOk());
+
+        String dryRun = """
+                {"actionId":%d,"beforeState":"{\\"blocked\\":false}",
+                "afterState":"{\\"blocked\\":null}",
+                "rollbackPayload":"{\\"iptables\\":\\"iptables -D INPUT -s 8.8.8.8/32 -j DROP\\"}",
+                "rollbackPath":"iptables -D INPUT -s 8.8.8.8/32 -j DROP"}
+                """.formatted(actionId);
+        mockMvc.perform(post("/api/blocked-ips/dry-run")
+                        .header("X-Service-Token", "test-investigation-token-0123456789")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(dryRun))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.adapterMode").value("DRY_RUN"));
+
+        assertThat(blockedIpRepository.count()).isEqualTo(0);
+        mockMvc.perform(get("/api/audit-logs")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].adapterMode").value("DRY_RUN"))
+                .andExpect(jsonPath("$[0].rollbackPayload").exists());
     }
 
     private long proposeAction(String token) throws Exception {

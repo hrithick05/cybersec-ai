@@ -4,6 +4,8 @@ import com.aegismesh.backend.incident.Incident;
 import com.aegismesh.backend.incident.IncidentRepository;
 import com.aegismesh.backend.action.dto.ActionProposalEvent;
 import com.aegismesh.backend.incident.IncidentStatus;
+import com.aegismesh.backend.tenant.OrganizationRepository;
+import com.aegismesh.backend.tenant.TenantContext;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,6 +14,7 @@ import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -26,6 +29,7 @@ public class ActionService {
     private final ActionRepository repository;
     private final IncidentRepository incidentRepository;
     private final AuditLogRepository auditLogRepository;
+    private OrganizationRepository organizationRepository;
 
     public ActionService(
             ActionRepository repository,
@@ -37,10 +41,48 @@ public class ActionService {
         this.auditLogRepository = auditLogRepository;
     }
 
+    @Autowired
+    public ActionService(
+            ActionRepository repository,
+            IncidentRepository incidentRepository,
+            AuditLogRepository auditLogRepository,
+            OrganizationRepository organizationRepository
+    ) {
+        this(repository, incidentRepository, auditLogRepository);
+        this.organizationRepository = organizationRepository;
+    }
+
+    private boolean actionEnabledForTenant(ActionType type) {
+        if (type == ActionType.BLOCK_IP) {
+            if (organizationRepository == null) {
+                return true;
+            }
+            return organizationRepository.findBySlug(TenantContext.get())
+                    .map(org -> org.getEnabledResponseActions().contains(type.name()))
+                    .orElse(false);
+        }
+        if (organizationRepository == null) {
+            return false;
+        }
+        String tenant = TenantContext.get();
+        return organizationRepository.findBySlug(tenant)
+                .map(org -> org.getEnabledResponseActions().contains(type.name()))
+                .orElse(false);
+    }
+
     @Transactional
     public Action propose(ActionType type, String target, String tier,
                           String blastRadius, String reason, String criticVerdict,
                           Long incidentId) {
+        if (!actionEnabledForTenant(type)) {
+            throw new IllegalArgumentException("Action type is not enabled for this tenant");
+        }
+        if (type == ActionType.BLOCK_IP && !ActionTargetValidator.isPublicIp(target)) {
+            throw new IllegalArgumentException("BLOCK_IP target must be public");
+        }
+        if (type == ActionType.DISABLE_ACCOUNT || type == ActionType.ISOLATE_HOST) {
+            throw new IllegalArgumentException("Simulated action type is not implemented yet");
+        }
         Action action = new Action(type, target);
         action.setTier(tier);
         action.setBlastRadius(blastRadius);
@@ -84,7 +126,16 @@ public class ActionService {
         } catch (IllegalArgumentException ex) {
             throw new IllegalArgumentException("Unknown proposed action type", ex);
         }
-        if (type != ActionType.BLOCK_IP || !ActionTargetValidator.isPublicIp(event.target())) {
+        if (!actionEnabledForTenant(type)) {
+            throw new IllegalArgumentException("Action type is not enabled for this tenant");
+        }
+        if (type == ActionType.BLOCK_IP) {
+            if (!ActionTargetValidator.isPublicIp(event.target())) {
+                throw new IllegalArgumentException("Proposed action is not permitted");
+            }
+        } else if (type == ActionType.DISABLE_ACCOUNT || type == ActionType.ISOLATE_HOST) {
+            throw new IllegalArgumentException("Simulated action type is not implemented yet");
+        } else {
             throw new IllegalArgumentException("Proposed action is not permitted");
         }
         Incident incident = incidentRepository.findByIdForUpdate(event.incidentId())

@@ -29,7 +29,14 @@ public record ActionResponse(
         String decisionComment,
         String decidedBy,
         Instant decidedAt,
-        Instant createdAt
+        Instant createdAt,
+        String adapterMode,
+        String beforeState,
+        String afterState,
+        String rollbackPayload,
+        String rollbackPath,
+        Instant expiresAt,
+        String executionStatus
 ) {
     public static ActionResponse from(Action action) {
         var incident = action.getIncident();
@@ -56,7 +63,14 @@ public record ActionResponse(
                 action.getDecisionComment(),
                 action.getDecidedBy(),
                 action.getDecidedAt(),
-                action.getCreatedAt()
+                action.getCreatedAt(),
+                action.getAdapterMode(),
+                action.getBeforeState(),
+                action.getAfterState(),
+                action.getRollbackPayload(),
+                action.getRollbackPath(),
+                action.getExpiresAt(),
+                action.getExecutionStatus()
         );
     }
 }

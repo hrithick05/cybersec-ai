@@ -2,6 +2,7 @@ package com.aegismesh.backend.action;
 
 import com.aegismesh.backend.action.dto.BlockedIpResponse;
 import com.aegismesh.backend.action.dto.SimulatedBlockRequest;
+import com.aegismesh.backend.action.dto.AdapterExecutionRequest;
 import com.aegismesh.backend.alert.dto.ApiError;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -42,6 +43,22 @@ public class BlockedIpController {
         } catch (IllegalStateException ex) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiError.of(
                     409, "Conflict", ex.getMessage(), "/api/blocked-ips/simulated"));
+        }
+    }
+
+    @PostMapping("/dry-run")
+    public ResponseEntity<?> recordDryRun(
+            @Valid @RequestBody AdapterExecutionRequest request
+    ) {
+        try {
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(blockedIpService.recordDryRun(request));
+        } catch (ActionService.ActionNotFoundException ex) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiError.of(
+                    404, "Not Found", ex.getMessage(), "/api/blocked-ips/dry-run"));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiError.of(
+                    409, "Conflict", ex.getMessage(), "/api/blocked-ips/dry-run"));
         }
     }
 }

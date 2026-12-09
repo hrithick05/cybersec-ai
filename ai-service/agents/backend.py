@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import json
 from typing import Any
 from urllib.parse import quote
 
@@ -143,6 +144,24 @@ class BackendClient:
         response = self.client.post(
             "/api/blocked-ips/simulated",
             json={"actionId": action_id},
+            headers=self._request_headers(),
+        )
+        response.raise_for_status()
+        return response.json()
+
+    def execute_dry_run(self, action_id: int, execution: dict[str, Any]) -> dict[str, Any]:
+        payload = {
+            "actionId": action_id,
+            "beforeState": json.dumps(execution.get("before", {}), sort_keys=True),
+            "afterState": json.dumps(execution.get("after", {}), sort_keys=True),
+            "rollbackPayload": json.dumps(execution.get("rollback", {}), sort_keys=True),
+            "rollbackPath": str(execution.get("rollback_path")
+                                  or execution.get("rollback", {}).get("iptables")
+                                  or "DRY_RUN_NO_SIDE_EFFECT"),
+        }
+        response = self.client.post(
+            "/api/blocked-ips/dry-run",
+            json=payload,
             headers=self._request_headers(),
         )
         response.raise_for_status()

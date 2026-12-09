@@ -102,6 +102,8 @@ public class SecurityConfig {
                         .hasAnyRole("ANALYST", "ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/blocked-ips/simulated")
                         .hasRole("SERVICE")
+                        .requestMatchers(HttpMethod.POST, "/api/blocked-ips/dry-run")
+                        .hasRole("SERVICE")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/approvals", "/api/actions", "/api/actions/**",
                                 "/api/blocked-ips", "/api/audit-logs")

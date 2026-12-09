@@ -59,6 +59,24 @@ public class AuditLog {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(name = "adapter_mode", length = 16)
+    private String adapterMode;
+
+    @Column(name = "before_state", columnDefinition = "TEXT")
+    private String beforeState;
+
+    @Column(name = "after_state", columnDefinition = "TEXT")
+    private String afterState;
+
+    @Column(name = "rollback_payload", columnDefinition = "TEXT")
+    private String rollbackPayload;
+
+    @Column(name = "rollback_path", columnDefinition = "TEXT")
+    private String rollbackPath;
+
+    @Column(name = "expires_at")
+    private Instant expiresAt;
+
     protected AuditLog() {
     }
 
@@ -72,6 +90,23 @@ public class AuditLog {
         this.decision = action.getStatus().name();
         this.actor = actor;
         this.comment = comment;
+    }
+
+    public AuditLog withExecution(
+            String adapterMode,
+            String beforeState,
+            String afterState,
+            String rollbackPayload,
+            String rollbackPath,
+            Instant expiresAt
+    ) {
+        this.adapterMode = adapterMode;
+        this.beforeState = beforeState;
+        this.afterState = afterState;
+        this.rollbackPayload = rollbackPayload;
+        this.rollbackPath = rollbackPath;
+        this.expiresAt = expiresAt;
+        return this;
     }
 
     public Long getId() {
@@ -121,4 +156,11 @@ public class AuditLog {
     public Instant getCreatedAt() {
         return createdAt;
     }
+
+    public String getAdapterMode() { return adapterMode; }
+    public String getBeforeState() { return beforeState; }
+    public String getAfterState() { return afterState; }
+    public String getRollbackPayload() { return rollbackPayload; }
+    public String getRollbackPath() { return rollbackPath; }
+    public Instant getExpiresAt() { return expiresAt; }
 }

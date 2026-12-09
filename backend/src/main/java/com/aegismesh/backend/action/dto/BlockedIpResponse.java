@@ -11,7 +11,12 @@ public record BlockedIpResponse(
         String incidentPublicId,
         String target,
         String mode,
-        Instant createdAt
+        Instant createdAt,
+        String adapterMode,
+        String beforeState,
+        String afterState,
+        String rollbackPayload,
+        Instant expiresAt
 ) {
     public static BlockedIpResponse from(BlockedIp blockedIp) {
         var action = blockedIp.getAction();
@@ -24,7 +29,12 @@ public record BlockedIpResponse(
                 incident == null ? null : incident.publicId(),
                 blockedIp.getTarget(),
                 blockedIp.getMode(),
-                blockedIp.getCreatedAt()
+                blockedIp.getCreatedAt(),
+                blockedIp.getAdapterMode(),
+                blockedIp.getBeforeState(),
+                blockedIp.getAfterState(),
+                blockedIp.getRollbackPayload(),
+                blockedIp.getExpiresAt()
         );
     }
 }

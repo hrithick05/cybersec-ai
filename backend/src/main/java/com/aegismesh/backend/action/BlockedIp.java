@@ -45,6 +45,21 @@ public class BlockedIp {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(name = "adapter_mode", nullable = false, length = 16)
+    private String adapterMode = "SIMULATED";
+
+    @Column(name = "before_state", columnDefinition = "TEXT")
+    private String beforeState;
+
+    @Column(name = "after_state", columnDefinition = "TEXT")
+    private String afterState;
+
+    @Column(name = "rollback_payload", columnDefinition = "TEXT")
+    private String rollbackPayload;
+
+    @Column(name = "expires_at")
+    private Instant expiresAt;
+
     protected BlockedIp() {
     }
 
@@ -76,4 +91,16 @@ public class BlockedIp {
     public Instant getCreatedAt() {
         return createdAt;
     }
+
+    public String getAdapterMode() { return adapterMode; }
+    public String getBeforeState() { return beforeState; }
+    public String getAfterState() { return afterState; }
+    public String getRollbackPayload() { return rollbackPayload; }
+    public Instant getExpiresAt() { return expiresAt; }
+
+    public void setAdapterMode(String adapterMode) { this.adapterMode = adapterMode; }
+    public void setBeforeState(String beforeState) { this.beforeState = beforeState; }
+    public void setAfterState(String afterState) { this.afterState = afterState; }
+    public void setRollbackPayload(String rollbackPayload) { this.rollbackPayload = rollbackPayload; }
+    public void setExpiresAt(Instant expiresAt) { this.expiresAt = expiresAt; }
 }

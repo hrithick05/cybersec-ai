@@ -32,7 +32,7 @@ class SeverityAssessment(BaseModel):
 class ResponseProposal(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    action_type: Literal["BLOCK_IP"]
+    action_type: Literal["BLOCK_IP", "DISABLE_ACCOUNT", "ISOLATE_HOST"]
     target: str = Field(min_length=1, max_length=45)
     reasoning: str = Field(min_length=1, max_length=1000)
     risk: str = Field(min_length=1, max_length=500)

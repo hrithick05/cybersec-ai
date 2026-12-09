@@ -89,3 +89,27 @@ shared service token, protection-file path, and checkpoint-volume path. Put
 non-default credentials in `.env`, including an analyst password if needed.
 After starting the profile, ingest the knowledge base as documented in
 [`investigation-agent.md`](./investigation-agent.md).
+## Controlled response adapters (Phase 5)
+
+Approved response execution uses a `ResponseAdapter` interface with
+`propose`, `dry_run`, `execute`, `rollback`, and `verify` operations.
+
+- `SimulatedAdapter` is the default. It creates no real network or host
+  side effect and returns a simulated before/after/rollback record.
+- `DryRunCommandAdapter` generates exact iptables and nftables commands,
+  records them in the audit trail, and never executes them.
+- `RealAdapter` is an intentionally incomplete skeleton. It is disabled
+  unless `AEGISMESH_REAL_RESPONSE_ENABLED=true`, tenant opt-in is present in
+  `AEGISMESH_REAL_RESPONSE_TENANTS`, and the target belongs to an allowlisted
+  CIDR. It does not execute a third-party command.
+
+Tenant organizations can store `response_adapter_mode`,
+`enabled_response_actions`, `real_response_enabled`,
+`real_response_allowed_cidrs`, and `response_block_ttl_seconds`.
+Only `BLOCK_IP` is currently enabled for execution. `DISABLE_ACCOUNT` and
+`ISOLATE_HOST` remain extension points and are refused until a tenant-specific
+simulated implementation is enabled.
+
+Every approved execution records action and audit fields for adapter mode,
+before state, after state, rollback payload, rollback path, and expiry. Rejected
+actions never execute an adapter.

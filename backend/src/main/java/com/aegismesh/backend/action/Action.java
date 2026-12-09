@@ -92,6 +92,27 @@ public class Action {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
+    @Column(name = "adapter_mode", length = 16)
+    private String adapterMode;
+
+    @Column(name = "before_state", columnDefinition = "TEXT")
+    private String beforeState;
+
+    @Column(name = "after_state", columnDefinition = "TEXT")
+    private String afterState;
+
+    @Column(name = "rollback_payload", columnDefinition = "TEXT")
+    private String rollbackPayload;
+
+    @Column(name = "rollback_path", columnDefinition = "TEXT")
+    private String rollbackPath;
+
+    @Column(name = "expires_at")
+    private Instant expiresAt;
+
+    @Column(name = "execution_status", length = 32)
+    private String executionStatus;
+
     protected Action() {
     }
 
@@ -222,4 +243,19 @@ public class Action {
     public Instant getCreatedAt() {
         return createdAt;
     }
+
+    public String getAdapterMode() { return adapterMode; }
+    public void setAdapterMode(String adapterMode) { this.adapterMode = adapterMode; }
+    public String getBeforeState() { return beforeState; }
+    public void setBeforeState(String beforeState) { this.beforeState = beforeState; }
+    public String getAfterState() { return afterState; }
+    public void setAfterState(String afterState) { this.afterState = afterState; }
+    public String getRollbackPayload() { return rollbackPayload; }
+    public void setRollbackPayload(String rollbackPayload) { this.rollbackPayload = rollbackPayload; }
+    public String getRollbackPath() { return rollbackPath; }
+    public void setRollbackPath(String rollbackPath) { this.rollbackPath = rollbackPath; }
+    public Instant getExpiresAt() { return expiresAt; }
+    public void setExpiresAt(Instant expiresAt) { this.expiresAt = expiresAt; }
+    public String getExecutionStatus() { return executionStatus; }
+    public void setExecutionStatus(String executionStatus) { this.executionStatus = executionStatus; }
 }

@@ -14,7 +14,13 @@ public record AuditLogResponse(
         String decision,
         String actor,
         String comment,
-        Instant createdAt
+        Instant createdAt,
+        String adapterMode,
+        String beforeState,
+        String afterState,
+        String rollbackPayload,
+        String rollbackPath,
+        Instant expiresAt
 ) {
     public static AuditLogResponse from(AuditLog log) {
         return new AuditLogResponse(
@@ -28,7 +34,13 @@ public record AuditLogResponse(
                 log.getDecision(),
                 log.getActor(),
                 log.getComment(),
-                log.getCreatedAt()
+                log.getCreatedAt(),
+                log.getAdapterMode(),
+                log.getBeforeState(),
+                log.getAfterState(),
+                log.getRollbackPayload(),
+                log.getRollbackPath(),
+                log.getExpiresAt()
         );
     }
 }

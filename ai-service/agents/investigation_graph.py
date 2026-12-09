@@ -26,6 +26,7 @@ execute_action, close_rejected) are unchanged mechanics, not agents.
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Callable
 from functools import lru_cache
@@ -46,6 +47,7 @@ from agents.risk_agent import MAX_REINVESTIGATIONS, RiskAgent
 from agents.threat_intel import ThreatIntelAgent
 from agents.llm import generate_json
 from agents.response import publish_action_proposal
+from agents.response_adapters import build_response_adapter
 from agents.tools import create_investigation_tools
 
 _PROMPT_DIR = Path(__file__).with_name("prompts")
@@ -169,6 +171,7 @@ def create_investigation_graph(
             "evidence": state.get("evidence", []),
             "mitreTechnique": state.get("mitre_technique"),
             "tactic": state.get("tactic"),
+            "tenantId": state.get("tenant_id"),
         }
         backend.update_status(int(incident["id"]), "PENDING_APPROVAL")
         try:
@@ -209,16 +212,37 @@ def create_investigation_graph(
 
     def execute_action(state: InvestigationState) -> dict[str, Any]:
         if state.get("decision") != "APPROVED":
-            raise ValueError("Only an approved action can be simulated")
-        if (state.get("proposal") or {}).get("action_type") != "BLOCK_IP":
-            raise ValueError("No simulated executor exists for this action type")
-        result = backend.execute_simulated_block(int(state["action_id"]))
+            raise ValueError("Only an approved action can execute")
+        proposal = state.get("proposal") or {}
+        action_type = proposal.get("action_type")
+        if action_type not in {"BLOCK_IP", "DISABLE_ACCOUNT", "ISOLATE_HOST"}:
+            raise ValueError("No response executor exists for this action type")
+        if action_type != "BLOCK_IP":
+            raise ValueError("This action type is proposed but not enabled for execution")
+
+        mode = os.getenv("AEGISMESH_RESPONSE_ADAPTER_MODE", "SIMULATED")
+        adapter = build_response_adapter(
+            mode=mode,
+            simulated_executor=backend.execute_simulated_block,
+        )
+        action = {
+            "action_id": int(state["action_id"]),
+            "tenant_id": state.get("tenant_id", "default"),
+            "target": proposal.get("target"),
+            "ttl_seconds": int(proposal.get("parameters", {}).get("ttl_seconds", 3600)),
+        }
+        result = adapter.execute(action)
+        if mode.upper() == "DRY_RUN":
+            backend.execute_dry_run(int(state["action_id"]), result)
+            execution = {"mode": "DRY_RUN", **result}
+        else:
+            execution = {"mode": mode.upper(), **result}
         updated_incident = backend.update_status(
             int(state["incident"]["id"]), "ACTIONED"
         )
         incident = {**state["incident"], **updated_incident}
         return {
-            "execution": {"mode": "SIMULATED", **result},
+            "execution": execution,
             "incident": incident,
             "status": "ACTIONED",
         }

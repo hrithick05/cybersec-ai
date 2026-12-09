@@ -73,13 +73,14 @@ them automatically; Kafka/Redis were already provisioned on this machine).
 | Deterministic incident report + PDF | yes | yes | yes (ReportApiIntegrationTest) | no | `/api/reports` JSON + `/api/reports/1/pdf` → valid PDF (2911 bytes) |
 | Protected assets / whitelist / prompt-injection delimiters | yes | yes | yes | no | `protected_assets.yaml`, `safety.py`, `<untrusted_logs>` delimiters observed refusing TEST-NET/private targets |
 | Detector evaluation scripts (`scripts/eval*`, `docs/evaluation.md`) | yes | n/a | partial | no | numbers exist; Phase 4 will re-verify reproducibility |
+| Controlled response adapters (`SimulatedAdapter`, `DryRunCommandAdapter`, real skeleton) | yes | yes | yes | no | Phase 5 adapters and approval-gated dry-run/simulated tests pass; no real provider execution |
 | React dashboard | yes | yes | lint+build only | no | `npm run lint` (warnings only), `npm run build` OK; no unit tests exist |
 | Docker Compose (`--profile demo`) | defined | NO | n/a | no | Docker unavailable in this environment; compose file not exercised |
 
 ## Test results (commands actually run)
 
-- `PYTHONPATH=ai-service python -m pytest ai-service/tests -q` → **138 passed** (15.4s)
-- `cd backend && mvn test` → **Tests run: 49, Failures: 0, Errors: 0** (39.7s), BUILD SUCCESS
+- `PYTHONPATH=ai-service python -m pytest ai-service/tests -q` → **176 passed** (17.72s)
+- backend Maven suite → **71 tests, 0 failures, 0 errors**, BUILD SUCCESS
 - `cd frontend && npm run lint` → passes with warnings only; `npm run build` → `tsc -b && vite build` OK (324 kB bundle)
 - Frontend has **no unit test script** — gap.
 
