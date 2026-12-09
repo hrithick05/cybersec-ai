@@ -52,3 +52,24 @@ or inspect with any JSONL tool; the consumer is never blocked by DLQ writes.
 - `GET /health` — status, degraded flag, model version, window-store size.
 - `GET /metrics` — Prometheus: alerts/minute, unknown rate, score quantiles,
   latency, DLQ count, degraded gauge, model version info.
+
+## Phase 6 observability
+
+- Backend Prometheus: `/actuator/prometheus`
+- AI Prometheus: `/metrics`
+- Correlation and tenant fields are included in structured JSON logs.
+- Grafana provisioning is in `monitoring/grafana/`; the full compose profile
+  starts Prometheus and Grafana.
+- `scripts/phase6_benchmark.py` measures live endpoint availability and p50/p95
+  latency. It writes only observed values and does not infer recovery success.
+
+## Secret startup validation
+
+Non-local/default startup validates:
+
+- `JWT_SECRET` >=32 characters, no weak/default marker
+- `INVESTIGATION_SERVICE_TOKEN` >=32 characters
+- `ADMIN_PASSWORD` >=16 characters
+- `ANALYST_PASSWORD` >=16 characters
+
+The local profile and test configuration disable startup secret validation.

@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "measured_at_utc": "2026-12-09T05:25:25.146677+00:00",
+  "machine": {
+    "platform": "Windows-11-10.0.26200-SP0",
+    "cpu_count": 12
+  },
+  "requests_per_endpoint": 20,
+  "endpoints": {
+    "backend_health": {
+      "url": "http://127.0.0.1:8080/actuator/health",
+      "requests": 20,
+      "successful_statuses": 20,
+      "latency": {
+        "p50_ms": 23.51980000094045,
+        "p95_ms": 43.525299999600975,
+        "max_ms": 131.622700000662
+      },
+      "last": {
+        "status": 200,
+        "latency_ms": 23.51980000094045,
+        "bytes": 49
+      }
+    },
+    "ai_health": {
+      "url": "http://127.0.0.1:8000/health",
+      "requests": 20,
+      "successful_statuses": 20,
+      "latency": {
+        "p50_ms": 12.39230000101088,
+        "p95_ms": 27.503499999511405,
+        "max_ms": 28.001299999232288
+      },
+      "last": {
+        "status": 200,
+        "latency_ms": 12.39230000101088,
+        "bytes": 897
+      }
+    },
+    "ai_metrics": {
+      "url": "http://127.0.0.1:8000/metrics",
+      "requests": 20,
+      "successful_statuses": 20,
+      "latency": {
+        "p50_ms": 3.741299999092007,
+        "p95_ms": 26.112999999895692,
+        "max_ms": 26.8660000001546
+      },
+      "last": {
+        "status": 200,
+        "latency_ms": 25.381499999639345,
+        "bytes": 2877
+      }
+    }
+  },
+  "note": "No recovery assumptions: unavailable endpoints report status null and errors."
+}

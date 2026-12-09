@@ -11,7 +11,11 @@ from typing import Any
 from agents.backend import BackendClient
 from agents.consumer import IncidentInvestigationConsumer
 from agents.investigation import InvestigationRunner
-from agents.logging_config import configure_json_logging, incident_log_context
+from agents.logging_config import (
+    configure_json_logging,
+    incident_log_context,
+    tenant_log_context,
+)
 from detector.drift import DriftMonitor, load_reference
 from detector_service import MODEL_PATH, DetectorService
 from fastapi import FastAPI, Header, HTTPException
@@ -206,7 +210,8 @@ async def correlation_context(request, call_next):
         and len(correlation_id) <= 64
     ):
         correlation_id = None
-    with incident_log_context(incident_id):
+    tenant_id = request.headers.get("X-Tenant-Id")
+    with tenant_log_context(tenant_id), incident_log_context(incident_id):
         response = await call_next(request)
     response.headers["X-Correlation-ID"] = correlation_id or incident_id or "unassigned"
     return response

@@ -14,6 +14,8 @@ spring:
       auto-startup: false
 
 app:
+  secrets:
+    validate-startup: false
   auth:
     password: test-only-password-placeholder
     service-token: test-only-service-token-placeholder-0123456789

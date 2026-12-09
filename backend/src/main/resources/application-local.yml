@@ -12,6 +12,8 @@ spring:
     locations: classpath:db/migration/h2
 
 app:
+  secrets:
+    validate-startup: false
   auth:
     username: ${ADMIN_USERNAME:admin}
     password: ${ADMIN_PASSWORD:test-secret-password}

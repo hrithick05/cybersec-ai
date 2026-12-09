@@ -27,6 +27,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
     ) throws ServletException, IOException {
         String oldCorrelation = MDC.get("correlationId");
         String oldIncident = MDC.get("incident_id");
+        String oldTenant = MDC.get("tenant");
         String incidentId = safeValue(request.getHeader("X-Incident-ID"));
         if (incidentId == null) {
             Matcher path = INCIDENT_PATH.matcher(request.getRequestURI());
@@ -39,6 +40,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
             correlationId = incidentId == null ? UUID.randomUUID().toString() : incidentId;
         }
         MDC.put("correlationId", correlationId);
+        MDC.put("tenant", com.aegismesh.backend.tenant.TenantContext.get());
         if (incidentId != null) {
             MDC.put("incident_id", incidentId);
         }
@@ -48,6 +50,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         } finally {
             restore("correlationId", oldCorrelation);
             restore("incident_id", oldIncident);
+            restore("tenant", oldTenant);
         }
     }
 

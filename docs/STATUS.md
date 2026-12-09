@@ -76,6 +76,8 @@ them automatically; Kafka/Redis were already provisioned on this machine).
 | Controlled response adapters (`SimulatedAdapter`, `DryRunCommandAdapter`, real skeleton) | yes | yes | yes | no | Phase 5 adapters and approval-gated dry-run/simulated tests pass; no real provider execution |
 | React dashboard | yes | yes | lint+build only | no | `npm run lint` (warnings only), `npm run build` OK; no unit tests exist |
 | Docker Compose (`--profile demo`) | defined | NO | n/a | no | Docker unavailable in this environment; compose file not exercised |
+| Phase 6 observability (`/metrics`, `/actuator/prometheus`, Grafana JSON) | yes | yes | yes | no | AI/backend metrics and Grafana provisioning added; live Windows HTTP benchmark captured |
+| Phase 6 startup secret enforcement | yes | yes | yes | no | Unit tests prove weak and short secrets are refused outside local/test |
 
 ## Test results (commands actually run)
 

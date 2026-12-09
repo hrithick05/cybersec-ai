@@ -27,6 +27,8 @@ server:
   port: ${SERVER_PORT:${BACKEND_PORT:8080}}
 
 app:
+  secrets:
+    validate-startup: ${AEGISMESH_VALIDATE_SECRETS:true}
   websocket:
     allowed-origins: ${WS_ALLOWED_ORIGINS:*}
   kafka:

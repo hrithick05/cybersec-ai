@@ -21,6 +21,22 @@ services:
     image: qdrant/qdrant:v1.12.6
     ports: ["6333:6333"]
     profiles: ["core", "demo", "full"]
+  grafana:
+    image: grafana/grafana:11.4.0
+    ports: ["3000:3000"]
+    volumes:
+      - ./monitoring/grafana/aegismesh-overview.json:/var/lib/grafana/dashboards/aegismesh-overview.json:ro
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    profiles: ["full"]
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    ports: ["9090:9090"]
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    profiles: ["full"]
   backend:
     build: ./backend
     environment:
