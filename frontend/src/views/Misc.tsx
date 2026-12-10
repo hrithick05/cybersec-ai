@@ -44,24 +44,46 @@ function AgentStatusCard({ status }: { status: AgentStatus }) {
         <span className="mono">{status.provider}</span>
         <span>Model</span>
         <span className="mono">{status.model ?? 'Not configured'}</span>
-        <span>Provider ready</span>
+        <span>Provider configuration</span>
         <span>{status.provider_ready ? 'Yes' : 'No — check provider configuration'}</span>
+        <span>Provider runtime</span>
+        <span>
+          {status.provider_state === 'rate_limited'
+            ? `Rate-limited — pending investigations need retry after ${Math.ceil(status.provider_retry_after_seconds / 60)} min`
+            : status.provider_state === 'misconfigured'
+              ? 'Unavailable — provider configuration is incomplete'
+              : 'No active provider outage detected; connectivity is not live-checked'}
+        </span>
         <span>Automatic investigations</span>
         <span>
-          {status.investigation_consumer_enabled
-            ? `Enabled (${status.investigation_topic})`
+          {status.investigation_consumer_enabled && status.investigation_consumer_running
+            ? `Running (${status.investigation_topic})`
+            : status.investigation_consumer_enabled
+              ? 'Enabled but worker thread is not running — check AI service logs'
             : 'Disabled — restart with investigation consumer enabled'}
         </span>
         <span>Checkpoints</span>
         <span>{status.checkpoint_configured ? 'Configured' : 'Not configured'}</span>
       </div>
       {status.provider === 'mock' && (
-        <div className="sub" style={{ marginTop: 10 }}>
+        <div
+          role="status"
+          style={{
+            marginTop: 10,
+            padding: 10,
+            borderRadius: 8,
+            border: '1px solid rgba(255, 176, 32, .4)',
+            background: 'rgba(255, 176, 32, .1)',
+          }}
+        >
+          <strong>MOCK PROVIDER – demo mode</strong>
+          <div className="sub" style={{ marginTop: 6 }}>
           Mock mode returns deterministic demo responses, not live LLM analysis.
           Set LLM_PROVIDER=openrouter and configure OPENROUTER_API_KEY to use OpenRouter,
           which defaults to nvidia/nemotron-3-ultra-550b-a55b:free with
           google/gemma-4-31b-it:free as fallback, or set LLM_PROVIDER=openai
           and configure OPENAI_API_KEY for OpenAI.
+          </div>
         </div>
       )}
     </Glass>

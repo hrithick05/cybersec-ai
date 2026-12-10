@@ -48,9 +48,11 @@ export function clearSession() {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  retryAfterSeconds: number | null;
+  constructor(status: number, message: string, retryAfterSeconds: number | null = null) {
     super(message);
     this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -70,6 +72,11 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
+    const retryAfterHeader = res.headers.get('Retry-After');
+    const parsedRetryAfter = retryAfterHeader ? Number(retryAfterHeader) : NaN;
+    const retryAfterSeconds = Number.isFinite(parsedRetryAfter) && parsedRetryAfter > 0
+      ? Math.ceil(parsedRetryAfter)
+      : null;
     try {
       const body = await res.json();
       if (body?.message) message = body.message;
@@ -77,7 +84,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       /* non-JSON error body */
     }
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, message, retryAfterSeconds);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;

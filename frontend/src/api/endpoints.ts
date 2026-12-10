@@ -9,6 +9,7 @@ import type {
   Alert,
   AlertStatus,
   AlertSummary,
+  BulkIncidentRetryResult,
   Health,
   Incident,
   IncidentStatus,
@@ -114,6 +115,15 @@ export function retryIncidentAnalysis(id: number): Promise<Record<string, unknow
   return api<Record<string, unknown>>(`/api/incidents/${id}/analysis/retry`, {
     method: 'POST',
   });
+}
+
+export function retryPendingIncidents(
+  limit = 5
+): Promise<BulkIncidentRetryResult> {
+  return api<BulkIncidentRetryResult>(
+    `/api/incidents/analysis/retry-pending?limit=${limit}`,
+    { method: 'POST' }
+  );
 }
 
 export function fetchAdminUsers(): Promise<AdminUser[]> {

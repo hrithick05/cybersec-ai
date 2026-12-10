@@ -59,9 +59,15 @@ export interface Incident {
   tactic: string | null;
   analysisConfidence: number | null;
   analysisPending: boolean;
+  analysisError: string | null;
   severityJustification: string | null;
   evidence: string[];
   agentTrace: string | null;
+}
+
+export interface BulkIncidentRetryResult {
+  incidents: string[];
+  queued: number;
 }
 
 export type AppRole = 'USER' | 'VIEWER' | 'ANALYST' | 'ADMIN' | 'PLATFORM_ADMIN';
@@ -209,7 +215,10 @@ export interface AgentStatus {
   provider: string;
   model: string | null;
   provider_ready: boolean;
+  provider_state: 'configured' | 'misconfigured' | 'rate_limited';
+  provider_retry_after_seconds: number;
   investigation_consumer_enabled: boolean;
+  investigation_consumer_running: boolean;
   investigation_topic: string;
   checkpoint_configured: boolean;
 }

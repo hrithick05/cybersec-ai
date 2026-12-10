@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { fetchActions, fetchIncident, fetchIncidentAlerts, proposeAction, retryIncidentAnalysis, updateIncidentStatus } from '../api/endpoints';
+import { fetchActions, fetchIncident, fetchIncidentAlerts, proposeAction, retryIncidentAnalysis, retryPendingIncidents, updateIncidentStatus } from '../api/endpoints';
+import { ApiError } from '../api/client';
 import type { ActionItem, Incident, IncidentStatus } from '../api/types';
 import { Glass, SevBadge, fmtDateTime, fmtTime } from '../components/ui';
 import type { AppCtx } from '../app-types';
@@ -18,7 +19,75 @@ const ACTION_TYPES = [
   'ISOLATE_HOST',
 ];
 
+const PROVIDER_RETRY_COOLDOWN_SECONDS = 15 * 60;
+
+function isProviderRateLimit(error: string | null): boolean {
+  const normalized = (error ?? '').toLowerCase();
+  return normalized.includes('429') &&
+    (normalized.includes('rate limit') || normalized.includes('free-models-per-day'));
+}
+
+function investigationFailureMessage(error: string | null): {
+  title: string;
+  message: string;
+} {
+  const normalized = (error ?? '').toLowerCase();
+  if (isProviderRateLimit(error)) {
+    return {
+      title: 'OpenRouter free-tier quota reached',
+      message: 'OpenRouter rate-limited the configured model attempts. The investigation did not complete, so no analysis or response action was generated. Wait for the provider quota to reset or configure a provider with available quota.',
+    };
+  }
+  if (normalized.includes('401') || normalized.includes('unauthorized')) {
+    return {
+      title: 'LLM provider authentication failed',
+      message: 'The provider rejected its credentials. Check the provider configuration; no analysis or response action was generated.',
+    };
+  }
+  if (normalized.includes('timeout') || normalized.includes('timed out')) {
+    return {
+      title: 'LLM provider timed out',
+      message: 'The investigation could not finish because the provider did not respond in time. No response action was generated.',
+    };
+  }
+  return {
+    title: 'Investigation could not complete',
+    message: 'The provider failure was recorded. No response action was generated; see the technical details before retrying.',
+  };
+}
+
+function formatRetryCountdown(totalSeconds: number): string {
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (hours) return `${hours}h ${minutes}m`;
+  return `${minutes}m ${seconds}s`;
+}
+
 function IncidentList({ ctx }: { ctx: AppCtx }) {
+  const [bulkRetryBusy, setBulkRetryBusy] = useState(false);
+  const [bulkRetryError, setBulkRetryError] = useState('');
+
+  async function retryPending() {
+    setBulkRetryBusy(true);
+    setBulkRetryError('');
+    try {
+      const result = await retryPendingIncidents();
+      ctx.showToast(
+        result.queued
+          ? `Queued ${result.queued} pending incident${result.queued === 1 ? '' : 's'} for investigation.`
+          : 'No pending investigations to retry.'
+      );
+      ctx.refresh();
+    } catch (e) {
+      setBulkRetryError(
+        e instanceof Error ? e.message : 'Failed to queue pending investigations'
+      );
+    } finally {
+      setBulkRetryBusy(false);
+    }
+  }
+
   if (!ctx.incidents.length) {
     return (
       <div className="glass empty">
@@ -34,36 +103,50 @@ function IncidentList({ ctx }: { ctx: AppCtx }) {
     );
   }
   return (
-    <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
-      <table>
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Title</th>
-            <th>Source IP</th>
-            <th>Severity</th>
-            <th>Status</th>
-            <th>Alerts</th>
-            <th>Confidence</th>
-            <th>Last seen</th>
-          </tr>
-        </thead>
-        <tbody>
-          {ctx.incidents.map((i) => (
-            <tr key={i.id} className="r" onClick={() => ctx.openIncident(i.id)}>
-              <td className="mono" data-label="ID">{i.incidentId}</td>
-              <td data-label="Title">{i.title}</td>
-              <td className="mono" data-label="Source IP">{i.srcIp ?? '—'}</td>
-              <td data-label="Severity"><SevBadge sev={i.severity} /></td>
-              <td data-label="Status">{i.status}</td>
-              <td className="mono" data-label="Alerts">{i.alertCount}</td>
-              <td className="mono" data-label="Confidence">{i.confidence.toFixed(2)}</td>
-              <td className="mono" data-label="Last seen">{fmtTime(i.lastSeen)}</td>
+    <>
+      {(ctx.role === 'ADMIN' || ctx.role === 'PLATFORM_ADMIN') && (
+        <div style={{ marginBottom: 10 }}>
+          <button className="btn" disabled={bulkRetryBusy} onClick={retryPending}>
+            {bulkRetryBusy ? 'Queueing…' : 'Retry pending investigations'}
+          </button>
+          {bulkRetryError && (
+            <div role="alert" style={{ color: '#FF2D55', fontSize: 12, marginTop: 8 }}>
+              {bulkRetryError}
+            </div>
+          )}
+        </div>
+      )}
+      <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Title</th>
+              <th>Source IP</th>
+              <th>Severity</th>
+              <th>Status</th>
+              <th>Alerts</th>
+              <th>Confidence</th>
+              <th>Last seen</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {ctx.incidents.map((i) => (
+              <tr key={i.id} className="r" onClick={() => ctx.openIncident(i.id)}>
+                <td className="mono" data-label="ID">{i.incidentId}</td>
+                <td data-label="Title">{i.title}</td>
+                <td className="mono" data-label="Source IP">{i.srcIp ?? '—'}</td>
+                <td data-label="Severity"><SevBadge sev={i.severity} /></td>
+                <td data-label="Status">{i.status}</td>
+                <td className="mono" data-label="Alerts">{i.alertCount}</td>
+                <td className="mono" data-label="Confidence">{i.confidence.toFixed(2)}</td>
+                <td className="mono" data-label="Last seen">{fmtTime(i.lastSeen)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -241,7 +324,10 @@ function IncidentDetail({ ctx, incidentId }: { ctx: AppCtx; incidentId: number }
   const [actions, setActions] = useState<ActionItem[]>([]);
   const [err, setErr] = useState('');
   const [retryErr, setRetryErr] = useState('');
+  const [pollErr, setPollErr] = useState('');
   const [retryBusy, setRetryBusy] = useState(false);
+  const [retryBlockedUntil, setRetryBlockedUntil] = useState(0);
+  const [clockNow, setClockNow] = useState(Date.now());
 
   const load = () => {
     Promise.all([fetchIncident(incidentId), fetchIncidentAlerts(incidentId)])
@@ -262,18 +348,84 @@ function IncidentDetail({ ctx, incidentId }: { ctx: AppCtx; incidentId: number }
       await retryIncidentAnalysis(incidentId);
       const updated = await fetchIncident(incidentId);
       setIncident(updated);
+      setRetryBlockedUntil(0);
       ctx.refresh();
       ctx.showToast(updated.analysisPending
-        ? 'Investigation remains pending; retry is available.'
+        ? `Investigation paused: ${investigationFailureMessage(updated.analysisError).title}.`
         : 'Investigation retry completed.');
     } catch (e) {
       setRetryErr(e instanceof Error ? e.message : 'Failed to retry investigation');
+      if (e instanceof ApiError && e.retryAfterSeconds) {
+        setRetryBlockedUntil(Date.now() + e.retryAfterSeconds * 1000);
+      }
     } finally {
       setRetryBusy(false);
     }
   }
 
   useEffect(load, [incidentId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const updatedAtMs = incident ? Date.parse(incident.updatedAt) : NaN;
+  const storedProviderCooldown = incident?.analysisPending &&
+    isProviderRateLimit(incident.analysisError) &&
+    Number.isFinite(updatedAtMs)
+    ? updatedAtMs + PROVIDER_RETRY_COOLDOWN_SECONDS * 1000
+    : 0;
+  const retryAvailableAt = Math.max(retryBlockedUntil, storedProviderCooldown);
+  const retryRemainingSeconds = Math.max(
+    0,
+    Math.ceil((retryAvailableAt - clockNow) / 1000)
+  );
+
+  useEffect(() => {
+    if (retryAvailableAt <= Date.now()) return;
+    const timer = window.setInterval(() => {
+      const currentTime = Date.now();
+      setClockNow(currentTime);
+      if (currentTime >= retryAvailableAt) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [retryAvailableAt]);
+
+  useEffect(() => {
+    let active = true;
+    let pollCount = 0;
+    let timer: ReturnType<typeof window.setTimeout>;
+
+    const poll = async () => {
+      try {
+        const updated = await fetchIncident(incidentId);
+        if (!active) return;
+        setIncident(updated);
+        setPollErr('');
+        pollCount += 1;
+        if (updated.status === 'PENDING_APPROVAL') {
+          const page = await fetchActions({ size: 200 });
+          if (active) {
+            setActions(page.content.filter((action) => action.incidentId === incidentId));
+            ctx.refresh();
+          }
+        } else if (
+          !updated.analysisPending &&
+          (updated.status === 'OPEN' || updated.status === 'INVESTIGATING') &&
+          pollCount < 120
+        ) {
+          timer = window.setTimeout(poll, 3000);
+        }
+      } catch (e) {
+        if (active) {
+          setPollErr(e instanceof Error ? e.message : 'Could not refresh investigation status');
+          timer = window.setTimeout(poll, 5000);
+        }
+      }
+    };
+
+    timer = window.setTimeout(poll, 3000);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [incidentId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (err) return <div className="glass empty"><b>{err}</b></div>;
   if (!incident) return <div className="glass empty">Loading incident…</div>;
@@ -411,15 +563,71 @@ function IncidentDetail({ ctx, incidentId }: { ctx: AppCtx; incidentId: number }
           </Glass>
           <Glass glow>
             <h2>AI Investigation</h2>
+            {pollErr && (
+              <div role="alert" style={{ color: '#FF2D55', fontSize: 12, marginBottom: 8 }}>
+                Refresh failed: {pollErr}
+              </div>
+            )}
             {incident.analysisPending && (
-              <div style={{ marginBottom: 10 }}>
-                <div className="sub">Analysis is pending. The incident remains open while the provider is unavailable.</div>
-                {ctx.role !== 'VIEWER' && (
-                <button className="btn" disabled={retryBusy} onClick={retryAnalysis} style={{ marginTop: 8 }}>
-                  {retryBusy ? 'Retrying…' : 'Retry investigation'}
-                </button>
+              <div
+                role="alert"
+                style={{
+                  marginBottom: 10,
+                  padding: 10,
+                  borderRadius: 10,
+                  border: '1px solid rgba(255, 176, 32, .35)',
+                  background: 'rgba(255, 176, 32, .08)',
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                <b style={{ color: '#FFB020' }}>
+                  {investigationFailureMessage(incident.analysisError).title}
+                </b>
+                <div className="sub" style={{ marginTop: 6 }}>
+                  {investigationFailureMessage(incident.analysisError).message}
+                </div>
+                {incident.analysisError && (
+                  <details style={{ marginTop: 8 }}>
+                    <summary className="sub" style={{ cursor: 'pointer' }}>
+                      Technical details
+                    </summary>
+                    <code
+                      className="sub"
+                      style={{
+                        display: 'block',
+                        marginTop: 6,
+                        whiteSpace: 'pre-wrap',
+                        overflowWrap: 'anywhere',
+                      }}
+                    >
+                      {incident.analysisError}
+                    </code>
+                  </details>
                 )}
-                {retryErr && <div role="alert" style={{ color: '#FF2D55', fontSize: 12, marginTop: 8 }}>{retryErr}</div>}
+                {ctx.role !== 'VIEWER' && (
+                  <button
+                    className="btn"
+                    disabled={retryBusy || retryRemainingSeconds > 0}
+                    onClick={retryAnalysis}
+                    style={{ marginTop: 8 }}
+                  >
+                    {retryBusy
+                      ? 'Retrying…'
+                      : retryRemainingSeconds > 0
+                        ? `Retry available in ${formatRetryCountdown(retryRemainingSeconds)}`
+                        : 'Retry investigation'}
+                  </button>
+                )}
+                {retryRemainingSeconds > 0 && (
+                  <div className="sub" style={{ marginTop: 6 }}>
+                    Retry is paused to avoid repeated requests to a rate-limited provider.
+                  </div>
+                )}
+                {retryErr && (
+                  <div role="alert" style={{ color: '#FF2D55', fontSize: 12, marginTop: 8 }}>
+                    {retryErr}
+                  </div>
+                )}
               </div>
             )}
             {incident.analysis ? (
@@ -454,9 +662,15 @@ function IncidentDetail({ ctx, incidentId }: { ctx: AppCtx; incidentId: number }
                 )}
                 <AgentTrace raw={incident.agentTrace} />
               </>
-            ) : (
-              <div className="sub">Investigation is pending.</div>
-            )}
+            ) : !incident.analysisPending ? (
+              <div className="sub">
+                {incident.status === 'INVESTIGATING'
+                  ? 'Investigation is in progress. This view refreshes automatically.'
+                  : incident.status === 'OPEN'
+                    ? 'Waiting for an investigation worker. This view refreshes automatically.'
+                    : 'No investigation analysis is recorded for this incident.'}
+              </div>
+            ) : null}
           </Glass>
           <Glass>
             <h2>Linked actions</h2>
