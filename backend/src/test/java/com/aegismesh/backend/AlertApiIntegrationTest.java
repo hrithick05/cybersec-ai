@@ -6,10 +6,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.clearInvocations;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.aegismesh.backend.alert.Alert;
@@ -21,6 +26,7 @@ import com.aegismesh.backend.alert.Severity;
 import com.aegismesh.backend.alert.kafka.DetectionAlertMessage;
 import com.aegismesh.backend.incident.IncidentRepository;
 import com.aegismesh.backend.incident.IncidentService;
+import com.aegismesh.backend.incident.BulkRetryRateLimiter;
 import com.aegismesh.backend.incident.RedisIncidentState;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -67,6 +73,9 @@ class AlertApiIntegrationTest {
 
     @MockBean
     private RedisIncidentState redisIncidentState;
+
+    @MockBean
+    private BulkRetryRateLimiter bulkRetryRateLimiter;
 
     @MockBean
     private KafkaTemplate<String, String> kafkaTemplate;
@@ -297,9 +306,10 @@ class AlertApiIntegrationTest {
         mockMvc.perform(patch("/api/incidents/" + incident.getId() + "/analysis-pending")
                         .header("X-Service-Token", "test-investigation-token-0123456789")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"analysisPending\":true}"))
+                        .content("{\"analysisPending\":true,\"analysisError\":\"HTTP 429: rate limit\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.analysisPending").value(true));
+                .andExpect(jsonPath("$.analysisPending").value(true))
+                .andExpect(jsonPath("$.analysisError").value("HTTP 429: rate limit"));
 
         String request = """
                 {
@@ -328,13 +338,70 @@ class AlertApiIntegrationTest {
                         "Repeated failed SSH logins indicate password guessing."))
                 .andExpect(jsonPath("$.mitreTechnique").value("T1110"))
                 .andExpect(jsonPath("$.evidence.length()").value(2))
-                .andExpect(jsonPath("$.analysisPending").value(false));
+                .andExpect(jsonPath("$.analysisPending").value(false))
+                .andExpect(jsonPath("$.analysisError").value(nullValue()));
 
         var saved = incidentRepository.findById(incident.getId()).orElseThrow();
         assertThat(saved.getStatus())
                 .isEqualTo(com.aegismesh.backend.incident.IncidentStatus.OPEN);
         assertThat(saved.getAnalysisEvidence())
                 .containsExactly("17 recent alerts", "Repeated SSH failures");
+        assertThat(saved.getAnalysisError()).isNull();
+    }
+
+    @Test
+    void adminCanQueuePendingIncidentRetries() throws Exception {
+        seedAlert("retry-pending-1");
+        var incident = incidentRepository.findAll().get(0);
+        clearInvocations(kafkaTemplate);
+        incidentService.updateAnalysisPending(
+                incident.getId(), true, "temporary provider failure");
+
+        mockMvc.perform(post("/api/incidents/analysis/retry-pending")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.queued").value(1))
+                .andExpect(jsonPath("$.incidents[0]").value(incident.publicId()));
+
+        verify(bulkRetryRateLimiter).reserve(1);
+        verify(kafkaTemplate).send(
+                eq("incidents.created"), eq("10.0.0.1"), anyString());
+    }
+
+    @Test
+    void manualRetryIsPausedForRecentProviderRateLimit() throws Exception {
+        seedAlert("retry-rate-limit-1");
+        var incident = incidentRepository.findAll().get(0);
+        incidentService.updateAnalysisPending(
+                incident.getId(), true, "HTTP 429: free-models-per-day rate limit");
+        when(bulkRetryRateLimiter.providerCooldownRemainingSeconds(
+                anyString(), any(Instant.class))).thenReturn(900L);
+
+        mockMvc.perform(post("/api/incidents/" + incident.getId() + "/analysis/retry")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "900"));
+
+        verify(bulkRetryRateLimiter, org.mockito.Mockito.never()).reserveSingle();
+    }
+
+    @Test
+    void manualRetryRespectsSharedDailyRetryBudget() throws Exception {
+        seedAlert("retry-budget-1");
+        var incident = incidentRepository.findAll().get(0);
+        incidentService.updateAnalysisPending(
+                incident.getId(), true, "Provider timeout");
+        when(bulkRetryRateLimiter.providerCooldownRemainingSeconds(
+                anyString(), any(Instant.class))).thenReturn(0L);
+        doThrow(new BulkRetryRateLimiter.BulkRetryRateLimitException(
+                "Investigation retry budget exhausted", 3600))
+                .when(bulkRetryRateLimiter).reserveSingle();
+
+        mockMvc.perform(post("/api/incidents/" + incident.getId() + "/analysis/retry")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "3600"))
+                .andExpect(jsonPath("$.message").value("Investigation retry budget exhausted"));
     }
 
     @Test

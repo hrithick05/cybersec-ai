@@ -10,6 +10,18 @@ public record IncidentCreatedEvent(
         String title,
         Severity severity,
         Instant createdAt,
-        String tenantId
+        String tenantId,
+        boolean retry
 ) {
+    public IncidentCreatedEvent(
+            Long id,
+            String incidentId,
+            String srcIp,
+            String title,
+            Severity severity,
+            Instant createdAt,
+            String tenantId
+    ) {
+        this(id, incidentId, srcIp, title, severity, createdAt, tenantId, false);
+    }
 }

@@ -15,6 +15,7 @@ import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,15 +37,21 @@ public class IncidentController {
     private final IncidentService incidentService;
     private final InvestigationDispatcher investigationDispatcher;
     private final AccessAuditService accessAudit;
+    private final BulkIncidentRetryService bulkRetryService;
+    private final BulkRetryRateLimiter retryRateLimiter;
 
     public IncidentController(
             IncidentService incidentService,
             InvestigationDispatcher investigationDispatcher,
-            AccessAuditService accessAudit
+            AccessAuditService accessAudit,
+            BulkIncidentRetryService bulkRetryService,
+            BulkRetryRateLimiter retryRateLimiter
     ) {
         this.incidentService = incidentService;
         this.investigationDispatcher = investigationDispatcher;
         this.accessAudit = accessAudit;
+        this.bulkRetryService = bulkRetryService;
+        this.retryRateLimiter = retryRateLimiter;
     }
 
     @GetMapping
@@ -120,7 +127,8 @@ public class IncidentController {
     ) {
         try {
             return ResponseEntity.ok(IncidentResponse.from(
-                    incidentService.updateAnalysisPending(id, request.analysisPending()), true));
+                    incidentService.updateAnalysisPending(
+                            id, request.analysisPending(), request.analysisError()), true));
         } catch (IncidentService.IncidentNotFoundException ex) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(ApiError.of(404, "Not Found", ex.getMessage(),
@@ -142,13 +150,52 @@ public class IncidentController {
                             "Only OPEN incidents with analysis pending can be retried",
                             "/api/incidents/" + id + "/analysis/retry"));
         }
+        long providerCooldown = retryRateLimiter.providerCooldownRemainingSeconds(
+                incident.getAnalysisError(), incident.getUpdatedAt());
+        if (providerCooldown > 0) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(providerCooldown))
+                    .body(ApiError.of(429, "Too Many Requests",
+                            "Provider rate-limit cooldown is active; retry after "
+                                    + providerCooldown + " seconds",
+                            "/api/incidents/" + id + "/analysis/retry"));
+        }
         try {
+            retryRateLimiter.reserveSingle();
             return ResponseEntity.ok(investigationDispatcher.retry(id));
+        } catch (BulkRetryRateLimiter.BulkRetryRateLimitException ex) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.retryAfterSeconds()))
+                    .body(ApiError.of(429, "Too Many Requests", ex.getMessage(),
+                            "/api/incidents/" + id + "/analysis/retry"));
         } catch (org.springframework.web.client.RestClientException ex) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(ApiError.of(503, "Service Unavailable",
                             "AI investigation retry could not be completed",
                             "/api/incidents/" + id + "/analysis/retry"));
+        }
+    }
+
+    @PostMapping("/analysis/retry-pending")
+    public ResponseEntity<?> retryPending(
+            @RequestParam(defaultValue = "5") int limit
+    ) {
+        try {
+            return ResponseEntity.accepted().body(bulkRetryService.queuePending(limit));
+        } catch (IllegalArgumentException ex) {
+            return badRequest(ex.getMessage());
+        } catch (BulkRetryRateLimiter.BulkRetryRateLimitException ex) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.retryAfterSeconds()))
+                    .body(ApiError.of(429, "Too Many Requests", ex.getMessage(),
+                            "/api/incidents/analysis/retry-pending"));
+        } catch (BulkIncidentRetryService.BulkRetryPublicationException ex) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(ApiError.of(
+                            503,
+                            "Service Unavailable",
+                            ex.getMessage() + "; queued=" + ex.queued(),
+                            "/api/incidents/analysis/retry-pending"));
         }
     }
 

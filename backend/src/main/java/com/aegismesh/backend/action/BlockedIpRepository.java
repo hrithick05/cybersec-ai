@@ -17,5 +17,5 @@ public interface BlockedIpRepository extends JpaRepository<BlockedIp, Long> {
 
     @Modifying
     @Query("delete from BlockedIp b where b.expiresAt is not null and b.expiresAt < :expiresAt")
-    long deleteByExpiresAtBefore(@Param("expiresAt") Instant expiresAt);
+    int deleteByExpiresAtBefore(@Param("expiresAt") Instant expiresAt);
 }

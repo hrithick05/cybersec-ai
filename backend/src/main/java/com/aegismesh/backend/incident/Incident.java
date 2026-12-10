@@ -89,6 +89,9 @@ public class Incident {
     @Column(name = "analysis_pending", nullable = false)
     private boolean analysisPending;
 
+    @Column(name = "analysis_error", columnDefinition = "TEXT")
+    private String analysisError;
+
     @Column(name = "severity_justification", length = 500)
     private String severityJustification;
 
@@ -248,6 +251,18 @@ public class Incident {
 
     public void setAnalysisPending(boolean analysisPending) {
         this.analysisPending = analysisPending;
+        if (!analysisPending) {
+            this.analysisError = null;
+        }
+        touch();
+    }
+
+    public String getAnalysisError() {
+        return analysisError;
+    }
+
+    public void setAnalysisError(String analysisError) {
+        this.analysisError = analysisError;
         touch();
     }
 

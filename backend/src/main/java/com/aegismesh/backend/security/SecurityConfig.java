@@ -98,6 +98,8 @@ public class SecurityConfig {
                         .hasRole("SERVICE")
                         .requestMatchers(HttpMethod.PATCH, "/api/incidents/*/agent-trace")
                         .hasRole("SERVICE")
+                        .requestMatchers(HttpMethod.POST, "/api/incidents/analysis/retry-pending")
+                        .hasAnyRole("ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/incidents/*/analysis/retry")
                         .hasAnyRole("ANALYST", "ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/blocked-ips/simulated")

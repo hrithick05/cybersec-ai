@@ -4,6 +4,8 @@ import com.aegismesh.backend.tenant.TenantIdentifierResolver;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.web.client.RestTemplateCustomizer;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -32,5 +34,11 @@ public class AegisMeshApplication {
     ) {
         return properties -> properties.put(
                 "hibernate.tenant_identifier_resolver", tenantIdentifierResolver);
+    }
+
+    @Bean
+    public RestTemplateCustomizer simpleClientHttpCustomizer() {
+        return restTemplate -> restTemplate.setRequestFactory(
+                new SimpleClientHttpRequestFactory());
     }
 }

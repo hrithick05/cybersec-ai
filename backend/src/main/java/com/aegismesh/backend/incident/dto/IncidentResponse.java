@@ -28,6 +28,7 @@ public record IncidentResponse(
         String tactic,
         Double analysisConfidence,
         boolean analysisPending,
+        String analysisError,
         String severityJustification,
         List<String> evidence,
         String agentTrace
@@ -71,6 +72,7 @@ public record IncidentResponse(
                 incident.getTactic(),
                 incident.getAnalysisConfidence(),
                 incident.isAnalysisPending(),
+                incident.getAnalysisError(),
                 incident.getSeverityJustification(),
                 incident.getAnalysisEvidence(),
                 incident.getAgentTrace()

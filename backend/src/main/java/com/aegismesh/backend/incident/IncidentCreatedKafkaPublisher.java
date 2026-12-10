@@ -2,6 +2,9 @@ package com.aegismesh.backend.incident;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.slf4j.MDC;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,6 +36,32 @@ public class IncidentCreatedKafkaPublisher {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onIncidentCreated(IncidentCreatedEvent event) {
         withIncidentContext(event.id(), () -> publish(event));
+    }
+
+    public void publishForRetry(Incident incident) {
+        IncidentCreatedEvent event = new IncidentCreatedEvent(
+                incident.getId(),
+                incident.publicId(),
+                incident.getSrcIp(),
+                incident.getTitle(),
+                incident.getSeverity(),
+                incident.getCreatedAt(),
+                incident.getTenantId(),
+                true);
+        try {
+            String payload = objectMapper.writeValueAsString(event);
+            String key = event.srcIp() == null ? event.incidentId() : event.srcIp();
+            kafkaTemplate.send(topic, key, payload)
+                    .get(10, TimeUnit.SECONDS);
+            log.info("Queued investigation retry for {}", event.incidentId());
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(
+                    "Interrupted while publishing investigation retry", ex);
+        } catch (ExecutionException | TimeoutException | JsonProcessingException ex) {
+            throw new IllegalStateException(
+                    "Could not publish investigation retry for " + event.incidentId(), ex);
+        }
     }
 
     private void publish(IncidentCreatedEvent event) {

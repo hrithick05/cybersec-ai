@@ -20,6 +20,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import java.time.Instant;
 import java.util.UUID;
 
 @SpringBootTest
@@ -34,6 +35,9 @@ class ActionApprovalIntegrationTest {
 
     @Autowired
     private BlockedIpRepository blockedIpRepository;
+
+    @Autowired
+    private BlockedIpService blockedIpService;
 
     @Autowired
     private AuditLogRepository auditLogRepository;
@@ -174,6 +178,38 @@ class ActionApprovalIntegrationTest {
                 .andExpect(jsonPath("$.status").value("ROLLED_BACK"))
                 .andExpect(jsonPath("$.real").value(false));
         assertThat(blockedIpRepository.count()).isEqualTo(0);
+    }
+
+    @Test
+    void expiredBlockPurgePreservesAuditHistory() throws Exception {
+        long actionId = proposeAction(adminToken);
+        mockMvc.perform(post("/api/approvals/" + actionId + "/decision")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"APPROVED\",\"comment\":\"Approved for expiry test.\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/blocked-ips/simulated")
+                        .header("X-Service-Token", "test-investigation-token-0123456789")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"actionId\":" + actionId + "}"))
+                .andExpect(status().isCreated());
+
+        BlockedIp block = blockedIpRepository.findByAction_Id(actionId).orElseThrow();
+        block.setExpiresAt(Instant.now().minusSeconds(1));
+        blockedIpRepository.saveAndFlush(block);
+        long auditCountBeforePurge = auditLogRepository.count();
+        assertThat(auditCountBeforePurge).isEqualTo(1);
+
+        blockedIpService.purgeExpiredBlocks();
+
+        assertThat(blockedIpRepository.findByAction_Id(actionId)).isEmpty();
+        assertThat(auditLogRepository.count()).isEqualTo(auditCountBeforePurge);
+        mockMvc.perform(get("/api/audit-logs")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].comment")
+                        .value("Approved for expiry test."));
     }
 
     private long proposeAction(String token) throws Exception {
