@@ -8,8 +8,10 @@ extended report payload.
 from __future__ import annotations
 
 import json
+import time
 from typing import Any
 
+from agents.agent_runtime import AgentSpec, run_agent
 from agents.investigation import InvestigationRunner
 from agents.investigation_graph import create_investigation_graph
 from agents.investigation_models import (
@@ -21,6 +23,20 @@ from agents.investigation_models import (
 from agents.reporting import ReportOutput
 from agents.llm import LLMProviderUnavailable
 from test_investigation_agent import FakeBackend, _checkpointer, _knowledge
+
+
+def test_agent_runtime_uses_high_resolution_duration_measurement():
+    def timed_agent(_state: dict[str, Any]) -> dict[str, Any]:
+        time.sleep(0.01)
+        return {}
+
+    update = run_agent(
+        AgentSpec(name="timed", timeout_seconds=1, retries=0),
+        {},
+        timed_agent,
+    )
+
+    assert update["agent_trace"][0]["duration_ms"] >= 5
 
 
 def _report() -> ReportOutput:
@@ -213,6 +229,9 @@ def test_infra_failure_in_agent_still_marks_incident_pending():
     assert state["analysis_pending"] is True
     assert state["retryable"] is True
     assert backend.analysis_pending is True
+    risk_entries = [entry for entry in state["agent_trace"] if entry["agent"] == "risk"]
+    assert len(risk_entries) == 1
+    assert risk_entries[0]["status"] == "failed"
 
 
 def test_agent_trace_is_saved_with_analysis_and_persisted_after_report():
@@ -223,6 +242,9 @@ def test_agent_trace_is_saved_with_analysis_and_persisted_after_report():
     runner = _runner_for(backend, generate)
 
     pending = runner.run(42)
+    assert [entry["agent"] for entry in pending["agent_trace"]] == [
+        "investigation", "risk", "threat_intel", "response"
+    ]
 
     # Trace rides along on the analysis payload so the backend stores it
     # even before the report exists.
@@ -234,13 +256,15 @@ def test_agent_trace_is_saved_with_analysis_and_persisted_after_report():
     ]
     assert all(e["status"] == "success" for e in saved_trace)
     assert all(e["duration_ms"] >= 0 for e in saved_trace)
+    assert len(persisted_traces) == 1
+    assert persisted_traces[0] == pending["agent_trace"]
 
     completed = runner.resume(
         42, pending["proposal_id"], 91, "APPROVED", "ok"
     )
 
-    assert len(persisted_traces) == 1
-    final_agents = [e["agent"] for e in persisted_traces[0]]
+    assert len(persisted_traces) == 2
+    final_agents = [e["agent"] for e in persisted_traces[1]]
     assert final_agents[-1] == "reporting"
     assert final_agents[-1] == [e["agent"] for e in completed["agent_trace"]][-1]
     assert completed["report_id"] == 1

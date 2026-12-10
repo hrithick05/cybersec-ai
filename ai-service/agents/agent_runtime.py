@@ -57,7 +57,7 @@ def _trace_entry(
     return {
         "agent": spec.name,
         "status": status,
-        "duration_ms": round((time.monotonic() - started) * 1000, 1),
+        "duration_ms": round((time.perf_counter() - started) * 1000, 1),
         "attempts": attempts,
         "tokens": tokens,
         "error": error,
@@ -86,7 +86,7 @@ def run_agent(
     Returns the node's state delta (including ``agent_trace`` and possibly
     ``data_gaps``). Infra exceptions propagate unchanged.
     """
-    started = time.monotonic()
+    started = time.perf_counter()
     last_error: Exception | None = None
     attempts = 0
     max_attempts = spec.retries + 1
@@ -110,7 +110,19 @@ def run_agent(
                 if attempt < max_attempts:
                     time.sleep(0.2 * attempt)
                 continue
-            except INFRA_EXCEPTIONS:
+            except INFRA_EXCEPTIONS as ex:
+                failure_trace = _trace_entry(
+                    spec,
+                    "failed",
+                    started,
+                    attempts,
+                    error=f"{type(ex).__name__}: {ex}",
+                )
+                setattr(
+                    ex,
+                    "agent_trace",
+                    [*(state.get("agent_trace") or []), failure_trace],
+                )
                 raise
             except Exception as ex:  # noqa: BLE001 - agent failures degrade to gaps
                 last_error = ex

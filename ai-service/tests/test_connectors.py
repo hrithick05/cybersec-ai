@@ -386,3 +386,64 @@ def test_consumer_tenant_propagates_to_alert(tmp_path):
             tenant="acme"), topic="events.auth_log")
     alert = json.loads(consumer.alert_producer.sent[-1][2])
     assert alert["tenant_id"] == "acme"
+
+
+def test_rule_engine_loads_rules_when_cwd_is_ai_service(monkeypatch):
+    # Regression: the service runs with CWD=ai-service/, so the default
+    # "config/rules" is repo-root relative. The engine must fall back to the
+    # repository root or it silently loads zero rules.
+    ai_service_dir = Path(__file__).resolve().parents[1]
+    assert not (ai_service_dir / "config" / "rules").is_dir()
+    monkeypatch.chdir(ai_service_dir)
+    monkeypatch.delenv("DETECTION_RULES_DIR", raising=False)
+
+    engine = AuthRuleEngine()
+
+    assert len(engine.rules) >= 4
+
+
+def test_consumer_run_reconnects_after_broker_failure(tmp_path):
+    consumer = _consumer(tmp_path)
+    consumer.reconnect_backoff_seconds = 0.01
+    stop = consumer._stop_event
+
+    class ExplodingPoller:
+        def __init__(self) -> None:
+            self.closed = False
+
+        def poll(self, timeout_ms=0):
+            raise RuntimeError("Invalid file descriptor: -1")
+
+        def commit(self):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    class IdlePoller:
+        def __init__(self) -> None:
+            self.calls = 0
+            self.closed = False
+
+        def poll(self, timeout_ms=0):
+            self.calls += 1
+            if self.calls >= 2:
+                stop.set()
+            return {}
+
+        def commit(self):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    exploding = ExplodingPoller()
+    idle = IdlePoller()
+    clients = [exploding, idle]
+    consumer.kafka_consumer = lambda: clients.pop(0)
+
+    stats = consumer.run()
+
+    assert exploding.closed and idle.closed
+    assert consumer.state == "stopped"
+    assert stats["processed"] == 0

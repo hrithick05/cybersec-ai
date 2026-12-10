@@ -173,6 +173,13 @@ class IncidentInvestigationConsumer:
                         self.topic, self.bootstrap,
                     )
                     stop_event.wait(5)
+            except Exception:
+                if not stop_event.is_set():
+                    logger.exception(
+                        "Unexpected failure consuming %s from %s; reconnecting",
+                        self.topic, self.bootstrap,
+                    )
+                    stop_event.wait(5)
             finally:
                 if consumer is not None:
                     try:

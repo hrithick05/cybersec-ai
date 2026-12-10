@@ -90,9 +90,21 @@ class InvestigationRunner:
                 )
                 return self._public_state(result)
             except (LLMProviderUnavailable, LLMResponseInvalid) as ex:
+                partial_trace = getattr(ex, "agent_trace", [])
+                if isinstance(partial_trace, list) and partial_trace:
+                    try:
+                        self.backend.save_agent_trace(incident_id, partial_trace)
+                    except Exception:
+                        logger.exception(
+                            "Could not save partial agent trace for incident %s",
+                            incident_id,
+                        )
                 try:
                     self.backend.update_status(incident_id, "OPEN")
-                    incident = self.backend.set_analysis_pending(incident_id, True)
+                    error_detail = f"{type(ex).__name__}: {ex}"[:512]
+                    incident = self.backend.set_analysis_pending(
+                        incident_id, True, error_detail
+                    )
                 except Exception:
                     logger.exception(
                         "Could not mark incident %s analysis as pending",
@@ -100,13 +112,16 @@ class InvestigationRunner:
                     )
                     raise
                 logger.warning(
-                    "Incident analysis is pending after bounded LLM retries",
+                    "Incident analysis is pending after bounded LLM retries: %s",
+                    error_detail,
                     extra={"incident_id": incident_id, "error_type": type(ex).__name__},
                 )
                 return self._public_state({
                     "incident": incident,
                     "status": "OPEN",
                     "analysis_pending": True,
+                    "analysis_error": error_detail,
+                    "agent_trace": partial_trace,
                     "retryable": True,
                 })
             except Exception:

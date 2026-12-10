@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import signal
 import sys
 import threading
@@ -67,11 +68,16 @@ class DetectionConsumer:
         stats_interval_seconds: float = 10.0,
         stop_event: threading.Event | None = None,
         eval_log_path: Path | None = None,
+        reconnect_backoff_seconds: float = 5.0,
+        status_path: Path | None = None,
+        status_interval_seconds: float = 5.0,
     ) -> None:
         if detection_threshold is not None and not 0.0 <= detection_threshold <= 1.0:
             raise ValueError("detection_threshold must be within [0, 1]")
         if stats_interval_seconds <= 0:
             raise ValueError("stats_interval_seconds must be positive")
+        if reconnect_backoff_seconds < 0:
+            raise ValueError("reconnect_backoff_seconds must be non-negative")
         self.detector = detector
         self.alert_producer = alert_producer
         self.topic = topic
@@ -95,6 +101,39 @@ class DetectionConsumer:
         self._eval_log = (
             EvalLogWriter(eval_log_path) if eval_log_path is not None else None
         )
+        self.reconnect_backoff_seconds = float(reconnect_backoff_seconds)
+        if status_interval_seconds <= 0:
+            raise ValueError("status_interval_seconds must be positive")
+        self.status_interval_seconds = float(status_interval_seconds)
+        self.status_path = status_path
+        self._state = "idle"
+
+    @property
+    def state(self) -> str:
+        return self._state
+
+    @property
+    def running(self) -> bool:
+        return self._state in {"polling", "reconnecting"}
+
+    def _set_state(self, state: str) -> None:
+        self._state = state
+        self._write_status()
+
+    def _write_status(self) -> None:
+        if self.status_path is None:
+            return
+        try:
+            self.status_path.parent.mkdir(parents=True, exist_ok=True)
+            self.status_path.write_text(json.dumps({
+                "pid": os.getpid(),
+                "state": self._state,
+                "stats": dict(self._stats),
+                "updated_at": time.strftime(
+                    "%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            }), encoding="utf-8")
+        except Exception:
+            logger.debug("Consumer status write failed", exc_info=True)
 
     def close(self) -> None:
         if self._eval_log is not None:
@@ -262,38 +301,89 @@ class DetectionConsumer:
 
         return kafka_producer_client(self.bootstrap)
 
-    def run(self, consumer: Any | None = None) -> dict[str, int]:
-        """Poll and process records until stopped. Commits after each record."""
-        owns_consumer = consumer is None
-        if owns_consumer:
-            if self.alert_producer is None:
-                self.alert_producer = self.kafka_alert_producer()
-            consumer = self.kafka_consumer()
-        try:
-            for record in consumer:
-                if self.stop_requested:
-                    break
-                try:
-                    self.handle_value(record.value)
-                except Exception:
-                    self._stats["errors"] += 1
-                    logger.exception("Unhandled error on Kafka record")
-                try:
-                    consumer.commit()
-                except Exception:
-                    logger.exception("Offset commit failed; will retry")
-                self._maybe_log_stats()
-        finally:
+    def _consume_records(self, consumer: Any) -> None:
+        """Poll and process records until stopped or the iterator ends.
+
+        Commits after each record. Broker/selector errors propagate so the
+        owned-consumer loop in :meth:`run` can reconnect.
+        """
+        self._set_state("polling")
+        for record in consumer:
+            if self.stop_requested:
+                break
             try:
-                consumer.close()
+                self.handle_value(record.value)
             except Exception:
-                logger.debug("Consumer close failed", exc_info=True)
-            if owns_consumer and self.alert_producer is not None:
+                self._stats["errors"] += 1
+                logger.exception("Unhandled error on Kafka record")
+            try:
+                consumer.commit()
+            except Exception:
+                logger.exception("Offset commit failed; will retry")
+            self._maybe_log_stats()
+
+    def run(self, consumer: Any | None = None) -> dict[str, int]:
+        """Consume until stopped, reconnecting on broker/selector failures.
+
+        An injected ``consumer`` keeps the legacy single-pass semantics (used
+        by tests and the Phase 6 benchmark); the owned path recreates the
+        Kafka consumer after errors such as the kafka-python group-join
+        ``Invalid file descriptor`` race.
+        """
+        if consumer is not None:
+            try:
+                self._consume_records(consumer)
+            finally:
                 try:
-                    self.alert_producer.flush()
-                    self.alert_producer.close()
+                    consumer.close()
                 except Exception:
-                    logger.debug("Alert producer close failed", exc_info=True)
+                    logger.debug("Consumer close failed", exc_info=True)
+            return dict(self._stats)
+
+        owns_producer = self.alert_producer is None
+        heartbeat_stop = threading.Event()
+
+        def _heartbeat() -> None:
+            while not heartbeat_stop.wait(self.status_interval_seconds):
+                self._write_status()
+
+        heartbeat = threading.Thread(
+            target=_heartbeat, name="detector-consumer-heartbeat", daemon=True)
+        heartbeat.start()
+        try:
+            while not self.stop_requested:
+                owned = None
+                try:
+                    if self.alert_producer is None:
+                        self.alert_producer = self.kafka_alert_producer()
+                    owned = self.kafka_consumer()
+                    self._consume_records(owned)
+                except Exception:
+                    if self.stop_requested:
+                        break
+                    logger.exception(
+                        "Detection consumer lost its Kafka connection; "
+                        "reconnecting in %.1fs",
+                        self.reconnect_backoff_seconds,
+                    )
+                    self._set_state("reconnecting")
+                    self._stop_event.wait(self.reconnect_backoff_seconds)
+                finally:
+                    if owned is not None:
+                        try:
+                            owned.close()
+                        except Exception:
+                            logger.debug("Consumer close failed", exc_info=True)
+            self._set_state("stopped")
+        finally:
+            heartbeat_stop.set()
+            heartbeat.join(timeout=5)
+        if owns_producer and self.alert_producer is not None:
+            try:
+                self.alert_producer.flush()
+                self.alert_producer.close()
+            except Exception:
+                logger.debug("Alert producer close failed", exc_info=True)
         return dict(self._stats)
 
     def _maybe_log_stats(self) -> None:
@@ -328,6 +418,7 @@ class DetectionConsumer:
         )
         self._last_stats = now
         self._last_reported_stats = current
+        self._write_status()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -380,6 +471,13 @@ def main(argv: list[str] | None = None) -> int:
         auto_offset_reset=args.auto_offset_reset,
         detection_threshold=args.threshold,
         eval_log_path=args.eval_log,
+        reconnect_backoff_seconds=float(os.environ.get(
+            "DETECTOR_RECONNECT_BACKOFF_SECONDS", "5")),
+        status_path=(
+            Path(os.environ["DETECTOR_STATUS_PATH"])
+            if os.environ.get("DETECTOR_STATUS_PATH")
+            else ROOT / "data" / "state" / "detection_consumer.json"
+        ),
     )
 
     def _handle(signum: int, _frame: Any) -> None:

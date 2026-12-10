@@ -401,3 +401,45 @@ def test_consumer_unavailable_result_is_skipped_not_alerted():
     outcome = consumer.handle_value(json.dumps(_valid_event_payload()))
     assert outcome["status"] == "skipped"
     assert alerts.sent == []
+
+
+def test_consumer_run_reconnects_after_broker_failure():
+    detector = FakeDetector()
+    alerts = FakeProducer()
+    stop = threading.Event()
+
+    class StopDetector(FakeDetector):
+        def predict(self, event):
+            result = super().predict(event)
+            stop.set()
+            return result
+
+    consumer = DetectionConsumer(
+        StopDetector(), alerts, stop_event=stop,
+        reconnect_backoff_seconds=0.01,
+    )
+
+    class ExplodingIterator:
+        def __init__(self) -> None:
+            self.closed = False
+
+        def __iter__(self):
+            raise RuntimeError("Invalid file descriptor: -1")
+
+        def commit(self):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    exploding = ExplodingIterator()
+    good = FakeConsumer([json.dumps(_valid_event_payload()).encode()])
+    clients = [exploding, good]
+    consumer.kafka_consumer = lambda: clients.pop(0)
+
+    stats = consumer.run()
+
+    assert exploding.closed and good.closed
+    assert consumer.state == "stopped"
+    assert stats["processed"] == 1
+    assert not consumer.running

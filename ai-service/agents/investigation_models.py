@@ -84,7 +84,8 @@ class InvestigationState(TypedDict, total=False):
     execution: dict[str, Any]
     decision_timestamp: str | None
     report: dict[str, Any]
-    report_id: int
+    report_id: int | None
+    report_persisted: bool
     # Phase 2 supervisor / specialist state.
     agent_trace: list[dict[str, Any]]
     data_gaps: list[str]

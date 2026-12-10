@@ -26,6 +26,7 @@ execute_action, close_rejected) are unchanged mechanics, not agents.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from collections.abc import Callable
@@ -51,6 +52,7 @@ from agents.response_adapters import build_response_adapter
 from agents.tools import create_investigation_tools
 
 _PROMPT_DIR = Path(__file__).with_name("prompts")
+logger = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=8)
@@ -61,6 +63,11 @@ def _read_prompt(filename: str) -> str:
 def _safe_json(value: Any) -> str:
     raw = json.dumps(value, ensure_ascii=True, separators=(",", ":"), default=str)
     return raw.replace("<", "\\u003c").replace(">", "\\u003e")
+
+
+def _is_report_not_resolved(exc: Exception) -> bool:
+    response = getattr(exc, "response", None)
+    return getattr(response, "status_code", None) == 409
 
 
 def create_investigation_graph(
@@ -157,6 +164,16 @@ def create_investigation_graph(
         incident = state["incident"]
         proposal = state["proposal"]
         proposal_id = state["proposal_id"]
+        incident_id = incident.get("id")
+        trace = state.get("agent_trace") or []
+        if isinstance(incident_id, int) and trace:
+            try:
+                backend.save_agent_trace(incident_id, trace)
+            except Exception:
+                logger.exception(
+                    "Could not persist agent trace before approval for incident %s",
+                    incident_id,
+                )
         proposal_event = {
             "proposalId": proposal_id,
             "incidentId": incident.get("id"),
@@ -267,10 +284,26 @@ def create_investigation_graph(
         incident_id = (state.get("incident") or {}).get("id")
         report = update.get("report")
         if report is not None and isinstance(incident_id, int):
-            # Backend persistence stays outside the agent boundary: failures
-            # propagate so the consumer retry/DLQ semantics are preserved.
-            saved = backend.save_report(incident_id, report)
-            update["report_id"] = saved["id"]
+            # Backend persistence stays outside the agent boundary. The
+            # backend only accepts reports for ACTIONED/INVESTIGATING
+            # incidents; investigations that end without a resolved action
+            # leave the incident OPEN, so the 409 is expected and must not
+            # bubble up into consumer retries or the DLQ.
+            try:
+                saved = backend.save_report(incident_id, report)
+                update["report_id"] = saved["id"]
+                update["report_persisted"] = True
+            except Exception as ex:
+                if _is_report_not_resolved(ex):
+                    logger.info(
+                        "Report for incident %s not persisted: %s",
+                        incident_id,
+                        ex,
+                    )
+                    update["report_id"] = None
+                    update["report_persisted"] = False
+                else:
+                    raise
         if trace and isinstance(incident_id, int):
             try:
                 backend.save_agent_trace(incident_id, trace)

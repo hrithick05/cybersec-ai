@@ -68,9 +68,12 @@ class ConnectorConsumer:
         dlq_path: Path | None = None,
         stats_interval_seconds: float = 10.0,
         stop_event: threading.Event | None = None,
+        reconnect_backoff_seconds: float = 5.0,
     ) -> None:
         if stats_interval_seconds <= 0:
             raise ValueError("stats_interval_seconds must be positive")
+        if reconnect_backoff_seconds < 0:
+            raise ValueError("reconnect_backoff_seconds must be non-negative")
         self.flow_detector = flow_detector
         self.rule_engine = rule_engine or AuthRuleEngine()
         self.alert_producer = alert_producer
@@ -88,7 +91,9 @@ class ConnectorConsumer:
             else NullDeadLetterQueue()
         )
         self.stats_interval_seconds = float(stats_interval_seconds)
+        self.reconnect_backoff_seconds = float(reconnect_backoff_seconds)
         self._stop_event = stop_event or threading.Event()
+        self._state = "idle"
         self._stats = {
             "processed": 0, "events": 0, "alerts": 0,
             "malformed": 0, "errors": 0, "skipped": 0,
@@ -320,62 +325,105 @@ class ConnectorConsumer:
     def stop_requested(self) -> bool:
         return self._stop_event.is_set()
 
+    @property
+    def state(self) -> str:
+        return self._state
+
+    @property
+    def running(self) -> bool:
+        return self._state in {"polling", "reconnecting"}
+
     def request_stop(self) -> None:
         self._stop_event.set()
 
-    def run(self, consumer: Any | None = None) -> dict[str, int]:
-        owns_consumer = consumer is None
-        if owns_consumer:
-            if self.alert_producer is None:
-                self.alert_producer = self.kafka_alert_producer()
-            consumer = self.kafka_consumer()
-        try:
-            poll = getattr(consumer, "poll", None)
-            if poll is not None:
-                # Poll loop (rather than the record iterator) so request_stop
-                # is honored within one poll timeout even when idle.
-                while not self.stop_requested:
-                    records = poll(timeout_ms=1000) or {}
-                    fetched = False
-                    for _tp, messages in records.items():
-                        for record in messages:
-                            fetched = True
-                            try:
-                                self.handle_value(
-                                    record.value,
-                                    topic=getattr(record, "topic", None))
-                            except Exception:
-                                self._stats["errors"] += 1
-                                logger.exception(
-                                    "Unhandled connector error")
-                    if fetched:
+    def _consume_records(self, consumer: Any) -> None:
+        """Poll and process records until stopped.
+
+        Broker/selector errors (e.g. the kafka-python group-join
+        ``Invalid file descriptor`` race) propagate so :meth:`run` can
+        reconnect with a fresh consumer.
+        """
+        self._state = "polling"
+        poll = getattr(consumer, "poll", None)
+        if poll is not None:
+            # Poll loop (rather than the record iterator) so request_stop
+            # is honored within one poll timeout even when idle.
+            while not self.stop_requested:
+                records = poll(timeout_ms=1000) or {}
+                fetched = False
+                for _tp, messages in records.items():
+                    for record in messages:
+                        fetched = True
                         try:
-                            consumer.commit()
+                            self.handle_value(
+                                record.value,
+                                topic=getattr(record, "topic", None))
                         except Exception:
+                            self._stats["errors"] += 1
                             logger.exception(
-                                "Offset commit failed; will retry")
-                    self._maybe_log_stats()
-            else:
-                for record in consumer:
-                    if self.stop_requested:
-                        break
-                    try:
-                        topic = getattr(record, "topic", None)
-                        self.handle_value(record.value, topic=topic)
-                    except Exception:
-                        self._stats["errors"] += 1
-                        logger.exception("Unhandled connector error")
+                                "Unhandled connector error")
+                if fetched:
                     try:
                         consumer.commit()
                     except Exception:
-                        logger.exception("Offset commit failed; will retry")
-                    self._maybe_log_stats()
-        finally:
+                        logger.exception(
+                            "Offset commit failed; will retry")
+                self._maybe_log_stats()
+        else:
+            for record in consumer:
+                if self.stop_requested:
+                    break
+                try:
+                    topic = getattr(record, "topic", None)
+                    self.handle_value(record.value, topic=topic)
+                except Exception:
+                    self._stats["errors"] += 1
+                    logger.exception("Unhandled connector error")
+                try:
+                    consumer.commit()
+                except Exception:
+                    logger.exception("Offset commit failed; will retry")
+                self._maybe_log_stats()
+
+    def _close_quietly(self, client: Any, what: str) -> None:
+        try:
+            client.close()
+        except Exception:
+            logger.debug("%s close failed", what, exc_info=True)
+
+    def run(self, consumer: Any | None = None) -> dict[str, int]:
+        if consumer is not None:
             try:
-                consumer.close()
-            except Exception:
-                logger.debug("Consumer close failed", exc_info=True)
-            if owns_consumer and self.alert_producer is not None:
+                self._consume_records(consumer)
+            finally:
+                self._close_quietly(consumer, "Consumer")
+            return dict(self._stats)
+
+        owns_producer = self.alert_producer is None
+        try:
+            while not self.stop_requested:
+                owned = None
+                try:
+                    if self.alert_producer is None:
+                        self.alert_producer = self.kafka_alert_producer()
+                    owned = self.kafka_consumer()
+                    self._consume_records(owned)
+                except Exception:
+                    if self.stop_requested:
+                        break
+                    logger.exception(
+                        "Connector consumer lost its Kafka connection; "
+                        "reconnecting in %.1fs",
+                        self.reconnect_backoff_seconds,
+                    )
+                    self._state = "reconnecting"
+                    self._stop_event.wait(self.reconnect_backoff_seconds)
+                finally:
+                    if owned is not None:
+                        self._close_quietly(owned, "Consumer")
+            self._state = "stopped"
+        finally:
+            if owns_producer and self.alert_producer is not None:
                 try:
                     self.alert_producer.flush()
                     self.alert_producer.close()

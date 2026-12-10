@@ -29,7 +29,9 @@ class FakeBackend:
         self.proposals: list[dict[str, Any]] = []
         self.simulated_blocks: list[int] = []
         self.saved_reports: list[dict[str, Any]] = []
+        self.saved_agent_traces: list[list[dict[str, Any]]] = []
         self.fail_report_once = False
+        self.report_conflict = False
         self.analysis_pending = False
 
     def get_incident(self, incident_id: int) -> dict[str, Any]:
@@ -82,13 +84,24 @@ class FakeBackend:
         return {**self.get_incident(incident_id), **result}
 
     def set_analysis_pending(
-        self, incident_id: int, analysis_pending: bool
+        self,
+        incident_id: int,
+        analysis_pending: bool,
+        analysis_error: str | None = None,
     ) -> dict[str, Any]:
         self.analysis_pending = analysis_pending
         return {
             **self.get_incident(incident_id),
             "analysisPending": analysis_pending,
+            "analysisError": analysis_error,
         }
+
+    def save_agent_trace(
+        self, incident_id: int, agent_trace: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        del incident_id
+        self.saved_agent_traces.append(agent_trace)
+        return {"agentTrace": agent_trace}
 
     def execute_simulated_block(self, action_id: int) -> dict[str, Any]:
         self.simulated_blocks.append(action_id)
@@ -105,6 +118,16 @@ class FakeBackend:
         if self.fail_report_once:
             self.fail_report_once = False
             raise RuntimeError("temporary report persistence failure")
+        if self.report_conflict:
+            import httpx
+
+            request = httpx.Request("POST", "http://backend/api/reports")
+            response = httpx.Response(409, request=request)
+            raise httpx.HTTPStatusError(
+                "Report can only be saved after an action is resolved",
+                request=request,
+                response=response,
+            )
         self.saved_reports.append({"incidentId": incident_id, "report": report})
         return {"id": len(self.saved_reports), "incidentId": incident_id, "report": report}
 
@@ -243,7 +266,11 @@ def test_provider_failure_marks_incident_pending_and_retry_recovers(monkeypatch)
     assert pending["retryable"] is True
     assert pending["status"] == "OPEN"
     assert backend.analysis_pending is True
+    assert "LLMProviderUnavailable" in pending["analysis_error"]
     assert backend.statuses == ["INVESTIGATING", "OPEN"]
+    assert len(backend.saved_agent_traces) == 1
+    assert backend.saved_agent_traces[0][-1]["status"] == "failed"
+    assert pending["agent_trace"] == backend.saved_agent_traces[0]
 
     retried = runner.run(42)
     assert retried["approval_required"] is True
@@ -338,6 +365,33 @@ def test_response_proposal_refuses_configured_protected_asset():
     assert backend.proposals == []
     assert backend.simulated_blocks == []
     assert state["report_id"] == 1
+
+
+def test_no_proposal_report_conflict_still_completes_investigation():
+    # The backend rejects reports while the incident is OPEN (no resolved
+    # action). The graph must finish cleanly instead of retrying forever.
+    backend = FakeBackend(source_ip="8.8.4.4")
+    backend.report_conflict = True
+    provider = MockProvider(_responses() + [json.dumps({
+        "action_type": "BLOCK_IP",
+        "target": "8.8.4.4",
+        "reasoning": "Attempt to block a protected asset.",
+        "risk": "Protected asset.",
+        "alternatives": ["Monitor"],
+    })])
+    runner = _runner(backend, provider)
+
+    state = runner.run(42)
+
+    assert state["proposal"] is None
+    assert "protected" in state["proposal_refusal"]
+    assert state["report"] is not None
+    assert state["report_id"] is None
+    assert state["report_persisted"] is False
+    assert backend.saved_reports == []
+    assert backend.saved_agent_traces
+    assert backend.analysis_pending is False
+    assert backend.statuses == ["INVESTIGATING", "OPEN"]
 
 
 def test_persistent_interrupt_resumes_once_and_stale_decision_is_rejected(tmp_path):
@@ -619,6 +673,57 @@ def test_exhausted_kafka_processing_retries_go_to_dlq():
     assert consumer.process_record(record, producer, threading.Event()) is True
     assert runner.calls == 3
     assert producer.messages == ["incidents.created.dlq"]
+
+
+def test_unexpected_kafka_poll_error_reconnects_consumer(monkeypatch):
+    import threading
+
+    import kafka
+
+    instances = []
+    stop_event = threading.Event()
+
+    class ReconnectEvent(threading.Event):
+        def wait(self, timeout=None):
+            del timeout
+            return False
+
+    class Consumer:
+        def __init__(self, *_args, **_kwargs):
+            instances.append(self)
+            self.closed = False
+
+        def poll(self, **_kwargs):
+            if len(instances) == 1:
+                raise ValueError("Invalid file descriptor: -1")
+            stop_event.set()
+            return {}
+
+        def close(self):
+            self.closed = True
+
+        def commit(self):
+            raise AssertionError("No message should be committed")
+
+    class Producer:
+        def __init__(self, **_kwargs):
+            pass
+
+        def close(self, **_kwargs):
+            pass
+
+    class ImmediateReconnectEvent(ReconnectEvent):
+        def is_set(self):
+            return stop_event.is_set()
+
+    monkeypatch.setattr(kafka, "KafkaConsumer", Consumer)
+    monkeypatch.setattr(kafka, "KafkaProducer", Producer)
+
+    consumer = IncidentInvestigationConsumer(object(), bootstrap="unused")
+    consumer.run(ImmediateReconnectEvent())
+
+    assert len(instances) == 2
+    assert all(instance.closed for instance in instances)
 
 
 def test_ai_logs_are_json_and_include_incident_correlation():

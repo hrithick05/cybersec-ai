@@ -4,13 +4,14 @@ import logging
 import os
 import threading
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from agents.backend import BackendClient
 from agents.consumer import IncidentInvestigationConsumer
 from agents.investigation import InvestigationRunner
+from agents.llm import openrouter_runtime_status
 from agents.logging_config import (
     configure_json_logging,
     incident_log_context,
@@ -18,7 +19,9 @@ from agents.logging_config import (
 )
 from detector.drift import DriftMonitor, load_reference
 from detector_service import MODEL_PATH, DetectorService
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     Counter,
@@ -37,6 +40,7 @@ from pydantic import (
 logger = logging.getLogger(__name__)
 _runner: InvestigationRunner | None = None
 _runner_lock = threading.Lock()
+_investigation_thread: threading.Thread | None = None
 _REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 _MODEL_DIR = _REPOSITORY_ROOT / "models"
 _RULES_DIR = _REPOSITORY_ROOT / "config" / "rules"
@@ -56,12 +60,14 @@ def get_investigation_runner() -> InvestigationRunner:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    global _investigation_thread
     configure_json_logging()
     connector_thread = _start_connector_consumer()
     if os.getenv("INVESTIGATION_KAFKA_ENABLED", "false").lower() != "true":
         try:
             yield
         finally:
+            _investigation_thread = None
             _stop_connector_consumer(connector_thread)
             if _runner is not None:
                 _runner.close()
@@ -81,12 +87,14 @@ async def lifespan(_app: FastAPI):
         name="incident-investigation-consumer",
         daemon=True,
     )
+    _investigation_thread = thread
     thread.start()
     try:
         yield
     finally:
         stop_event.set()
         thread.join(timeout=10)
+        _investigation_thread = None
         _stop_connector_consumer(connector_thread)
         if _runner is not None:
             if thread.is_alive():
@@ -100,11 +108,12 @@ async def lifespan(_app: FastAPI):
 
 _connector_thread: threading.Thread | None = None
 _connector_stop: threading.Event | None = None
+_connector_consumer: Any | None = None
 
 
 def _start_connector_consumer() -> threading.Thread | None:
     """Start the Phase 3 connector consumer when enabled; else no-op."""
-    global _connector_thread, _connector_stop
+    global _connector_thread, _connector_stop, _connector_consumer
     if os.getenv("CONNECTOR_KAFKA_ENABLED", "false").lower() != "true":
         return None
     from connectors.service import ConnectorConsumer
@@ -129,6 +138,7 @@ def _start_connector_consumer() -> threading.Thread | None:
         stop_event=stop_event,
     )
     _connector_stop = stop_event
+    _connector_consumer = consumer
     thread = threading.Thread(
         target=consumer.run, name="security-connector-consumer", daemon=True)
     thread.start()
@@ -138,7 +148,7 @@ def _start_connector_consumer() -> threading.Thread | None:
 
 
 def _stop_connector_consumer(thread: threading.Thread | None) -> None:
-    global _connector_thread, _connector_stop
+    global _connector_thread, _connector_stop, _connector_consumer
     if thread is None:
         return
     if _connector_stop is not None:
@@ -148,6 +158,7 @@ def _stop_connector_consumer(thread: threading.Thread | None) -> None:
         logger.warning("Connector consumer did not stop in time")
     _connector_thread = None
     _connector_stop = None
+    _connector_consumer = None
 
 
 class InvestigationRequest(BaseModel):
@@ -194,6 +205,37 @@ class PredictionRequest(BaseModel):
 
 app = FastAPI(title="AegisMesh AI Service", version="2.0", lifespan=lifespan)
 
+
+@app.exception_handler(RequestValidationError)
+async def log_resume_validation_error(
+    request: Request,
+    exc: RequestValidationError,
+):
+    if request.url.path == "/resume":
+        errors = [
+            {
+                "loc": error.get("loc"),
+                "msg": error.get("msg"),
+                "type": error.get("type"),
+            }
+            for error in exc.errors()
+        ]
+        body = exc.body
+        body_length = (
+            len(body) if isinstance(body, (str, bytes, bytearray)) else None
+        )
+        body_keys = list(body.keys()) if isinstance(body, dict) else None
+        logger.warning(
+            "Rejected invalid resume payload: errors=%s body_type=%s "
+            "body_length=%s body_keys=%s",
+            errors,
+            type(body).__name__,
+            body_length,
+            body_keys,
+        )
+    return await request_validation_exception_handler(request, exc)
+
+
 @app.middleware("http")
 async def correlation_context(request, call_next):
     incident_id = request.headers.get("X-Incident-ID")
@@ -211,6 +253,14 @@ async def correlation_context(request, call_next):
     ):
         correlation_id = None
     tenant_id = request.headers.get("X-Tenant-Id")
+    if request.url.path == "/resume":
+        logger.info(
+            "Received resume request headers: content_type=%s content_length=%s "
+            "transfer_encoding=%s",
+            request.headers.get("content-type"),
+            request.headers.get("content-length"),
+            request.headers.get("transfer-encoding"),
+        )
     with tenant_log_context(tenant_id), incident_log_context(incident_id):
         response = await call_next(request)
     response.headers["X-Correlation-ID"] = correlation_id or incident_id or "unassigned"
@@ -280,12 +330,24 @@ def agent_status() -> dict[str, Any]:
         provider_ready = False
         model = None
 
+    provider_state = "configured" if provider_ready else "misconfigured"
+    provider_retry_after_seconds = 0
+    if provider == "openrouter" and provider_ready:
+        runtime = openrouter_runtime_status()
+        provider_state = runtime["state"]
+        provider_retry_after_seconds = runtime["retry_after_seconds"]
+
     return {
         "provider": provider,
         "model": model,
         "provider_ready": provider_ready,
+        "provider_state": provider_state,
+        "provider_retry_after_seconds": provider_retry_after_seconds,
         "investigation_consumer_enabled": (
             os.getenv("INVESTIGATION_KAFKA_ENABLED", "false").lower() == "true"
+        ),
+        "investigation_consumer_running": (
+            _investigation_thread is not None and _investigation_thread.is_alive()
         ),
         "investigation_topic": os.getenv(
             "KAFKA_INCIDENT_TOPIC", "incidents.created"
@@ -293,6 +355,43 @@ def agent_status() -> dict[str, Any]:
         "checkpoint_configured": bool(
             os.getenv("LANGGRAPH_CHECKPOINT_DB", "data/state/investigations.sqlite3")
         ),
+        "connector_consumer_enabled": (
+            os.getenv("CONNECTOR_KAFKA_ENABLED", "false").lower() == "true"
+        ),
+        "connector_consumer_running": (
+            _connector_thread is not None and _connector_thread.is_alive()
+        ),
+        "connector_consumer_state": (
+            getattr(_connector_consumer, "state", None)
+            if _connector_consumer is not None else None
+        ),
+        "detector_consumer": _detector_consumer_status(),
+    }
+
+
+def _detector_consumer_status() -> dict[str, Any]:
+    """Read the DetectionConsumer heartbeat file (separate process)."""
+    path = Path(os.environ.get(
+        "DETECTOR_STATUS_PATH",
+        str(_REPOSITORY_ROOT / "data" / "state" / "detection_consumer.json"),
+    ))
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        updated = datetime.strptime(
+            str(payload.get("updated_at") or ""),
+            "%Y-%m-%dT%H:%M:%SZ",
+        ).replace(tzinfo=timezone.utc)
+        age = (datetime.now(timezone.utc) - updated).total_seconds()
+    except Exception:
+        return {"reported": False}
+    state = payload.get("state")
+    return {
+        "reported": True,
+        "state": state,
+        "running": state in {"polling", "reconnecting"} and age < 60,
+        "last_seen_seconds": round(max(age, 0.0), 1),
+        "pid": payload.get("pid"),
+        "stats": payload.get("stats"),
     }
 
 

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
+import re
+import threading
 import time
 from collections.abc import Sequence
 from typing import Any, Protocol
@@ -23,11 +26,81 @@ class JsonProvider(Protocol):
 
 
 class LLMProviderUnavailable(RuntimeError):
-    pass
+    def __init__(
+        self, message: str, *, retry_after_seconds: int | None = None
+    ) -> None:
+        super().__init__(message)
+        self.retry_after_seconds = retry_after_seconds
 
 
 class LLMResponseInvalid(RuntimeError):
     pass
+
+
+logger = logging.getLogger(__name__)
+_OPENROUTER_QUOTA_COOLDOWN_SECONDS = 15 * 60
+_openrouter_quota_lock = threading.Lock()
+_openrouter_quota_blocked_until = 0.0
+
+
+def _openrouter_quota_remaining() -> int:
+    with _openrouter_quota_lock:
+        return max(0, math.ceil(_openrouter_quota_blocked_until - time.monotonic()))
+
+
+def _block_openrouter_quota(retry_after_seconds: int | None = None) -> None:
+    global _openrouter_quota_blocked_until
+    cooldown = max(
+        _OPENROUTER_QUOTA_COOLDOWN_SECONDS,
+        retry_after_seconds or 0,
+    )
+    with _openrouter_quota_lock:
+        _openrouter_quota_blocked_until = max(
+            _openrouter_quota_blocked_until,
+            time.monotonic() + cooldown,
+        )
+
+
+def _clear_openrouter_quota_block() -> None:
+    global _openrouter_quota_blocked_until
+    with _openrouter_quota_lock:
+        _openrouter_quota_blocked_until = 0.0
+
+
+def openrouter_runtime_status() -> dict[str, Any]:
+    remaining = _openrouter_quota_remaining()
+    return {
+        "state": "rate_limited" if remaining else "configured",
+        "retry_after_seconds": remaining,
+    }
+
+
+def _retry_after_seconds(response: httpx.Response) -> int | None:
+    raw = response.headers.get("Retry-After")
+    if not raw:
+        return None
+    try:
+        return max(1, int(float(raw)))
+    except ValueError:
+        return None
+
+
+def _http_error_detail(response: httpx.Response) -> str:
+    status = response.status_code
+    message = ""
+    try:
+        body = response.json()
+        error = body.get("error") if isinstance(body, dict) else None
+        if isinstance(error, dict) and isinstance(error.get("message"), str):
+            message = error["message"]
+    except ValueError:
+        pass
+    message = " ".join(message.split())
+    message = re.sub(r"(?i)\bBearer\s+\S+", "Bearer [redacted]", message)
+    message = re.sub(r"\b(?:sk|or)-[A-Za-z0-9_-]{8,}\b", "[redacted]", message)
+    if message:
+        return f"HTTP {status}: {message[:300]}"
+    return f"HTTP {status}"
 
 
 class MockProvider:
@@ -182,6 +255,13 @@ class OpenRouterProvider(OpenAICompatibleProvider):
         timeout: float,
     ) -> str:
         del schema
+        cooldown = _openrouter_quota_remaining()
+        if cooldown:
+            raise LLMProviderUnavailable(
+                "OpenRouter free-model daily quota is exhausted (HTTP 429); "
+                f"provider calls are paused for {cooldown} seconds",
+                retry_after_seconds=cooldown,
+            )
         headers = {"Authorization": f"Bearer {self.api_key}"}
         headers["X-Title"] = os.getenv("OPENROUTER_APP_NAME", "AegisMesh")
         site_url = os.getenv("OPENROUTER_SITE_URL", "").strip()
@@ -191,8 +271,9 @@ class OpenRouterProvider(OpenAICompatibleProvider):
         models = [self.model]
         if self.fallback_model != self.model:
             models.append(self.fallback_model)
-        last_error: httpx.HTTPStatusError | None = None
-        for model in models:
+        fallback_statuses = {402, 429, 500, 502, 503, 504}
+        last_error: Exception | None = None
+        for index, model in enumerate(models):
             try:
                 with httpx.Client(timeout=timeout) as client:
                     response = client.post(
@@ -215,15 +296,34 @@ class OpenRouterProvider(OpenAICompatibleProvider):
                     raise RuntimeError("LLM provider returned no JSON message content") from ex
                 if not isinstance(content, str):
                     raise TypeError("LLM provider returned non-text message content")
+                _clear_openrouter_quota_block()
                 return content
             except httpx.HTTPStatusError as ex:
-                status = ex.response.status_code
+                detail = _http_error_detail(ex.response)
                 last_error = ex
-                if status not in {429, 500, 502, 503, 504}:
-                    raise
+                if (
+                    ex.response.status_code == 429
+                    and "free-models-per-day" in detail.lower()
+                ):
+                    _block_openrouter_quota(_retry_after_seconds(ex.response))
+                if ex.response.status_code not in fallback_statuses:
+                    raise LLMProviderUnavailable(
+                        f"OpenRouter model {model} failed: {detail}"
+                    ) from ex
+            except httpx.TransportError as ex:
+                detail = f"{type(ex).__name__}: provider endpoint unavailable"
+                last_error = ex
+            if index < len(models) - 1:
+                logger.warning(
+                    "OpenRouter model %s unavailable (%s); trying configured fallback %s",
+                    model,
+                    detail,
+                    models[index + 1],
+                )
                 continue
-        if last_error is not None:
-            raise last_error
+            raise LLMProviderUnavailable(
+                f"OpenRouter models unavailable; last attempt on {model}: {detail}"
+            ) from last_error
         raise LLMProviderUnavailable("OpenRouter models are unavailable")
 
 
@@ -319,7 +419,8 @@ def generate_json(
         except (httpx.HTTPError, TimeoutError, OSError) as ex:
             if attempt == retries:
                 raise LLMProviderUnavailable(
-                    f"LLM provider request failed after {retries + 1} attempts"
+                    f"LLM provider request failed after {retries + 1} attempts: "
+                    f"{type(ex).__name__}: {ex}"
                 ) from ex
             backoff = float(os.getenv("LLM_RETRY_BACKOFF_SECONDS", "0.25"))
             if not math.isfinite(backoff) or backoff < 0:

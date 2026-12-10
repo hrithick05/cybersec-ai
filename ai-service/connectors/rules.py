@@ -79,6 +79,11 @@ class AuthRuleEngine:
         self._clock = clock or (lambda: datetime.now(UTC))
         root = Path(rules_dir) if rules_dir is not None else Path(
             os.getenv("DETECTION_RULES_DIR", "config/rules"))
+        if not root.is_dir():
+            repo_root = Path(__file__).resolve().parents[2]
+            candidate = repo_root / "config" / "rules"
+            if candidate.is_dir():
+                root = candidate
         self.rules: list[AuthRule] = self._load(root)
         # state[(tenant, rule_id, key)] -> _Window or custom state
         self._state: dict[tuple[str, str, str], Any] = {}

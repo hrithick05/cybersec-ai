@@ -112,11 +112,17 @@ class BackendClient:
         return response.json()
 
     def set_analysis_pending(
-        self, incident_id: int, analysis_pending: bool
+        self,
+        incident_id: int,
+        analysis_pending: bool,
+        analysis_error: str | None = None,
     ) -> dict[str, Any]:
         response = self.client.patch(
             f"/api/incidents/{incident_id}/analysis-pending",
-            json={"analysisPending": analysis_pending},
+            json={
+                "analysisPending": analysis_pending,
+                "analysisError": analysis_error,
+            },
             headers=self._request_headers(),
         )
         response.raise_for_status()
