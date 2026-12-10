@@ -115,16 +115,6 @@ Analytic precision = TPR·π / (TPR·π + FPR·(1−π)) at the day-selected thr
 | Tuesday | 99.55% | 95.30% | 66.75% | 498 |
 | Wednesday | 97.67% | 79.20% | 27.40% | 2,634 |
 
-### Held-out candidate experiments (Phase 4)
-
-Candidates evaluated on the cached per-row outer-day scores (results/outer_scores/*.npz). Thresholds and combination rules were fixed a priori; no outer-day label tuned any parameter. Verdicts reflect held-out-day evidence only.
-
-| Candidate | Verdict | Evidence |
-|---|---|---|
-| Per-source rolling score baseline | rejected | Deviation from a source's own past-score median is not a usable signal on these captures: dominant attacker sources establish high baselines, so their attacks deviate least. |
-| Leave-one-day-out isotonic recalibration | rejected | Mixed result: recalibration improves Tuesday/Wednesday but degrades Friday badly (different score distribution per fold model), so it is not adopted. |
-| Isolation-forest promotion for routing | rejected - remains diagnostic_only | Isolation scores trail the calibrated score and family_confidence on every attack day; the existing diagnostic_only role is correct. |
-
 ### Drift, data quality, and artifact integrity
 
 Label-free PSI baseline (`results/drift_baseline.json`): Friday max-PSI 0.160, Monday max-PSI 0.445, Thursday max-PSI 0.303, Tuesday max-PSI 0.445, Wednesday max-PSI 0.106. Warning PSI 0.668, critical 1.780 — thresholds derived from observed day-to-day drift on benign rows only.
