@@ -443,3 +443,31 @@ def test_consumer_run_reconnects_after_broker_failure():
     assert consumer.state == "stopped"
     assert stats["processed"] == 1
     assert not consumer.running
+
+
+_ATTACK_RESULT = {
+    "available": True,
+    "is_attack": True,
+    "is_attack_high_recall": True,
+    "attack_probability": 0.93,
+    "attack_family": "DoS/DDoS",
+    "threat_class": "DoS/DDoS",
+    "confidence": 0.81,
+    "model_version": "v1",
+}
+
+
+def test_alert_carries_tenant_id_for_backend_routing():
+    consumer, alerts = _consumer(_ATTACK_RESULT)
+    outcome = consumer.handle_value(json.dumps(_valid_event_payload(
+        **{"tenant_id": "acme"})).encode())
+    assert outcome["status"] == "alert"
+    sent = json.loads(alerts.sent[-1]["value"])
+    assert sent["tenant_id"] == "acme"
+
+
+def test_alert_defaults_to_default_tenant():
+    consumer, alerts = _consumer(_ATTACK_RESULT)
+    consumer.handle_value(json.dumps(_valid_event_payload()).encode())
+    sent = json.loads(alerts.sent[-1]["value"])
+    assert sent["tenant_id"] == "default"

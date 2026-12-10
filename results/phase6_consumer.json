@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "machine": {
+    "captured_at_utc": "2026-12-10T21:39:01.235104+00:00",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "cpu_model": "12th Gen Intel(R) Core(TM) i5-12450H",
+    "cpu_count": 12,
+    "logical_cpu_count": 12,
+    "ram_bytes": 16831893504,
+    "ram_gib": 15.68
+  },
+  "dataset": "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv",
+  "dataset_selection": "first 500 valid CSV flows in source-file order",
+  "seed": 20261209,
+  "sample_size": 500,
+  "measurement": "Same streaming.DetectionConsumer.run loop as production, including Kafka poll, schema validation, model scoring, per-record offset commit, and asynchronous Kafka alert publication; dedicated temporary input/output topics.",
+  "consumer_records_per_second": 7.417615782996402,
+  "consumer_processing_seconds": 67.4071041999996,
+  "publish_to_consumer_complete_seconds": 67.43755990000136,
+  "publish_to_complete_records_per_second": 7.414265888941066,
+  "per_record_handler_latency_ms": {
+    "mean": 130.326354599958,
+    "max": 674.1168000007747
+  },
+  "alerts_published": 15,
+  "detector_records_processed": 500,
+  "record_concurrency": 1,
+  "ordering": "Consumer handles one record at a time; producer keys records by source IP, so Kafka partition order is preserved for each source.",
+  "topic_record_timestamps_present": true,
+  "temporary_topics_deleted": true
+}

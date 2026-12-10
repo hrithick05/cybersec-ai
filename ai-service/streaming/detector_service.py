@@ -243,6 +243,7 @@ class DetectionConsumer:
             if model_flagged
             else "SUSPICIOUS_THRESHOLD"
         )
+        tenant_id = self._event_tenant(event)
         alert = DetectionAlert(
             alert_id=str(uuid.uuid4()),
             event_id=event.event_id,
@@ -250,6 +251,7 @@ class DetectionConsumer:
             src_ip=event.src_ip,
             dst_ip=event.dst_ip,
             attack_type=attack_type,
+            tenant_id=tenant_id,
             confidence=float(
                 result.get("attack_probability")
                 if result.get("attack_probability") is not None
@@ -271,6 +273,19 @@ class DetectionConsumer:
             })
         )
         return {"status": "alert", "alert": alert.model_dump()}
+
+    @staticmethod
+    def _event_tenant(event: NetworkEvent) -> str:
+        from agents.tenancy import DEFAULT_TENANT, normalize_tenant
+
+        raw = getattr(event, "tenant_id", None) or getattr(
+            event, "tenantId", None)
+        if raw is None:
+            return DEFAULT_TENANT
+        try:
+            return normalize_tenant(str(raw)) or DEFAULT_TENANT
+        except ValueError:
+            return DEFAULT_TENANT
 
     def _publish_alert(self, alert: DetectionAlert) -> None:
         if self.alert_producer is None:

@@ -31,12 +31,18 @@ def request_json(url: str, *, data: dict | None = None, token: str | None = None
     if token:
         headers["Authorization"] = f"Bearer {token}"
     payload = json.dumps(data).encode("utf-8") if data is not None else None
-    request = urllib.request.Request(url, data=payload, headers=headers)
-    try:
-        with urllib.request.urlopen(request, timeout=5) as response:
-            return json.loads(response.read())
-    except urllib.error.HTTPError as exc:
-        raise RuntimeError(f"HTTP {exc.code} from {url}") from exc
+    last_error: Exception | None = None
+    for _attempt in range(3):
+        request = urllib.request.Request(url, data=payload, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return json.loads(response.read())
+        except urllib.error.HTTPError as exc:
+            raise RuntimeError(f"HTTP {exc.code} from {url}") from exc
+        except (TimeoutError, urllib.error.URLError, ConnectionError) as exc:
+            last_error = exc
+            time.sleep(0.5)
+    raise last_error if last_error is not None else RuntimeError(f"Failed to reach {url}")
 
 
 def attack_events(path: Path, count: int, seed: int) -> list[Any]:

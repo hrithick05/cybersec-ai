@@ -42,6 +42,7 @@ class DetectionAlert(BaseModel):
     attack_type: str
     confidence: float
     model_version: str | None = None
+    tenant_id: str = "default"
 
 
 def dumps_model(model: BaseModel) -> str:
