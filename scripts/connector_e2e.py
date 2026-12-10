@@ -12,6 +12,7 @@ Requires Kafka and the Spring backend (alerts.detected consumer) running.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import sys
 import threading
@@ -42,17 +43,25 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--bootstrap", default="localhost:9092")
     parser.add_argument("--tenant", default="default")
+    parser.add_argument("--src-ip", default="8.8.8.8")
+    parser.add_argument("--dlq-path", type=Path, default=DLQ_PATH)
     parser.add_argument("--wait", type=float, default=300.0,
                         help="max seconds to wait for the consumer to process")
     args = parser.parse_args()
 
-    DLQ_PATH.parent.mkdir(parents=True, exist_ok=True)
-    if DLQ_PATH.exists():
-        DLQ_PATH.unlink()
+    src_ip = str(ipaddress.ip_address(args.src_ip))
+    if not ipaddress.ip_address(src_ip).is_global:
+        raise ValueError("--src-ip must be a public IP address")
+    dlq_path = args.dlq_path.resolve()
+    dlq_path.parent.mkdir(parents=True, exist_ok=True)
+    if dlq_path.exists():
+        raise FileExistsError(
+            f"Refusing to overwrite existing connector DLQ: {dlq_path}"
+        )
 
     consumer = ConnectorConsumer(
         flow_detector=None,  # auth_log path never touches the ML detector
-        dlq_path=DLQ_PATH,
+        dlq_path=dlq_path,
         stats_interval_seconds=2.0,
     )
 
@@ -83,7 +92,6 @@ def main() -> int:
         name="e2e-connector", daemon=True)
     thread.start()
     time.sleep(2.0)  # let the consumer start polling; group join is slow
-    src_ip = "198.51.100.77"
     burst = "\n".join(
         f"Dec  9 01:00:0{i} web-01 sshd[100]: Failed password for invalid "
         f"user admin from {src_ip} port 4100{i} ssh2"
@@ -119,8 +127,8 @@ def main() -> int:
     stats = dict(consumer._stats)
     print("consumer stats:", json.dumps(stats, sort_keys=True))
 
-    dlq_lines = DLQ_PATH.read_text(encoding="utf-8").splitlines() \
-        if DLQ_PATH.exists() else []
+    dlq_lines = dlq_path.read_text(encoding="utf-8").splitlines() \
+        if dlq_path.exists() else []
     print(f"dlq entries: {len(dlq_lines)}")
     for line in dlq_lines:
         print("  dlq:", line[:200])

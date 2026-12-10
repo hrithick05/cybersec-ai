@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "machine": {
+    "captured_at_utc": "2026-12-09T06:24:51.863482+00:00",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "cpu_model": "12th Gen Intel(R) Core(TM) i5-12450H",
+    "cpu_count": 12,
+    "logical_cpu_count": 12,
+    "ram_bytes": 16831893504,
+    "ram_gib": 15.68
+  },
+  "dataset": "deterministic synthetic incident and single synthetic alert; no external dataset",
+  "seed": 20261209,
+  "sample_size_requested": 5,
+  "sample_size_completed": 5,
+  "provider": "openrouter",
+  "configured_model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "measurement": "Wall-clock time for InvestigationRunner.run through analysis persistence and the approval interrupt; each incident has one synthetic alert.",
+  "investigation_latency_ms": {
+    "samples": 5,
+    "mean": 74348.54955999981,
+    "p50": 69359.66259999987,
+    "p95": 104206.70547999907,
+    "p99": 108060.62877599907
+  },
+  "per_agent_latency_ms": {
+    "investigation": {
+      "samples": 5,
+      "mean": 20539.66,
+      "p50": 16324.6,
+      "p95": 35177.159999999996,
+      "p99": 38334.231999999996
+    },
+    "response": {
+      "samples": 5,
+      "mean": 22691.66,
+      "p50": 21505.3,
+      "p95": 30692.82,
+      "p99": 32229.124
+    },
+    "risk": {
+      "samples": 5,
+      "mean": 10570.119999999999,
+      "p50": 11509.8,
+      "p95": 11621.679999999998,
+      "p99": 11631.856
+    },
+    "threat_intel": {
+      "samples": 5,
+      "mean": 20530.92,
+      "p50": 11214.0,
+      "p95": 55329.43999999999,
+      "p99": 63699.407999999996
+    }
+  },
+  "per_agent_tokens": {
+    "investigation": {
+      "prompt_tokens": 2790,
+      "completion_tokens": 1133,
+      "calls": 5,
+      "total_tokens": 3923
+    },
+    "response": {
+      "prompt_tokens": 6214,
+      "completion_tokens": 1432,
+      "calls": 5,
+      "total_tokens": 7646
+    },
+    "risk": {
+      "prompt_tokens": 3962,
+      "completion_tokens": 452,
+      "calls": 5,
+      "total_tokens": 4414
+    },
+    "threat_intel": {
+      "prompt_tokens": 3302,
+      "completion_tokens": 534,
+      "calls": 6,
+      "total_tokens": 3836
+    }
+  },
+  "token_count_method": "Local cl100k_base encoding of full system+user prompt and JSON response; estimates, not provider-reported/billed usage.",
+  "failures": []
+}

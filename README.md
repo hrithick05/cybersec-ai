@@ -32,8 +32,11 @@ when absent. The demo credentials default to `admin` / `test-secret-password`
 and `analyst` / `test-analyst-password`; set `ADMIN_PASSWORD` and
 `ANALYST_PASSWORD` before starting to override them.
 
-The local launcher enables the Kafka investigation consumer. Without provider
-configuration it uses the deterministic mock LLM. To use OpenRouter, set
+The local launcher enables the Kafka investigation consumer and starts local
+Qdrant from `%LOCALAPPDATA%\AegisMesh\tools\qdrant` when it is not already
+healthy (override with `AEGISMESH_QDRANT_HOME` or configure a remote
+`RAG_QDRANT_URL`). It requires an explicitly configured real LLM provider and
+refuses to start with the mock provider. To use OpenRouter, set
 `LLM_PROVIDER=openrouter` and `OPENROUTER_API_KEY`; the default main model is
 `nvidia/nemotron-3-ultra-550b-a55b:free`. The explicit fallback is
 `google/gemma-4-31b-it:free` (override with `OPENROUTER_MODEL` and

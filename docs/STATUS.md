@@ -4,13 +4,18 @@ Audit date: 2026-12-08. Environment: Windows 11, no Docker. Stack run via
 `scripts/run_local.ps1` (H2 file DB in `local` profile, local Kafka 4.x,
 local Redis, local Qdrant v1.20.3 binary, Vite dev server).
 
+The audit commands and observations below are historical. Since 2026-12-09,
+the launcher starts/health-checks local Qdrant and refuses `LLM_PROVIDER=mock`;
+current live-provider runs require explicitly configured real credentials.
+
 ## How the stack was brought up (reproduction steps)
 
 Prereqs: Java 21, Maven, Python 3.12, Node 22, `redis-server` and a Kafka
 `server.properties` under `%LOCALAPPDATA%\AegisMesh` (the launcher locates
 them automatically; Kafka/Redis were already provisioned on this machine).
 
-1. Qdrant (not started by the launcher — see Bug B3):
+1. Qdrant (at audit time it was started manually; the current launcher starts
+   it when needed — see Bug B2):
 
    ```powershell
    # one-time: download https://github.com/qdrant/qdrant/releases/download/v1.20.3/qdrant-x86_64-pc-windows-msvc.zip
@@ -21,8 +26,8 @@ them automatically; Kafka/Redis were already provisioned on this machine).
 2. Start everything (LLM provider note below):
 
    ```powershell
-   $env:LLM_PROVIDER='mock'   # optional; see "LLM provider" note
-   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run_local.ps1
+   $env:LLM_PROVIDER='openrouter'
+   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run_local.ps1 -SkipProducer
    ```
 
 3. End-to-end flow (all verified live on 2026-12-08):
@@ -91,18 +96,18 @@ them automatically; Kafka/Redis were already provisioned on this machine).
 .env uses OpenRouter with `nvidia/nemotron-3-ultra-550b-a55b:free` as main and
 `google/gemma-4-31b-it:free` as explicit fallback. `openrouter/free` is never
 selected. If the main model is rate-limited or unavailable, only the configured
-Gemma fallback is attempted.
-Until a live provider quota is available, run with `$env:LLM_PROVIDER='mock'`
-(what the local audit used) or an `OPENAI_API_KEY` + `LLM_PROVIDER=openai`. With openrouter and exhausted quota,
-investigations degrade to `analysisPending=true` + OPEN status (bounded retries,
-no DLQ) — observed live.
+Gemma fallback is attempted. The 2026-12-08 audit used the mock provider for
+some checks; the current launcher rejects that mode. With the real provider,
+when both models fail, the incident remains OPEN with `analysisPending=true`
+and the bounded provider error is now persisted for the UI; the historical
+audit observed pending incidents without that diagnostic.
 
 ## Bugs found
 
 | # | Severity | Bug | Evidence |
 |---|---|---|---|
 | B1 | blocking (demo) | `scripts/demo_attack.py` defaults used TEST-NET IPs (203.0.113.10/198.51.100.20). `is_protected_target` requires `is_global`, so the documented demo ALWAYS fails at `propose_response` → ValueError → DLQ. **Fixed**: defaults changed to global IPs (45.155.204.10 → 10.0.0.20). Verified: global IP produced PENDING_APPROVAL. | ai-service.stdout.log traceback `Refusing response against protected target 198.51.100.77` |
-| B2 | high | Qdrant is not started by `run_local.ps1` and `map_mitre` has no degradation path: connection refused → whole investigation fails 4× → `incidents.created.dlq`. Any local run without Qdrant loses every investigation. Worked around by installing the official Windows qdrant binary + `rag.ingest`. | ai-service.stdout.log `ResponseHandlingException ... WinError 10061` at `map_mitre` |
+| B2 | high | Qdrant was not started by `run_local.ps1` and `map_mitre` has no degradation path: connection refused → whole investigation fails 4× → `incidents.created.dlq`. **Partially fixed 2026-12-09**: the launcher starts and health-checks the local Qdrant binary; the AI retrieval path still requires Qdrant to be available. | ai-service.stdout.log `ResponseHandlingException ... WinError 10061` at `map_mitre` |
 | B3 | medium | `run_local.ps1` `Restart-ManagedAegisAiService` only inspects the FIRST `ai-service` entry in `processes.json`; the file accumulates stale duplicate entries across runs, so the live AI service was not restarted on two consecutive runs (backend/ai token+provider drift). | processes.json had 3 ai-service/backend entries; observed "AI service already responds" while old provider still ran |
 | B4 | medium | `POST /api/approvals/{id}/decision` → backend→ai `/resume` returned **422 Unprocessable Entity** twice (14:40 UTC), decision recorded, retry advised. Could NOT be reproduced afterwards: identical-shape payloads (all `decided_at` encodings tested) return 200, and a manual `/resume` drove incident 221 to ACTIONED + report. Suspect an intermittent payload edge (possibly `decided_at` serialization); needs a captured body to confirm. | ai-service.stderr.log `POST /resume 422`; later `POST /resume 200` |
 | B5 | medium | Incident grouping race: two incidents (INC-0161 + INC-0162) created ~0.3s apart for the same srcIp burst — the second alert commit ran before the first incident's Redis open-incident key was visible. Same pattern seen for INC-0092/0093, INC-0157. | backend.stdout.log "Created incident INC-0161" / "INC-0162" 269ms apart |

@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "measured_at_utc": "2026-12-09T06:23:35.444800+00:00",
+  "machine": {
+    "captured_at_utc": "2026-12-09T06:23:35.656131+00:00",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "cpu_model": "12th Gen Intel(R) Core(TM) i5-12450H",
+    "cpu_count": 12,
+    "logical_cpu_count": 12,
+    "ram_bytes": 16831893504,
+    "ram_gib": 15.68
+  },
+  "requests_per_endpoint": 1,
+  "endpoints": {
+    "backend_health": {
+      "url": "http://127.0.0.1:8080/actuator/health",
+      "requests": 1,
+      "successful_statuses": 0,
+      "latency": {
+        "p50_ms": 2104.4875999996293,
+        "p95_ms": 2104.4875999996293,
+        "max_ms": 2104.4875999996293
+      },
+      "last": {
+        "status": null,
+        "latency_ms": 2104.4875999996293,
+        "error": "TimeoutError"
+      }
+    },
+    "ai_health": {
+      "url": "http://127.0.0.1:8000/health",
+      "requests": 1,
+      "successful_statuses": 0,
+      "latency": {
+        "p50_ms": 2005.2204000003258,
+        "p95_ms": 2005.2204000003258,
+        "max_ms": 2005.2204000003258
+      },
+      "last": {
+        "status": null,
+        "latency_ms": 2005.2204000003258,
+        "error": "URLError"
+      }
+    },
+    "ai_metrics": {
+      "url": "http://127.0.0.1:8000/metrics",
+      "requests": 1,
+      "successful_statuses": 0,
+      "latency": {
+        "p50_ms": 2014.4911000006687,
+        "p95_ms": 2014.4911000006687,
+        "max_ms": 2014.4911000006687
+      },
+      "last": {
+        "status": null,
+        "latency_ms": 2014.4911000006687,
+        "error": "URLError"
+      }
+    }
+  },
+  "note": "No recovery assumptions: unavailable endpoints report status null and errors."
+}

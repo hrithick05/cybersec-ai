@@ -16,10 +16,13 @@ import json
 import sys
 import time
 import tracemalloc
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+from phase6_measurement_utils import machine_metadata
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ai-service"))
@@ -41,6 +44,7 @@ WINDOW_METADATA = {
     "syn_flag_count": 1,
     "ack_flag_count": 1,
 }
+SYNTHETIC_SEED = 20261204
 
 
 def _synthetic_events(detector: Detector, count: int) -> list[dict[str, Any]]:
@@ -49,7 +53,7 @@ def _synthetic_events(detector: Detector, count: int) -> list[dict[str, Any]]:
         name for name in bundle.get("feature_names", [])
         if not normalize_name(name).startswith(("window", "ratio"))
     ]
-    rng = np.random.default_rng(20261204)
+    rng = np.random.default_rng(SYNTHETIC_SEED)
     events = []
     base_time = 1_577_836_800  # 2020-01-01T00:00:00Z
     for index in range(count):
@@ -133,10 +137,10 @@ def main(argv: list[str] | None = None) -> int:
     result = {
         "model_version": detector.bundle.get("model_version"),
         "artifact_verified": detector.artifact_verified,
-        "machine": {
-            "cpu_count": __import__("os").cpu_count(),
-            "platform": __import__("platform").platform(),
-        },
+        "machine": machine_metadata(),
+        "measured_at_utc": datetime.now(UTC).isoformat(),
+        "dataset": "synthetic detector flow features; no external dataset",
+        "seed": SYNTHETIC_SEED,
         "events": args.events,
         "single_event": {
             **_percentiles(single_latencies),

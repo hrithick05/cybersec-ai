@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "machine": {
+    "captured_at_utc": "2026-12-09T06:18:28.511167+00:00",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "cpu_model": "12th Gen Intel(R) Core(TM) i5-12450H",
+    "cpu_count": 12,
+    "logical_cpu_count": 12,
+    "ram_bytes": 16831893504,
+    "ram_gib": 15.68
+  },
+  "dataset": "deterministic synthetic incident and single synthetic alert; no external dataset",
+  "seed": 20261209,
+  "sample_size_requested": 50,
+  "sample_size_completed": 50,
+  "provider": "mock",
+  "configured_model": "MockProvider",
+  "measurement": "Wall-clock time for InvestigationRunner.run through analysis persistence and the approval interrupt; each incident has one synthetic alert.",
+  "investigation_latency_ms": {
+    "samples": 50,
+    "mean": 15.813538000038534,
+    "p50": 15.522149999924295,
+    "p95": 18.776145000174438,
+    "p99": 23.316651999011793
+  },
+  "per_agent_latency_ms": {
+    "investigation": {
+      "samples": 50,
+      "mean": 1.2919999999999998,
+      "p50": 1.2,
+      "p95": 1.8099999999999994,
+      "p99": 2.154999999999999
+    },
+    "response": {
+      "samples": 50,
+      "mean": 2.792,
+      "p50": 2.7,
+      "p95": 4.109999999999999,
+      "p99": 4.452999999999999
+    },
+    "risk": {
+      "samples": 50,
+      "mean": 1.504,
+      "p50": 1.35,
+      "p95": 2.2,
+      "p99": 2.554999999999999
+    },
+    "threat_intel": {
+      "samples": 50,
+      "mean": 1.4380000000000002,
+      "p50": 1.3,
+      "p95": 2.1,
+      "p99": 2.151
+    }
+  },
+  "per_agent_tokens": {
+    "investigation": {
+      "prompt_tokens": 27900,
+      "completion_tokens": 1750,
+      "calls": 50,
+      "total_tokens": 29650
+    },
+    "response": {
+      "prompt_tokens": 40150,
+      "completion_tokens": 3450,
+      "calls": 50,
+      "total_tokens": 43600
+    },
+    "risk": {
+      "prompt_tokens": 25400,
+      "completion_tokens": 1200,
+      "calls": 50,
+      "total_tokens": 26600
+    },
+    "threat_intel": {
+      "prompt_tokens": 16800,
+      "completion_tokens": 1250,
+      "calls": 50,
+      "total_tokens": 18050
+    }
+  },
+  "token_count_method": "Local cl100k_base encoding of full system+user prompt and JSON response; estimates, not provider-reported/billed usage.",
+  "failures": []
+}

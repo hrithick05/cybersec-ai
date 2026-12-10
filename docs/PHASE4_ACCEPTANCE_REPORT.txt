@@ -1,0 +1,231 @@
+AEGISMESH PHASE 4 ACCEPTANCE REPORT
+====================================
+
+Scope
+-----
+This is a read-only evidence report. No model, threshold, rules, or hybrid
+configuration was changed for this report.
+
+1. ARTIFACT AND OLD/NEW COMPARISON
+----------------------------------
+
+The 99.23% mean recall / 2.703% mean FPR result is not the same operating
+result as the earlier 62.61% mean recall / 0.217% mean FPR window-ablation
+result.
+
+                            OLD full-window ablation  NEW Protocol A result
+Seed                        20261201                  20261201
+Data/source                 TrafficLabelling          TrafficLabelling
+Cleaned cache               --                        ffe4d50c2377512cc959
+Artifact/run                f237f00d...               4b38d6b55a4e3eb1
+Metrics ID                  --                        7916c5ac2e63c71e4
+Protocol                    Leave-one-capture-day-out  Nested leave-one-capture-day-out
+Threshold selection         Per-fold saved thresholds  Inner grouped OOF scores only
+Rules/OR-hybrid in headline Not used                   Not used
+Eligible mean recall        62.6119%                  99.2311%
+Eligible mean FPR           0.2168%                   2.7032%
+
+OLD metrics were taken from results/window_ablation/summary.json.
+NEW metrics were taken from results/phase4_eval.json.
+
+The per-day OLD/NEW comparison follows. OLD thresholds come from the
+window-ablation artifacts; NEW thresholds come from the Protocol A outer-fold
+artifacts.
+
+Day       OLD recall  OLD FPR  OLD threshold/model       NEW recall  NEW FPR  NEW threshold/model
+Friday    91.7638%    0.1959%  0.3190361 / LightGBM       99.3428%   7.5735%  0.0227433 / random forest
+Thursday  69.9007%    0.4569%  0.6875613 / LightGBM       98.4206%   2.9261%  0.5907880 / random forest
+Tuesday   1.0989%     0.0757%  cached ablation threshold  99.8554%   0.0498%  0.7529826 / random forest
+Wednesday 87.6844%    0.1387%  LightGBM                   99.3056%   0.2634%  0.5829566 / random forest
+
+The 62.61% OLD value and 99.23% NEW value are not a simple threshold-only
+comparison. The NEW Protocol A result uses different per-fold models and
+different inner-fold threshold selection, with outer-day per-fold artifacts.
+Neither result uses rules-only or OR-hybrid scoring as the binary headline.
+
+Relevant evidence:
+- results/phase4_eval.json
+- models/metrics.json
+- models/versions/4b38d6b55a4e3eb1/metrics.json
+- results/window_ablation/summary.json
+- models/detector.manifest.json
+- models/detector.joblib
+
+2. OPERATING-THRESHOLD SELECTION AND LEAKAGE CONTROL
+----------------------------------------------------
+
+Fixed configuration:
+- seed = 20261201
+- max_false_positive_rate = 0.01
+- threshold_objective = worst_day_recall
+- threshold_max_group_fpr = 0.02
+
+Selection process:
+1. For each outer capture day, _load_training_sample(holdout_day=outer_day)
+   excludes every file belonging to that capture day.
+   Code: ai-service/detector/train.py:912-930.
+
+2. The inner rows use LeaveOneGroupOut by capture day. The outer day is absent
+   from inner grouped CV.
+   Code: ai-service/detector/train.py:2763-2766.
+
+3. _binary_cv() calibrates candidate scores and calls _select_threshold() using
+   only out-of-fold inner training scores and inner capture-day labels.
+   Code: ai-service/detector/train.py:2144-2154.
+
+4. _select_threshold():
+   - uses only the 1% pooled-FPR bound;
+   - computes a 2% per-inner-capture-day FPR bound;
+   - starts at the maximum feasible pooled/group threshold;
+   - reports worst-day recall and mean recall;
+   - selects the threshold satisfying the bounds.
+   Code: ai-service/detector/train.py:633-720.
+
+5. _min_feasible_threshold() derives thresholds from sorted benign OOF scores
+   only.
+   Code: ai-service/detector/train.py:617-623.
+
+6. The held-out day is loaded only after inner model/threshold selection and
+   is then scored once.
+   Code: ai-service/detector/train.py:2794-2823.
+
+7. The outer-day scores are written after fitting and before reporting:
+   ai-service/detector/train.py:2825-2838.
+
+Leakage proof:
+- models/metrics.json records outer_day_results_used_for_selection = false.
+- ai-service/detector/train.py records threshold_selection_on_outer_days = false.
+- ai-service/detector/train.py:2696 explicitly sets
+  outer_day_results_used_for_selection = false.
+- scripts/inner_oof_scores.py explicitly states that outer-day labels are never
+  used for threshold/policy selection and stores inner-Oof scores separately.
+
+The held-out labels are used only to report the final confusion matrix,
+precision, recall, FPR, macro-F1, and ROC/PR ranking metrics after the fold
+pipeline has been frozen.
+
+
+3. NEW PER-DAY METRICS
+----------------------
+
+Day       Recall     Precision  FPR        Macro-F1   Threshold       Attack / benign
+Friday    99.3428%   90.1491%   7.5735%    95.1794%   0.0227432952    288785 / 413928
+Thursday  98.4206%   14.0419%   2.9261%    61.5444%   0.5907879636    2216 / 456267
+Tuesday   99.8554%   98.4672%   0.0498%    99.5646%   0.7529826085    13832 / 431809
+Wednesday 99.3056%   99.5389%   0.2634%    99.5459%   0.5829566357    251722 / 439668
+Monday    N/A        N/A        0.0748%    99.9626%   0.4658116902    0 / 529450
+
+Means over Friday, Thursday, Tuesday, and Wednesday:
+- mean recall: 99.2311%
+- mean precision: 75.5493%
+- mean FPR: 2.7032%
+- mean macro-F1: 88.9586%
+- worst-day recall: 98.4206%
+- worst-day macro-F1: 61.5444%
+- worst-day FPR: 7.5735%
+
+Monday has zero attack support and is excluded from all attack metrics.
+
+PER-FAMILY RESULTS
+
+Friday:
+- DoS/DDoS: seen in training fold; family recall 25.5411%
+- Botnet: unseen; 1956 attack rows
+- Recon: unseen; 158804 attack rows
+- 160760 Friday unseen-family attacks; 158862 detected by stage 1;
+  158862 routed to UNKNOWN_ANOMALY (98.8194% of all unseen attacks)
+
+Thursday:
+- Infiltration: unseen; 36 attack rows
+- WebAttack: unseen; 2180 attack rows
+- 2216 Thursday unseen-family attacks; 2181 detected by stage 1;
+  2181 routed to UNKNOWN_ANOMALY (98.4206%)
+
+Tuesday:
+- BruteForce: unseen; 13832 attack rows
+- 13832 Tuesday unseen-family attacks; 13812 detected by stage 1;
+  13271 routed to UNKNOWN_ANOMALY (95.9442%)
+
+Wednesday:
+- DoS/DDoS: seen in training fold; family recall 73.5999%
+- Heartbleed: unseen; 11 attack rows
+- 11 Wednesday unseen-family attacks; 4 detected by stage 1;
+  4 routed to UNKNOWN_ANOMALY (36.3636%)
+
+Family recall is reported only for families represented in the outer training
+fold. Unseen families are reported through UNKNOWN_ANOMALY routing rather than
+ordinary known-family classification recall.
+
+
+4. THRESHOLD SWEEP AND OPERATING-POINT TRADE-OFF
+------------------------------------------------
+
+The report's marked point is the threshold selected by inner grouped OOF
+scores for each outer fold. It is not an outer-day ROC oracle threshold.
+
+Day       Reported threshold  Reported recall  Reported FPR  1% outer-score recall  5% outer-score recall
+Friday    0.0227432952        99.3428%         7.5735%       46.0013%               91.8417%
+Thursday  0.5907879636        98.4206%         2.9261%       98.3755%               96.0289%
+Tuesday   0.7529826085        99.8554%         0.0498%       100.0000%              99.2110%
+Wednesday 0.5829566357        99.3056%         0.2634%       99.7334%               98.6302%
+
+Notes:
+- The 1% values are cached outer-score descriptive ROC points.
+- The 5% values are descriptive outer-score ranking points, not deployment
+  thresholds selected from held-out labels.
+- Friday reaches 91.8417% recall at the 5%-FPR descriptive point but only
+  46.0013% recall at 1% FPR.
+- Thursday remains above 98% recall at both 1% and 5%.
+- Tuesday and Wednesday ranking quality is strong, but their inner-selected
+  per-fold thresholds differ substantially.
+
+Why the report uses its inner-selected point:
+- It is produced only from inner grouped OOF scores.
+- It uses a fixed 1% pooled-FPR target and 2% per-inner-day group-FPR cap.
+- It optimizes worst/mean inner-day recall under those constraints.
+- No outer-day label or score is used to choose it.
+
+Relevant scripts:
+- scripts/threshold_policies.py
+- scripts/threshold_sweep.py
+- scripts/inner_oof_scores.py
+- ai-service/detector/train.py
+
+
+5. FALSE ALERTS PER 100,000 BENIGN FLOWS
+-----------------------------------------
+
+Formula: false_positive_rate * 100000
+
+Day       False alerts / 100000 benign flows
+Friday    7573.5
+Thursday  2926.1
+Tuesday   49.8
+Wednesday 263.4
+Monday    74.8
+
+Unweighted eligible-day mean:
+- 2703.2 false alerts per 100000 benign flows
+
+This is an observed development-benchmark estimate, not a production
+prevalence estimate. Monday has no attack support.
+
+
+SOURCE ARTIFACTS
+----------------
+- results/phase4_eval.json
+- models/metrics.json
+- models/detector.manifest.json
+- models/versions/4b38d6b55a4e3eb1/metrics.json
+- results/window_ablation/summary.json
+- results/outer_Friday.json
+- results/outer_Thursday.json
+- results/outer_Tuesday.json
+- results/outer_Wednesday.json
+- results/outer_Monday.json
+- scripts/evaluate_detection.py
+- scripts/render_eval.py
+- ai-service/detector/train.py
+- scripts/threshold_policies.py
+- scripts/threshold_sweep.py
+- scripts/inner_oof_scores.py

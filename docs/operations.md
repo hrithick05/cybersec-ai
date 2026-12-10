@@ -73,3 +73,46 @@ Non-local/default startup validates:
 - `ANALYST_PASSWORD` >=16 characters
 
 The local profile and test configuration disable startup secret validation.
+
+## Windows local stack and Kafka storage
+
+The Windows launcher stores Kafka records under
+`%LOCALAPPDATA%\AegisMesh\kafka-data` by default, outside the repository and
+OneDrive synchronization. On the first launch after this setting is applied,
+the launcher preserves an existing configured Kafka log directory as
+`kafka-data-old-<timestamp>` beside its former location, switches
+`server.properties` to the new path, and formats an empty local Kafka store.
+The archived directory is not deleted or reused automatically.
+
+Override the location with `AEGISMESH_KAFKA_DATA_DIR` when necessary. Use a
+local NTFS path that is not synchronized or redirected; avoid repositories,
+OneDrive, network shares, and removable drives. If the launcher warns that the
+repository path contains `OneDrive`, that warning concerns repository placement;
+the broker data still defaults to local AppData.
+
+Windows Defender exclusions are not required by default. If Defender continues
+to lock Kafka partition directories on the local data path, coordinate with
+the machine administrator and consider a narrowly scoped exclusion for the
+Kafka data directory only. Do not exclude the whole repository, OneDrive, or
+user profile. OneDrive exclusions are not needed for the default Kafka data
+path; keep Kafka data outside OneDrive rather than excluding the repository
+from synchronization.
+
+An explicitly labelled deterministic demo can be started with
+`.\scripts\run_local.ps1 -MockProvider`. The UI displays
+**MOCK PROVIDER – demo mode**; these results are not live LLM analysis. Omit
+`-MockProvider` to use the real provider selected in `.env`.
+
+## Bulk investigation retry budget (dev override)
+
+`POST /api/incidents/{id}/analysis/retry` and
+`POST /api/incidents/analysis/retry-pending` are rate-limited to 5 incidents
+per UTC day plus a 15-minute batch cooldown, tracked in Redis
+(`aegismesh:bulk-retry:*`). Do not delete those keys by hand.
+
+For local development only, set `AEGISMESH_DEV_BULK_RETRY_UNLIMITED=true`
+before starting the backend under the `local` or `dev` Spring profile (the
+launcher already sets `SPRING_PROFILES_ACTIVE=local`). The flag bypasses both
+the daily cap and the cooldown so large backlogs can be drained in one run.
+The flag is ignored under every other profile, so production keeps the
+budget unconditionally.

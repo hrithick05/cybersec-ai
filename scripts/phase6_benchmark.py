@@ -7,12 +7,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import statistics
 import time
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
+
+from phase6_measurement_utils import machine_metadata
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,7 +32,11 @@ def probe(url: str, timeout: float) -> dict:
     except urllib.error.HTTPError as exc:
         return {"status": exc.code, "latency_ms": (time.perf_counter() - started) * 1000}
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        return {"status": None, "latency_ms": None, "error": type(exc).__name__}
+        return {
+            "status": None,
+            "latency_ms": (time.perf_counter() - started) * 1000,
+            "error": type(exc).__name__,
+        }
 
 
 def percentiles(values: list[float]) -> dict:
@@ -83,10 +88,7 @@ def main() -> int:
     result = {
         "schema_version": 1,
         "measured_at_utc": datetime.now(UTC).isoformat(),
-        "machine": {
-            "platform": __import__("platform").platform(),
-            "cpu_count": __import__("os").cpu_count(),
-        },
+        "machine": machine_metadata(),
         "requests_per_endpoint": args.requests,
         "endpoints": observations,
         "note": "No recovery assumptions: unavailable endpoints report status null and errors.",
