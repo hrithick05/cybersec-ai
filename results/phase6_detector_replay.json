@@ -1,0 +1,287 @@
+{
+  "csv": "data\\TrafficLabelling\\Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv",
+  "model_version": "4b38d6b55a4e3eb1",
+  "binary_threshold": 0.5070710521897297,
+  "operating_point": {
+    "name": "high_precision",
+    "threshold": 0.5070710521897297,
+    "target_fpr": 0.01,
+    "oof_recall": 0.9211861075735421,
+    "oof_precision": 0.9900304493732701,
+    "oof_false_positive_rate": 0.0059,
+    "oof_support": {
+      "benign": 500000,
+      "attack": 318015
+    }
+  },
+  "events": 286467,
+  "batch_size": 64,
+  "elapsed_seconds": 5467.4,
+  "events_per_second": 52.4,
+  "consumer_stats": {
+    "processed": 286467,
+    "alerts": 159551,
+    "benign": 126880,
+    "malformed": 0,
+    "errors": 0,
+    "skipped": 36
+  },
+  "alerts_published": 159551,
+  "full_file": {
+    "overall": {
+      "precision": 0.9961078275911778,
+      "recall": 1.0,
+      "fpr": 0.004869175219740154,
+      "tp": 158930,
+      "fp": 621,
+      "fn": 0,
+      "tn": 126916
+    },
+    "per_label": {
+      "PORTSCAN": {
+        "support": 158930,
+        "recall": 1.0
+      }
+    },
+    "score_summary": {
+      "attack_prob_p50": 0.9999955397416666,
+      "benign_prob_p50": 0.002996983616423994,
+      "benign_prob_p99": 0.007010717047653762
+    }
+  },
+  "after_warmup": {
+    "overall": {
+      "precision": 0.9964574137239165,
+      "recall": 1.0,
+      "fpr": 0.004610588849719284,
+      "tp": 158923,
+      "fp": 565,
+      "fn": 0,
+      "tn": 121979
+    },
+    "per_label": {
+      "PORTSCAN": {
+        "support": 158923,
+        "recall": 1.0
+      }
+    },
+    "score_summary": {
+      "attack_prob_p50": 0.9999955397416666,
+      "benign_prob_p50": 0.002996983616423994,
+      "benign_prob_p99": 0.0066386147373477455
+    }
+  },
+  "tenant_benign_threshold_options": [
+    {
+      "calibration": "capture-specific benign half (even capture rows)",
+      "evaluation_split": "odd-row benign holdout plus all attack rows; single capture, not a production tenant baseline",
+      "target_fpr": 0.001,
+      "threshold": 0.9998937578894963,
+      "calibration_benign_support": 63750,
+      "evaluation_support": {
+        "benign": 63767,
+        "attack": 158930
+      },
+      "calibration_fpr": 0.00017254901960784313,
+      "evaluation_metrics": {
+        "overall": {
+          "precision": 0.9999181128153444,
+          "recall": 0.9988170892845907,
+          "fpr": 0.00020386720403970705,
+          "tp": 158742,
+          "fp": 13,
+          "fn": 188,
+          "tn": 63754
+        },
+        "per_label": {
+          "PORTSCAN": {
+            "support": 158930,
+            "recall": 0.9988170892845907
+          }
+        },
+        "score_summary": {
+          "attack_prob_p50": 0.9999955397416666,
+          "benign_prob_p50": 0.002996983616423994,
+          "benign_prob_p99": 0.007006871972356195
+        }
+      }
+    },
+    {
+      "calibration": "capture-specific benign half (even capture rows)",
+      "evaluation_split": "odd-row benign holdout plus all attack rows; single capture, not a production tenant baseline",
+      "target_fpr": 0.01,
+      "threshold": 0.007011954143618219,
+      "calibration_benign_support": 63750,
+      "evaluation_support": {
+        "benign": 63767,
+        "attack": 158930
+      },
+      "calibration_fpr": 0.009992156862745098,
+      "evaluation_metrics": {
+        "overall": {
+          "precision": 0.9960266726830613,
+          "recall": 1.0,
+          "fpr": 0.009942446720090328,
+          "tp": 158930,
+          "fp": 634,
+          "fn": 0,
+          "tn": 63133
+        },
+        "per_label": {
+          "PORTSCAN": {
+            "support": 158930,
+            "recall": 1.0
+          }
+        },
+        "score_summary": {
+          "attack_prob_p50": 0.9999955397416666,
+          "benign_prob_p50": 0.002996983616423994,
+          "benign_prob_p99": 0.007006871972356195
+        }
+      }
+    },
+    {
+      "calibration": "capture-specific benign half (even capture rows)",
+      "evaluation_split": "odd-row benign holdout plus all attack rows; single capture, not a production tenant baseline",
+      "target_fpr": 0.05,
+      "threshold": 0.003244582944032609,
+      "calibration_benign_support": 63750,
+      "evaluation_support": {
+        "benign": 63767,
+        "attack": 158930
+      },
+      "calibration_fpr": 0.047890196078431375,
+      "evaluation_metrics": {
+        "overall": {
+          "precision": 0.9811220584240808,
+          "recall": 1.0,
+          "fpr": 0.04795583922718648,
+          "tp": 158930,
+          "fp": 3058,
+          "fn": 0,
+          "tn": 60709
+        },
+        "per_label": {
+          "PORTSCAN": {
+            "support": 158930,
+            "recall": 1.0
+          }
+        },
+        "score_summary": {
+          "attack_prob_p50": 0.9999955397416666,
+          "benign_prob_p50": 0.002996983616423994,
+          "benign_prob_p99": 0.007006871972356195
+        }
+      }
+    }
+  ],
+  "threshold_options_on_full_capture": [
+    {
+      "basis": "deployed high_precision",
+      "threshold": 0.5070710521897297,
+      "metrics": {
+        "overall": {
+          "precision": 0.9961078275911778,
+          "recall": 1.0,
+          "fpr": 0.004869175219740154,
+          "tp": 158930,
+          "fp": 621,
+          "fn": 0,
+          "tn": 126916
+        },
+        "per_label": {
+          "PORTSCAN": {
+            "support": 158930,
+            "recall": 1.0
+          }
+        },
+        "score_summary": {
+          "attack_prob_p50": 0.9999955397416666,
+          "benign_prob_p50": 0.002996983616423994,
+          "benign_prob_p99": 0.007010717047653762
+        }
+      }
+    },
+    {
+      "basis": "capture benign calibration target FPR 0.1%",
+      "threshold": 0.9998937578894963,
+      "metrics": {
+        "overall": {
+          "precision": 0.9998488341332528,
+          "recall": 0.9988170892845907,
+          "fpr": 0.00018818068482087552,
+          "tp": 158742,
+          "fp": 24,
+          "fn": 188,
+          "tn": 127513
+        },
+        "per_label": {
+          "PORTSCAN": {
+            "support": 158930,
+            "recall": 0.9988170892845907
+          }
+        },
+        "score_summary": {
+          "attack_prob_p50": 0.9999955397416666,
+          "benign_prob_p50": 0.002996983616423994,
+          "benign_prob_p99": 0.007010717047653762
+        }
+      }
+    },
+    {
+      "basis": "capture benign calibration target FPR 1.0%",
+      "threshold": 0.007011954143618219,
+      "metrics": {
+        "overall": {
+          "precision": 0.992066216815126,
+          "recall": 1.0,
+          "fpr": 0.009965735433638866,
+          "tp": 158930,
+          "fp": 1271,
+          "fn": 0,
+          "tn": 126266
+        },
+        "per_label": {
+          "PORTSCAN": {
+            "support": 158930,
+            "recall": 1.0
+          }
+        },
+        "score_summary": {
+          "attack_prob_p50": 0.9999955397416666,
+          "benign_prob_p50": 0.002996983616423994,
+          "benign_prob_p99": 0.007010717047653762
+        }
+      }
+    },
+    {
+      "basis": "capture benign calibration target FPR 5.0%",
+      "threshold": 0.003244582944032609,
+      "metrics": {
+        "overall": {
+          "precision": 0.9629728370526112,
+          "recall": 1.0,
+          "fpr": 0.047915506872515425,
+          "tp": 158930,
+          "fp": 6111,
+          "fn": 0,
+          "tn": 121426
+        },
+        "per_label": {
+          "PORTSCAN": {
+            "support": 158930,
+            "recall": 1.0
+          }
+        },
+        "score_summary": {
+          "attack_prob_p50": 0.9999955397416666,
+          "benign_prob_p50": 0.002996983616423994,
+          "benign_prob_p99": 0.007010717047653762
+        }
+      }
+    }
+  ],
+  "warmup_events": 5000,
+  "consumer_threshold_override": null,
+  "effective_deployed_threshold": 0.5070710521897297
+}

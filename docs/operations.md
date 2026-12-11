@@ -90,13 +90,21 @@ OneDrive, network shares, and removable drives. If the launcher warns that the
 repository path contains `OneDrive`, that warning concerns repository placement;
 the broker data still defaults to local AppData.
 
-Windows Defender exclusions are not required by default. If Defender continues
-to lock Kafka partition directories on the local data path, coordinate with
-the machine administrator and consider a narrowly scoped exclusion for the
-Kafka data directory only. Do not exclude the whole repository, OneDrive, or
-user profile. OneDrive exclusions are not needed for the default Kafka data
-path; keep Kafka data outside OneDrive rather than excluding the repository
-from synchronization.
+Windows Defender exclusions are **recommended** for the Kafka data
+directory. Phase 6 observed the broker crash with
+`AccessDeniedException` while renaming a partition directory during topic
+deletion — even with `kafka-data` under `%LOCALAPPDATA%` (outside OneDrive) —
+consistent with real-time protection or the search indexer briefly locking
+the directory. To add a narrowly scoped exclusion (administrator prompt):
+
+```powershell
+Add-MpPreference -ExclusionPath "$env:LOCALAPPDATA\AegisMesh\kafka-data"
+```
+
+Do not exclude the whole repository, OneDrive, or user profile. OneDrive
+exclusions are not needed for the default Kafka data path; keep Kafka data
+outside OneDrive rather than excluding the repository from synchronization.
+If `AEGISMESH_KAFKA_DATA_DIR` points elsewhere, exclude that path instead.
 
 An explicitly labelled deterministic demo can be started with
 `.\scripts\run_local.ps1 -MockProvider`. The UI displays

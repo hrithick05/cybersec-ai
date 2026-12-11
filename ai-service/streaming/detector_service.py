@@ -46,6 +46,10 @@ DEFAULT_BOOTSTRAP = "localhost:9092"
 DEFAULT_GROUP_ID = "aegismesh-detector"
 
 
+class _RecordHandlingError(RuntimeError):
+    """A partition record failed and must be retried from its last commit."""
+
+
 class DetectionConsumer:
     """Consumes flow events, scores them, and publishes detection alerts.
 
@@ -66,6 +70,7 @@ class DetectionConsumer:
         auto_offset_reset: str = "earliest",
         detection_threshold: float | None = None,
         stats_interval_seconds: float = 10.0,
+        batch_size: int = 32,
         stop_event: threading.Event | None = None,
         eval_log_path: Path | None = None,
         reconnect_backoff_seconds: float = 5.0,
@@ -76,6 +81,8 @@ class DetectionConsumer:
             raise ValueError("detection_threshold must be within [0, 1]")
         if stats_interval_seconds <= 0:
             raise ValueError("stats_interval_seconds must be positive")
+        if batch_size < 1:
+            raise ValueError("batch_size must be positive")
         if reconnect_backoff_seconds < 0:
             raise ValueError("reconnect_backoff_seconds must be non-negative")
         self.detector = detector
@@ -87,6 +94,7 @@ class DetectionConsumer:
         self.auto_offset_reset = auto_offset_reset
         self.detection_threshold = detection_threshold
         self.stats_interval_seconds = float(stats_interval_seconds)
+        self.batch_size = int(batch_size)
         self._stop_event = stop_event or threading.Event()
         self._stats = {
             "processed": 0,
@@ -180,13 +188,18 @@ class DetectionConsumer:
 
     def handle_value(self, value: bytes | str) -> dict[str, Any]:
         """Process one raw Kafka message value. Never raises on bad input."""
+        return self.handle_values([value])[0]
+
+    def _decode_value(
+        self, value: bytes | str
+    ) -> tuple[NetworkEvent | None, dict[str, Any] | None]:
         try:
             payload = json.loads(value)
         except (json.JSONDecodeError, UnicodeDecodeError, TypeError) as exc:
             self._stats["malformed"] += 1
             logger.warning("Malformed JSON message skipped: %s", exc)
             self._log_eval(None, "malformed", None, time.perf_counter())
-            return {"status": "malformed", "reason": "invalid_json"}
+            return None, {"status": "malformed", "reason": "invalid_json"}
 
         try:
             event = NetworkEvent.model_validate(payload)
@@ -199,21 +212,94 @@ class DetectionConsumer:
                 else None
             )
             self._log_eval(event_id, "malformed", None, time.perf_counter())
-            return {"status": "malformed", "reason": "schema_validation"}
+            return None, {
+                "status": "malformed",
+                "reason": "schema_validation",
+            }
+        return event, None
 
-        detector_input = event_to_detector_input(event)
-        started = time.perf_counter()
-        try:
-            result = self.detector.predict(detector_input)
-        except Exception as exc:
-            self._stats["errors"] += 1
-            logger.exception("Detector failed on event %s", event.event_id)
-            self._log_eval(
-                event.event_id, "error", None, started
-            )
-            return {"status": "error", "event_id": event.event_id,
-                    "reason": str(exc)}
+    def handle_values(self, values: list[bytes | str]) -> list[dict[str, Any]]:
+        """Handle an ordered group, batching model inference only."""
+        if not values:
+            return []
 
+        outcomes: list[dict[str, Any] | None] = [None] * len(values)
+        decoded: list[tuple[int, NetworkEvent, float]] = []
+        for index, value in enumerate(values):
+            event, outcome = self._decode_value(value)
+            if outcome is not None:
+                outcomes[index] = outcome
+            elif event is not None:
+                decoded.append((index, event, time.perf_counter()))
+
+        if not decoded:
+            return [
+                outcome or {"status": "error", "reason": "missing_outcome"}
+                for outcome in outcomes
+            ]
+
+        detector_inputs = [
+            event_to_detector_input(event) for _, event, _ in decoded
+        ]
+        predict_batch = getattr(self.detector, "predict_batch", None)
+        prediction_errors: list[str | None] = [None] * len(decoded)
+        if callable(predict_batch):
+            try:
+                results = predict_batch(detector_inputs)
+                if len(results) != len(decoded):
+                    raise RuntimeError(
+                        "Detector returned a different number of batch results"
+                    )
+            except Exception as exc:
+                logger.exception("Detector batch failed")
+                results = [None] * len(decoded)
+                prediction_errors = [str(exc)] * len(decoded)
+        else:
+            results = []
+            for position, detector_input in enumerate(detector_inputs):
+                try:
+                    results.append(self.detector.predict(detector_input))
+                except Exception as exc:
+                    logger.exception("Detector failed during ordered batch")
+                    results.append(None)
+                    prediction_errors[position] = str(exc)
+
+        failed = False
+        for position, ((index, event, started), result) in enumerate(
+            zip(decoded, results)
+        ):
+            if failed:
+                outcomes[index] = {
+                    "status": "blocked",
+                    "event_id": event.event_id,
+                    "reason": "earlier_event_failed",
+                }
+                self._log_eval(event.event_id, "blocked", None, started)
+                continue
+            if not isinstance(result, dict):
+                self._stats["errors"] += 1
+                self._log_eval(event.event_id, "error", None, started)
+                outcomes[index] = {
+                    "status": "error",
+                    "event_id": event.event_id,
+                    "reason": (
+                        prediction_errors[position] or "detector_failed"
+                    ),
+                }
+                failed = True
+                continue
+            outcome = self._handle_result(event, result, started)
+            outcomes[index] = outcome
+            failed = outcome["status"] == "error"
+
+        return [
+            outcome or {"status": "error", "reason": "missing_outcome"}
+            for outcome in outcomes
+        ]
+
+    def _handle_result(
+        self, event: NetworkEvent, result: dict[str, Any], started: float
+    ) -> dict[str, Any]:
         self._stats["processed"] += 1
         if not result.get("available"):
             self._stats["skipped"] += 1
@@ -259,7 +345,17 @@ class DetectionConsumer:
             ),
             model_version=result.get("model_version"),
         )
-        self._publish_alert(alert)
+        try:
+            self._publish_alert(alert)
+        except Exception as exc:
+            self._stats["errors"] += 1
+            logger.exception("Alert publish failed for event %s", event.event_id)
+            self._log_eval(event.event_id, "error", result, started)
+            return {
+                "status": "error",
+                "event_id": event.event_id,
+                "reason": str(exc),
+            }
         self._stats["alerts"] += 1
         self._log_eval(event.event_id, "alert", result, started)
         logger.info(
@@ -290,11 +386,13 @@ class DetectionConsumer:
     def _publish_alert(self, alert: DetectionAlert) -> None:
         if self.alert_producer is None:
             raise RuntimeError("No alert producer configured")
-        self.alert_producer.send(
+        future = self.alert_producer.send(
             self.alert_topic,
             key=alert.src_ip.encode("utf-8"),
             value=alert.model_dump_json().encode("utf-8"),
         )
+        if future is not None and hasattr(future, "get"):
+            future.get(timeout=30)
 
     # -- broker loop ---------------------------------------------------------
 
@@ -317,25 +415,42 @@ class DetectionConsumer:
         return kafka_producer_client(self.bootstrap)
 
     def _consume_records(self, consumer: Any) -> None:
-        """Poll and process records until stopped or the iterator ends.
-
-        Commits after each record. Broker/selector errors propagate so the
-        owned-consumer loop in :meth:`run` can reconnect.
-        """
+        """Process ordered partition batches and commit contiguous prefixes."""
         self._set_state("polling")
-        for record in consumer:
-            if self.stop_requested:
-                break
-            try:
-                self.handle_value(record.value)
-            except Exception:
-                self._stats["errors"] += 1
-                logger.exception("Unhandled error on Kafka record")
-            try:
-                consumer.commit()
-            except Exception:
-                logger.exception("Offset commit failed; will retry")
-            self._maybe_log_stats()
+        while not self.stop_requested:
+            polled = consumer.poll(
+                timeout_ms=1000, max_records=self.batch_size
+            )
+            if not polled:
+                self._maybe_log_stats()
+                continue
+            for topic_partition, records in polled.items():
+                for start in range(0, len(records), self.batch_size):
+                    batch = records[start:start + self.batch_size]
+                    outcomes = self.handle_values(
+                        [record.value for record in batch]
+                    )
+                    commit_offset = None
+                    failed_record = None
+                    for record, outcome in zip(batch, outcomes):
+                        if outcome.get("status") in {"error", "blocked"}:
+                            failed_record = record
+                            break
+                        commit_offset = record.offset + 1
+                    if commit_offset is not None:
+                        from kafka.structs import OffsetAndMetadata
+
+                        consumer.commit(offsets={
+                            topic_partition: OffsetAndMetadata(
+                                commit_offset, ""
+                            )
+                        })
+                    self._maybe_log_stats()
+                    if failed_record is not None:
+                        raise _RecordHandlingError(
+                            f"Partition {topic_partition} failed at offset "
+                            f"{failed_record.offset}; retrying from last commit"
+                        )
 
     def run(self, consumer: Any | None = None) -> dict[str, int]:
         """Consume until stopped, reconnecting on broker/selector failures.
@@ -455,6 +570,10 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional override: alert when attack_probability >= value",
     )
+    parser.add_argument(
+        "--batch-size", type=int, default=32,
+        help="Maximum records per ordered inference batch",
+    )
     parser.add_argument("--shadow-mode", action="store_true",
                         help="Score and log alerts without raising incidents")
     parser.add_argument("--dlq", type=Path, default=None,
@@ -485,6 +604,7 @@ def main(argv: list[str] | None = None) -> int:
         group_id=args.group_id,
         auto_offset_reset=args.auto_offset_reset,
         detection_threshold=args.threshold,
+        batch_size=args.batch_size,
         eval_log_path=args.eval_log,
         reconnect_backoff_seconds=float(os.environ.get(
             "DETECTOR_RECONNECT_BACKOFF_SECONDS", "5")),

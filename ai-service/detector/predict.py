@@ -159,7 +159,12 @@ class Detector:
             }
 
         try:
-            return self._predict_validated(event, validation.features, base)
+            early, pending = self._prepare_validated(
+                event, validation.features, base
+            )
+            if early is not None:
+                return early
+            return self._score_pending_batch([pending])[0]
         except Exception as exc:
             logger.exception(
                 "Inference failed correlation_id=%s", correlation_id
@@ -170,8 +175,120 @@ class Detector:
             return self._rules_only(event, base, "inference_error", exc)
 
     def predict_batch(self, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Sequential batch predict; the window store is stateful and ordered."""
-        return [self.predict(event) for event in events]
+        """Micro-batched predict: ordered per-event prep, batched inference.
+
+        Phase A (sequential, per event): schema validation, past-only window
+        observation and feature-row construction — all stateful work stays in
+        input order, preserving per-source ordering. Phase B batches the pure
+        model math (preprocessor transform, binary/family/isolation scoring,
+        calibration) across all prepared rows at once. Events that fail
+        validation or feature assembly get the same early results ``predict``
+        would return; a batch-scoring failure degrades each pending row
+        individually through the rules-only path rather than failing the
+        batch.
+        """
+        if not events:
+            return []
+        if self.bundle is None:
+            # Degraded/rules-only serving: no model math to batch.
+            return [self.predict(event) for event in events]
+
+        bundle = self.bundle
+        input_names = [
+            name for name in bundle.get("feature_names", [])
+            if not (
+                normalize_name(name).startswith(("window", "ratio"))
+                or normalize_name(name) in _DEST_WINDOW_KEYS
+            )
+        ]
+        results: list[dict[str, Any] | None] = [None] * len(events)
+        pendings: list[tuple[int, dict[str, Any]]] = []
+
+        for index, event in enumerate(events):
+            correlation_id = str(
+                event.get("correlation_id") or uuid.uuid4()
+            ) if isinstance(event, dict) else str(uuid.uuid4())
+            base = {
+                "available": False,
+                "correlation_id": correlation_id,
+                "model_version": bundle.get("model_version"),
+                "artifact_verified": self.artifact_verified,
+                "degraded": self.degraded,
+            }
+            try:
+                if not isinstance(event, dict):
+                    results[index] = {**base, "reason": "event_not_a_mapping"}
+                    continue
+                validation = validate_flow_event(event, feature_names=input_names)
+                if not validation.ok:
+                    if validation.poison and self.dlq is not None:
+                        try:
+                            self.dlq.publish({
+                                "correlation_id": correlation_id,
+                                "reason": "; ".join(validation.errors),
+                                "event": event,
+                            })
+                        except Exception:
+                            logger.exception("DLQ publish failed")
+                    logger.warning(
+                        "Skipped malformed event correlation_id=%s errors=%s",
+                        correlation_id, validation.errors,
+                    )
+                    results[index] = {
+                        **base,
+                        "reason": "malformed_event",
+                        "errors": validation.errors,
+                        "poison": validation.poison,
+                    }
+                    continue
+                early, pending = self._prepare_validated(
+                    event, validation.features, base
+                )
+                if early is not None:
+                    results[index] = early
+                else:
+                    pendings.append((index, pending))
+            except Exception as exc:
+                logger.exception(
+                    "Batch prepare failed correlation_id=%s", correlation_id
+                )
+                self.degraded = True
+                if self.degraded_reason is None:
+                    self.degraded_reason = f"inference_error: {exc}"
+                results[index] = self._rules_only(
+                    event if isinstance(event, dict) else {},
+                    base, "inference_error", exc,
+                )
+
+        if pendings:
+            try:
+                scored = self._score_pending_batch(
+                    [pending for _, pending in pendings]
+                )
+                for (index, _), result in zip(pendings, scored):
+                    results[index] = result
+            except Exception:
+                logger.exception("Batched inference failed; retrying per event")
+                for index, pending in pendings:
+                    try:
+                        results[index] = self._score_pending_batch(
+                            [pending]
+                        )[0]
+                    except Exception as row_exc:
+                        logger.exception(
+                            "Inference failed correlation_id=%s",
+                            pending["base"].get("correlation_id"),
+                        )
+                        self.degraded = True
+                        if self.degraded_reason is None:
+                            self.degraded_reason = (
+                                f"inference_error: {row_exc}"
+                            )
+                        results[index] = self._rules_only(
+                            pending["event"], pending["base"],
+                            "inference_error", row_exc,
+                        )
+        return results  # type: ignore[return-value]
 
     def health(self) -> dict[str, Any]:
         return {
@@ -393,12 +510,12 @@ class Detector:
             })
         return result
 
-    def _predict_validated(
+    def _prepare_validated(
         self,
         event: dict[str, Any],
         validated_features: dict[str, Any],
         base: dict[str, Any],
-    ) -> dict[str, Any]:
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
         features = dict(event)
         features.update(validated_features)
         normalized = {
@@ -411,24 +528,42 @@ class Detector:
         if any(normalize_name(name) in window_names for name in feature_names):
             window = self._window_features(normalized)
             if "available" in window:
-                return {**base, **window}
+                return {**base, **window}, None
             normalized.update(window)
 
         built = self._build_row(normalized)
         if isinstance(built, dict):
-            return {**base, **built}
+            return {**base, **built}, None
         row_values, coverage = built
-        transformed = self.bundle["preprocessor"].transform(
-            np.asarray([row_values], dtype=np.float32)
+        return None, {
+            "event": event,
+            "base": base,
+            "row_values": row_values,
+            "coverage": coverage,
+        }
+
+    def _score_pending_batch(
+        self, pending: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        if not pending:
+            return []
+        bundle = self.bundle
+        if bundle is None:
+            raise RuntimeError("Cannot score without a detector bundle")
+        transformed = bundle["preprocessor"].transform(
+            np.asarray(
+                [item["row_values"] for item in pending],
+                dtype=np.float32,
+            )
         )
         selected_names = list(
             getattr(
-                self.bundle["preprocessor"],
+                bundle["preprocessor"],
                 "feature_names_",
-                self.bundle["feature_names"],
+                bundle["feature_names"],
             )
         )
-        ensemble_members = self.bundle.get("binary_models")
+        ensemble_members = bundle.get("binary_models")
         if ensemble_members:
             member_scores = []
             for member in ensemble_members:
@@ -446,120 +581,145 @@ class Detector:
                         :, member_classes.index("attack")
                     ]
                 )
-            raw_score = np.mean(member_scores, axis=0)
+            raw_scores = np.mean(member_scores, axis=0)
         else:
-            model = self.bundle["binary_model"]
-            model_kind = self.bundle["binary_model_kind"]
+            model = bundle["binary_model"]
+            model_kind = bundle["binary_model_kind"]
             model_values = model_input_for_estimator(
                 model, transformed, selected_names
             )
             if model_kind == "isolation_forest":
-                raw_score = -model.score_samples(model_values)
+                raw_scores = -model.score_samples(model_values)
             else:
                 classes = list(model.classes_)
                 if "attack" not in classes:
                     raise ValueError(f"Binary model has no attack class: {classes}")
-                raw_score = model.predict_proba(model_values)[
+                raw_scores = model.predict_proba(model_values)[
                     :, classes.index("attack")
                 ]
-        attack_probability = float(
-            self.bundle["binary_calibrator"].predict_proba(
-                raw_score.reshape(-1, 1)
-            )[0, 1]
+        raw_scores = np.asarray(raw_scores, dtype=np.float64).reshape(-1)
+        probabilities = bundle["binary_calibrator"].predict_proba(
+            raw_scores.reshape(-1, 1)
+        )[:, 1]
+        isolation_model = bundle["isolation_model"]
+        isolation_values = model_input_for_estimator(
+            isolation_model, transformed, selected_names
         )
-        if self.drift_observer is not None:
-            try:
-                self.drift_observer.observe(
-                    feature_names=selected_names,
-                    values=np.asarray(transformed[0], dtype=np.float64),
-                    score=attack_probability,
-                )
-            except Exception:
-                logger.exception("Drift observer failed")
-        points = self.bundle.get("operating_points") or {}
+        isolation_scores = -isolation_model.score_samples(isolation_values)
+        points = bundle.get("operating_points") or {}
         hp = points.get("high_precision") or {}
         hr = points.get("high_recall") or {}
         threshold = float(
-            hp.get("threshold", self.bundle["binary_threshold"])
+            hp.get("threshold", bundle["binary_threshold"])
         )
         high_recall_threshold = hr.get("threshold")
-        is_attack = attack_probability >= threshold
-        is_attack_high_recall = (
-            attack_probability >= float(high_recall_threshold)
-            if high_recall_threshold is not None else is_attack
+        attack_flags = probabilities >= threshold
+        high_recall_flags = (
+            probabilities >= float(high_recall_threshold)
+            if high_recall_threshold is not None else attack_flags
         )
-        attack_family: str | None = None
-        confidence = 1.0 - attack_probability if not is_attack else 0.0
-        isolation_score = float(
-            -self.bundle["isolation_model"].score_samples(
-                model_input_for_estimator(
-                    self.bundle["isolation_model"], transformed, selected_names
+        attack_indices = np.flatnonzero(attack_flags)
+        family_labels = np.empty(len(pending), dtype=object)
+        family_labels[:] = None
+        family_confidences = np.zeros(len(pending), dtype=np.float64)
+        if len(attack_indices):
+            labels, family_confidences_for_attacks = routing.family_confidence(
+                bundle, transformed[attack_indices]
+            )
+            family_labels[attack_indices] = labels
+            family_confidences[attack_indices] = (
+                family_confidences_for_attacks
+            )
+
+        results = []
+        for index, item in enumerate(pending):
+            attack_probability = float(probabilities[index])
+            is_attack = bool(attack_flags[index])
+            isolation_score = float(isolation_scores[index])
+            confidence = (
+                float(family_confidences[index])
+                if is_attack else 1.0 - attack_probability
+            )
+            attack_family = None
+            threat_class = "benign"
+            if is_attack:
+                family_confidence = float(family_confidences[index])
+                policy_id = (bundle.get("unknown_routing") or {}).get(
+                    "policy_id"
                 )
-            )[0]
+                if policy_id == routing.ROUTING_POLICY:
+                    is_unknown = family_confidence < float(
+                        bundle["unknown_family_confidence"]
+                    )
+                else:
+                    is_unknown = (
+                        family_confidence
+                        < float(bundle["unknown_family_confidence"])
+                        or isolation_score
+                        >= float(bundle["isolation_threshold"])
+                    )
+                attack_family = (
+                    "UNKNOWN_ANOMALY"
+                    if is_unknown else str(family_labels[index])
+                )
+                threat_class = attack_family
+            if self.drift_observer is not None:
+                try:
+                    self.drift_observer.observe(
+                        feature_names=selected_names,
+                        values=np.asarray(
+                            transformed[index], dtype=np.float64
+                        ),
+                        score=attack_probability,
+                    )
+                except Exception:
+                    logger.exception("Drift observer failed")
+            results.append({
+                **item["base"],
+                "available": True,
+                "degraded": False,
+                "serving_mode": "full_model",
+                "threat_class": threat_class,
+                "attack_family": attack_family,
+                "is_attack": is_attack,
+                "is_attack_high_recall": bool(high_recall_flags[index]),
+                "confidence": float(confidence),
+                "feature_coverage": item["coverage"],
+                "attack_probability": attack_probability,
+                "raw_score": float(raw_scores[index]),
+                "attack_threshold": threshold,
+                "high_recall_threshold": (
+                    float(high_recall_threshold)
+                    if high_recall_threshold is not None else None
+                ),
+                "operating_points": {
+                    name: {
+                        "threshold": point.get("threshold"),
+                        "oof_recall": point.get("oof_recall"),
+                        "oof_false_positive_rate": point.get(
+                            "oof_false_positive_rate"
+                        ),
+                    }
+                    for name, point in points.items()
+                    if isinstance(point, dict)
+                },
+                "isolation_score": isolation_score,
+                "isolation_diagnostic_only": True,
+            })
+        return results
+
+    def _predict_validated(
+        self,
+        event: dict[str, Any],
+        validated_features: dict[str, Any],
+        base: dict[str, Any],
+    ) -> dict[str, Any]:
+        early, pending = self._prepare_validated(
+            event, validated_features, base
         )
-        isolation_high = (
-            isolation_score >= float(self.bundle["isolation_threshold"])
-        )
-        threat_class = "benign"
-        if is_attack:
-            # Shared routing policy (detector.routing): UNKNOWN_ANOMALY when
-            # family confidence is below the LOFO-calibrated threshold. The
-            # isolation score is diagnostic only for policy
-            # lofo_family_confidence_v1; legacy bundles without the policy
-            # marker keep the historical isolation-OR rule.
-            labels, family_conf = routing.family_confidence(
-                self.bundle, transformed
-            )
-            best_confidence = float(family_conf[0])
-            confidence = best_confidence
-            policy_id = (self.bundle.get("unknown_routing") or {}).get(
-                "policy_id"
-            )
-            if policy_id == routing.ROUTING_POLICY:
-                is_unknown = best_confidence < float(
-                    self.bundle["unknown_family_confidence"]
-                )
-            else:
-                is_unknown = (
-                    best_confidence
-                    < float(self.bundle["unknown_family_confidence"])
-                    or isolation_high
-                )
-            attack_family = (
-                "UNKNOWN_ANOMALY" if is_unknown else str(labels[0])
-            )
-            threat_class = attack_family
-        result = {
-            **base,
-            "available": True,
-            "degraded": False,
-            "serving_mode": "full_model",
-            "threat_class": threat_class,
-            "attack_family": attack_family,
-            "is_attack": bool(is_attack),
-            "is_attack_high_recall": bool(is_attack_high_recall),
-            "confidence": float(confidence),
-            "feature_coverage": coverage,
-            "attack_probability": attack_probability,
-            "raw_score": float(np.asarray(raw_score).reshape(-1)[0]),
-            "attack_threshold": threshold,
-            "high_recall_threshold": (
-                float(high_recall_threshold)
-                if high_recall_threshold is not None else None
-            ),
-            "operating_points": {
-                name: {
-                    "threshold": point.get("threshold"),
-                    "oof_recall": point.get("oof_recall"),
-                    "oof_false_positive_rate": point.get("oof_false_positive_rate"),
-                }
-                for name, point in points.items()
-                if isinstance(point, dict)
-            },
-            "isolation_score": isolation_score,
-            "isolation_diagnostic_only": True,
-        }
-        return result
+        if early is not None:
+            return early
+        return self._score_pending_batch([pending])[0]
 
     @staticmethod
     def _ratio_value(key: str, features: dict[str, Any]) -> float | None:

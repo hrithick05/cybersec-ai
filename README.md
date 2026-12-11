@@ -28,9 +28,9 @@ present; existing PowerShell environment variables take precedence. The local
 Spring profile stores data in a file-based H2 database under
 `%LOCALAPPDATA%\AegisMesh\db` and applies
 Flyway migrations; the bootstrap admin and analyst users are inserted only
-when absent. The demo credentials default to `admin` / `test-secret-password`
-and `analyst` / `test-analyst-password`; set `ADMIN_PASSWORD` and
-`ANALYST_PASSWORD` before starting to override them.
+when absent. Set `ADMIN_PASSWORD` and `ANALYST_PASSWORD` in the environment
+before starting; the launcher refuses to start if either is missing and has
+no built-in password defaults.
 
 The local launcher enables the Kafka investigation consumer and starts local
 Qdrant from `%LOCALAPPDATA%\AegisMesh\tools\qdrant` when it is not already

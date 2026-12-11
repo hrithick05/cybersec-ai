@@ -148,40 +148,129 @@ additional call.
 
 ### Kafka consumer throughput and ordering
 
-The runnable measurement uses a unique temporary input topic and output topic,
-the production `streaming.detector_service.DetectionConsumer`, the actual
-Kafka consumer loop, detector, offset commits, and alert producer:
+The historical Kafka baseline is captured in
+[`results/phase6_consumer.json`](../results/phase6_consumer.json). It measured
+500 records from the first valid rows of
+`Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv`, in source-file order,
+through the production Kafka consumer, at **7.4176 records/sec** (67.407 s
+consumer processing; 7.4143 records/sec end-to-end including publish; 15
+alerts). It predates the batching change.
 
 ```powershell
 python scripts/phase6_consumer_benchmark.py --events 500 --seed 20261209 --output results/phase6_consumer.json
 ```
 
-No throughput figure was obtained: Kafka was unavailable before the consumer
-could receive a record. The first attempt exposed and fixed a benchmark-harness
-thread-affinity error; the corrected run then returned `NoBrokersAvailable`.
-The command requested 500 records from the first valid rows of
-`Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv` (seed `20261209`), but
-the broker failure happened before data was loaded or published; actual sample
-size was zero.
-The local broker process disappeared during measurement. A restart attempt
-exited before becoming ready: Kafka logged an `AccessDeniedException` while
-renaming the benchmark topic directory
-`phase6-alerts-bce533c97b56-0` to a `.stray` directory, then marked the log
-directory offline. The script requested deletion of its two temporary topics,
-but cleanup state cannot be verified after broker failure; no Kafka data files
-were manually deleted or edited. Thus the measured sample is zero and
-consumer throughput is **not available**.
+After the change, `DetectionConsumer.run` processes records in poll batches.
+Window preparation and side effects remain ordered; only model inference is
+batched. Source-IP keys preserve per-source Kafka partition order. Alert sends
+are acknowledged before their offsets are committed, and the commit advances
+only through the highest contiguous successfully handled offset per partition.
+An inference or publish failure blocks advancement past that failed record.
+Tests in `test_streaming.py` verify ordered inference/results, no commit past a
+failed record, independent contiguous commits per partition, and no commit
+when publishing fails; the targeted detector and streaming suite passed
+**50 tests**.
 
-Code inspection of `DetectionConsumer.run` shows serial processing: it calls
-`handle_value` and commits each record before moving to the next. Kafka may
-fetch multiple records in a poll, but the consumer does not process them
-concurrently. The producer keys records by source IP, preserving each source's
-partition order. Proposed (not implemented) micro-batching: poll a bounded
-batch; preserve the order of records for each source while computing its
-past-only window state; batch only the independent model-inference work; await
-alert publication; and commit only each partition's highest contiguous
-successfully handled offset. A failure must prevent committing later offsets
-for that partition.
+An apples-to-apples post-change Kafka throughput number is **not available**:
+the post-change 500-record attempt failed at Kafka API-version discovery with
+`NoBrokersAvailable` before topic creation or data loading (post-change Kafka
+sample size **0**). The local broker was absent on port 9092. The full-file
+in-process `DetectionConsumer` replay below reports its own rate, but it does
+not include Kafka poll/commit/network overhead and must not be compared as a
+measured Kafka before/after. The prior broker restart attempt failed after
+Kafka logged an `AccessDeniedException` while renaming a benchmark topic
+directory and marking its log directory offline.
+
+Benchmark runs now use unique input/output topic names and intentionally leave
+them in place. No benchmark script deletes topics; the baseline JSON above is
+historical and still records that its older harness deleted its temporary
+topics.
+
+### Deployed detector and Phase 4 reconciliation
+
+The active registry resolves to LightGBM version `4b38d6b55a4e3eb1`,
+[`models/detector.joblib`](../models/detector.joblib), SHA-256
+`afc7d573477e186169606a5c4435318ae53913e6e942063f53038d8d0a28ee76`.
+Its deployed `high_precision` operating point is threshold
+`0.5070710521897297` (target FPR 1%). The live consumer has no threshold
+override (`detection_threshold=None`), so the effective decision threshold is
+the artifact's `0.5070710521897297`, not “no threshold.”
+
+| Evidence | Model / threshold | Support (benign / attack) | Recall | FPR |
+|---|---|---:|---:|---:|
+| Deployed artifact inner day-grouped OOF | LightGBM / 0.5070710522 | 500,000 / 318,015 | 92.1186% | 0.5900% |
+| Phase 4 Friday outer nested fold | Random Forest / 0.0227432952 | 413,928 / 288,785 | 99.3428% | 7.5735% |
+
+The same deployed artifact has an offline `high_recall` option at threshold
+`0.3260734344`: inner-OOF recall **93.8415%** and FPR **4.3448%** on the
+same 500,000 benign / 318,015 attack support. This is a measured alternative,
+not applied to the serving path or full-file replay.
+
+These are different models and thresholds: Phase 4 Friday is an outer
+held-out-day result from a nested fold; the deployed model was trained on all
+five capture days (including Friday) and selects its threshold from inner OOF
+scores. The full-file replay is therefore a serving-path diagnostic, not an
+independent generalization estimate. The two results are not interchangeable
+estimates for this PortScan file.
+
+The earlier partial probe processed 3,000 events (7 attacks, 2,993 benign):
+42 alerts (7 true positives, 35 false positives), 100% recall and 1.1694% FPR.
+The separate 50-row PortScan smoke replay was **zero alerts**: all 50 rows were benign,
+so recall was undefined and FPR was 0/50. Neither sample is the full-file
+capture-order result below.
+
+The full capture-order replay used the real `DetectionConsumer.handle_values`
+path, the deployed artifact and threshold, batch size 64, and 5,000 initial
+events to warm stateful windows. It read all **286,467 source rows** in order
+in 5,467.4 seconds (**52.4 events/sec**). Consumer statistics recorded 286,467
+processed, 159,551 alerts, 126,880 benign, 36 skipped, 0 malformed, and 0
+errors. At the deployed cutoff, full-file metrics were **recall 100.000%**
+(158,930/158,930 PortScan), **FPR 0.4869%** (621/127,537 benign), and
+precision 99.6108%. After excluding the first 5,000 warmup rows, support was
+158,923 PortScan and 122,544 benign; recall remained **100.000%**, FPR was
+**0.4611%** (565/122,544), and precision was 99.6457%. This explicitly reports
+the zero-alert smoke result separately from the full-file result; the latter
+generated **159,551 alerts**, not zero.
+
+| Full Friday PortScan result | Support (benign / PortScan) | Recall | FPR | Alerts |
+|---|---:|---:|---:|---:|
+| Deployed threshold, all capture rows | 127,537 / 158,930 | 100.000% | 0.4869% | 159,551 |
+| Deployed threshold, after 5,000-row warmup | 122,544 / 158,923 | 100.000% | 0.4611% | 159,488 |
+| Phase 4 Friday outer nested fold (different Random Forest) | 413,928 / 288,785 | 99.3428% | 7.5735% | Not comparable from summary |
+
+Relative to the deployed artifact's inner-OOF result (92.1186% recall,
+0.5900% FPR; 500,000 benign / 318,015 attack), the full Friday replay is
+**7.8814 percentage points higher in recall** and **0.1031 points lower in
+FPR**. Relative to the Phase 4 Friday fold it is **0.6572 points higher in
+recall** and **7.0866 points lower in FPR**. These are not controlled
+like-for-like comparisons: Phase 4 used Random Forest at 0.0227432952, while
+deployment is LightGBM at 0.5070710522; Phase 4 trained/evaluated with an
+outer held-out day and different support, while the deployed artifact was fit
+using all five days including Friday. The 5,000-row window warmup changed FPR
+by only 0.0258 percentage points and did not change recall on this replay;
+cold-window effects therefore do not explain the large Phase 4 FPR gap.
+Thirty-six events were skipped by the consumer, while the replay's confusion
+matrix covers the full CSV labels; those counts should not be read as a
+zero-skip serving run.
+
+Measured threshold alternatives on the capture are diagnostic only. At the
+same deployed cutoff, full-file recall/FPR are 100.000% / 0.4869%. The script
+also calibrated candidate cutoffs on the even-row benign half (63,750 benign
+calibration rows), then evaluated on odd-row benign holdout (63,767 rows) and
+all 158,930 PortScan attacks. For a 0.1% calibration FPR target, threshold
+0.9998937579 yielded holdout recall 99.8817% and FPR 0.0204% (188 missed
+attacks, 13 false positives); the corresponding whole-capture diagnostic was
+99.8817% recall and 0.0188% FPR (188 misses, 24 false positives). For a 1%
+target, threshold 0.0070119541 yielded holdout recall 100% and FPR 0.9942%
+(634 false positives); the whole-capture diagnostic was 100% / 0.9966%
+(1,271 false positives). For a 5% target, threshold 0.0032445829 yielded
+holdout recall 100% and FPR 4.7956% (3,058 false positives); whole-capture
+results were 100% / 4.7916% (6,111 false positives). These splits come from
+one labeled capture, not a tenant's independently collected benign baseline;
+they are not production tenant thresholds. A real per-tenant option would
+calibrate on that tenant's representative benign traffic and validate on a
+separate holdout, with attack recall measured on an independent labeled
+attack set. No artifact or threshold was changed in this round.
 
 ### Flow-to-incident latency
 
@@ -227,26 +316,118 @@ above; one request per endpoint; no dataset or seed applies. Results:
 These are endpoint probes, not recovery or workload latency. Since each
 endpoint has one observation, p50 and p95 both equal that observation.
 
-### Recovery attempts
+### Recovery tests and observed recovery
 
-These are observed outcomes, not simulated success claims. All observations
-were on `2026-12-09` on the same machine and CPU/RAM configuration above.
-There was one Kafka restart/readiness attempt, one availability probe each for
-Qdrant and the AI service, and one five-incident provider sample; no dataset or
-seed applies to service-state probes. These measurements cover readiness,
-process/port state, and startup logs only; no intentional service stop was
-performed.
+The repository contains component tests and readiness probes, but not a
+controlled multi-service outage test. “Not measured” is intentional; a probe
+failure is not presented as a recovery result.
 
-| Component | State/attempt | Actual result |
-|---|---|---|
-| Kafka | The broker was initially listening; its process and port 9092 were later absent during the benchmark attempt (not an intentional stop test). We attempted to restore it using the existing local configuration and a 60-second readiness wait. | It exited before becoming ready. At `2026-12-09T06:05:38Z`, Kafka logged `AccessDeniedException` renaming the benchmark topic directory; at `06:06:06Z`, it marked the log directory offline. No alert consumer was running, so loss, DLQ routing, and offset recovery could not be measured. |
-| Qdrant | Port 6333 did not respond and no listener was present. | No running service was available to stop or recover; analysis/data-loss behavior is unmeasured. |
-| LLM provider | OpenRouter handled the separate five-incident synthetic sample at `2026-12-09T06:12:09Z`; the sample had no failed incidents. | A controlled provider outage/recovery was not run. An external provider cannot be stopped locally; its outage path remains unverified by this run. |
-| AI service | Port 8000 refused connections and no AI-service process was present. | There was no running service to stop/restart. `analysisPending`, DLQ, and recovery-time behavior were not observed in a live outage. |
+| Component / test | Outage duration | Events lost | Events duplicated | DLQ entries | Time to recover | In-flight investigation |
+|---|---|---|---|---|---|---|
+| Detector Kafka consumer — `test_consumer_does_not_commit_past_failed_record`, `test_consumer_does_not_commit_when_alert_publish_fails`, and `test_consumer_run_reconnects_after_broker_failure` | Not simulated in the unit tests. The earlier broker readiness attempt waited 60 s and failed. | End-to-end count not measured; tests assert the failed offset is not committed past. | Not measured; at-least-once redelivery can duplicate an acknowledged alert if its offset commit fails. | Not measured; processing/publish failures are retried, not counted as DLQ entries. | Not measured. | N/A |
+| Backend `AlertKafkaConsumer` — schema/tenant rejection tests | Not simulated. | Not measured; malformed/tenantless messages are rejected before persistence. | Not measured. | Not measured against a broker; the test only verifies poison-message exception routing. | Not measured. | N/A |
+| Investigation runner — `test_persistent_interrupt_resumes_once_and_stale_decision_is_rejected` | SQLite connection is closed and reopened by the test; outage duration not measured. | 0 checkpoint state lost in the test. | 0 repeated simulated actions: the second resume returns the first execution result. | N/A. | Not measured. | **Yes** — it resumed from its persisted SQLite approval checkpoint after reopening the connection. |
+| AI service | No controlled outage; port 8000 was unavailable in the 2026-12-09 probe. | Not measured. | Not measured. | Not measured. | Not measured. | Not measured in an outage. |
+| Qdrant | No controlled outage; port 6333 was unavailable in the 2026-12-09 probe. | Not measured. | Not measured. | N/A. | Not measured. | Not measured. |
+| LLM provider | No controlled outage; the separate OpenRouter sample completed 5/5 synthetic incidents. | Not measured. | Not measured. | N/A. | Not measured. | Not measured. |
 
-The backend itself was unresponsive at the start of the live probe. These
-preconditions prevent valid end-to-end recovery claims; the failures are left
-visible rather than replaced with test-only estimates.
+On `2026-12-09`, Kafka was initially listening but later absent during the
+benchmark. Restart/readiness failed within the 60-second wait: Kafka logged
+`AccessDeniedException` while renaming a benchmark topic directory at
+`06:05:38Z` and marked its log directory offline at `06:06:06Z`. No alert
+consumer was running, so that attempt measured no event loss, duplicates,
+DLQ routing, or offset recovery. The backend was also unresponsive during the
+live flow-to-incident probe. These outcomes remain distinct from the
+checkpoint-resume unit test above.
+
+### Detector/backend alert contract
+
+The shared contract is
+[`contracts/detection-alert.schema.json`](../contracts/detection-alert.schema.json).
+It requires `tenant_id`; the Python detector alert model enforces the same
+requirement, and the backend `DetectionAlertMessage` rejects blank tenant IDs
+before persistence. Python and Java tests both read/assert the shared contract
+and cover missing/null/blank tenant cases. CI runs the Python verification
+suite and `mvn test` from `backend`, so both sides are wired into CI. The
+targeted local Python suite passed **50 tests**; the backend test could not be
+run locally because Maven and a Maven wrapper are unavailable.
+
+### Repository hygiene
+
+Measured before any push: **1,055 tracked files**, **85 reachable commits**,
+and **227.56 MiB** of loose Git objects. The workspace walk measured **15.348
+GiB** including `.git`, ignored files, and generated data/cache files (it
+excludes `node_modules` if present). The ten largest tracked files were:
+
+| Bytes | Tracked file |
+|---:|---|
+| 103,725,209 | `models/classifier.joblib` |
+| 68,311,433 | `models/binary_detector.joblib` |
+| 55,345,102 | `results/inner_oof/inner_oof_Friday.npz` |
+| 20,036,033 | `models/versions/54efdb6a3614cc31/detector.joblib` |
+| 16,518,115 | `models/versions/4b38d6b55a4e3eb1/detector.joblib` |
+| 16,518,115 | `models/detector.joblib` |
+| 6,774,301 | `results/external_run/cic2018-testbuild/comparison.json` |
+| 5,419,620 | `results/outer_scores/outer_scores_Monday.npz` |
+| 5,017,980 | `results/outer_scores/outer_scores_Wednesday.npz` |
+| 4,299,240 | `results/window_ablation/scores/full_Monday.npz` |
+
+`.gitignore` now excludes Python/Ruff/MyPy/Hypothesis caches, tox state,
+coverage files, and generated `results/*/cache` directories. Existing tracked
+cache content was not untracked and no history was rewritten.
+
+The filename-only `detect-secrets` 1.5.0 scan covered **1,062 current
+tracked/non-ignored untracked files** and all **2,114 unique objects** reachable
+from the repository's 85 commits. It flagged **72 candidate filenames**;
+matched values were not emitted. Treat candidates as requiring review before a
+push rather than as confirmed credentials:
+
+`ai-service/agents/llm.py`, `backend/src/main/resources/application-local.yml`,
+`backend/src/main/resources/application.yml`,
+`backend/src/test/java/com/aegismesh/backend/alert/AlertRepositoryTest.java`,
+`backend/src/test/java/com/aegismesh/backend/alert/kafka/AlertKafkaConsumerTest.java`,
+`backend/src/test/java/com/aegismesh/backend/evaluation/EvaluationApiIntegrationTest.java`,
+`backend/src/test/java/com/aegismesh/backend/security/AdminUserIntegrationTest.java`,
+`backend/src/test/resources/application.yml`, `docker-compose.yml`,
+`docs/backend.md`, `docs/streaming.md`, `frontend/package-lock.json`,
+`models/detector.manifest.json`, `models/detector_config.json`,
+`models/flow_rules.manifest.json`, `models/metrics.json`,
+`models/registry.json`, `models/registry/index.json`,
+`models/versions/4b38d6b55a4e3eb1/detector.manifest.json`,
+`models/versions/4b38d6b55a4e3eb1/flow_rules.manifest.json`,
+`models/versions/4b38d6b55a4e3eb1/metrics.json`,
+`models/versions/54efdb6a3614cc31/detector.manifest.json`,
+`models/versions/54efdb6a3614cc31/flow_rules.manifest.json`,
+`results/adversarial_evasion.json`, `results/deployment_model.json`,
+`results/diagnose_Friday.json`, `results/diagnose_Monday.json`,
+`results/diagnose_Thursday.json`, `results/diagnose_Tuesday.json`,
+`results/diagnose_Wednesday.json`, `results/diagnose_a1_friday_to_wednesday.json`,
+`results/diagnose_a1_wednesday_to_friday.json`, `results/diagnose_protocol_b.json`,
+`results/diagnose_summary.json`, `results/diagnostics/cross_day_diagnostic.json`,
+`results/external_run/cic2018-testbuild/comparison.json`,
+`results/external_run/cic2018-testbuild/manifest.json`,
+`results/external_run/cic2018-testbuild/smoke/comparison.json`,
+`results/outer_Friday.json`, `results/outer_Monday.json`,
+`results/outer_Thursday.json`, `results/outer_Tuesday.json`,
+`results/outer_Wednesday.json`, `results/phase4_eval.json`,
+`results/phase6_detector_probe.json`, `results/phase6_detector_replay.json`,
+`results/phase6_detector_replay_smoke.json`, `results/serving_benchmark.json`,
+`results/smoke/cache/4aceb490b3810d408b6b/manifest.json`,
+`results/smoke/cache/81497d5bf32e862c6c57/manifest.json`,
+`results/smoke/cache/d66120b19e1abd74a276/manifest.json`,
+`results/smoke/deployment_model.json`, `results/smoke/diagnose_Friday.json`,
+`results/smoke/diagnose_Monday.json`, `results/smoke/diagnose_Thursday.json`,
+`results/smoke/diagnose_Tuesday.json`, `results/smoke/diagnose_Wednesday.json`,
+`results/smoke/diagnose_a1_friday_to_wednesday.json`,
+`results/smoke/diagnose_a1_wednesday_to_friday.json`,
+`results/smoke/diagnose_protocol_b.json`, `results/smoke/diagnose_summary.json`,
+`results/smoke/outer_Friday.json`, `results/smoke/outer_Monday.json`,
+`results/smoke/outer_Thursday.json`, `results/smoke/outer_Tuesday.json`,
+`results/smoke/outer_Wednesday.json`, `results/smoke/smoke_metrics.json`,
+`results/smoke/smoke_models/detector.manifest.json`,
+`results/smoke/smoke_models/flow_rules.manifest.json`,
+`results/window_ablation/summary.json`,
+`scripts/phase6_measurement_utils.py`, and `scripts/run_local.ps1`.
 
 ### Batch p99 interpretation and historical metadata
 

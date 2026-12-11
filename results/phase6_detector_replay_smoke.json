@@ -1,0 +1,242 @@
+{
+  "csv": "data\\TrafficLabelling\\Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv",
+  "model_version": "4b38d6b55a4e3eb1",
+  "binary_threshold": 0.5070710521897297,
+  "operating_point": {
+    "name": "high_precision",
+    "threshold": 0.5070710521897297,
+    "target_fpr": 0.01,
+    "oof_recall": 0.9211861075735421,
+    "oof_precision": 0.9900304493732701,
+    "oof_false_positive_rate": 0.0059,
+    "oof_support": {
+      "benign": 500000,
+      "attack": 318015
+    }
+  },
+  "events": 50,
+  "batch_size": 16,
+  "elapsed_seconds": 0.4,
+  "events_per_second": 116.74,
+  "consumer_stats": {
+    "processed": 50,
+    "alerts": 0,
+    "benign": 50,
+    "malformed": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "alerts_published": 0,
+  "full_file": {
+    "overall": {
+      "precision": null,
+      "recall": null,
+      "fpr": 0.0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "tn": 50
+    },
+    "per_label": {},
+    "score_summary": {
+      "attack_prob_p50": null,
+      "benign_prob_p50": 0.0030495860552415804,
+      "benign_prob_p99": 0.003898282685422494
+    }
+  },
+  "after_warmup": {
+    "overall": {
+      "precision": null,
+      "recall": null,
+      "fpr": 0.0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "tn": 40
+    },
+    "per_label": {},
+    "score_summary": {
+      "attack_prob_p50": null,
+      "benign_prob_p50": 0.0030495860552415804,
+      "benign_prob_p99": 0.003898282685422494
+    }
+  },
+  "tenant_benign_threshold_options": [
+    {
+      "calibration": "capture-specific benign half (even capture rows)",
+      "evaluation_split": "odd-row benign holdout plus all attack rows; single capture, not a production tenant baseline",
+      "target_fpr": 0.001,
+      "threshold": 0.0038982826854224942,
+      "calibration_benign_support": 25,
+      "evaluation_support": {
+        "benign": 25,
+        "attack": 0
+      },
+      "calibration_fpr": 0.0,
+      "evaluation_metrics": {
+        "overall": {
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 25
+        },
+        "per_label": {},
+        "score_summary": {
+          "attack_prob_p50": null,
+          "benign_prob_p50": 0.0030495860552415804,
+          "benign_prob_p99": 0.0030510904195539894
+        }
+      }
+    },
+    {
+      "calibration": "capture-specific benign half (even capture rows)",
+      "evaluation_split": "odd-row benign holdout plus all attack rows; single capture, not a production tenant baseline",
+      "target_fpr": 0.01,
+      "threshold": 0.0038982826854224942,
+      "calibration_benign_support": 25,
+      "evaluation_support": {
+        "benign": 25,
+        "attack": 0
+      },
+      "calibration_fpr": 0.0,
+      "evaluation_metrics": {
+        "overall": {
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 25
+        },
+        "per_label": {},
+        "score_summary": {
+          "attack_prob_p50": null,
+          "benign_prob_p50": 0.0030495860552415804,
+          "benign_prob_p99": 0.0030510904195539894
+        }
+      }
+    },
+    {
+      "calibration": "capture-specific benign half (even capture rows)",
+      "evaluation_split": "odd-row benign holdout plus all attack rows; single capture, not a production tenant baseline",
+      "target_fpr": 0.05,
+      "threshold": 0.003898282685422494,
+      "calibration_benign_support": 25,
+      "evaluation_support": {
+        "benign": 25,
+        "attack": 0
+      },
+      "calibration_fpr": 0.04,
+      "evaluation_metrics": {
+        "overall": {
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 25
+        },
+        "per_label": {},
+        "score_summary": {
+          "attack_prob_p50": null,
+          "benign_prob_p50": 0.0030495860552415804,
+          "benign_prob_p99": 0.0030510904195539894
+        }
+      }
+    }
+  ],
+  "threshold_options_on_full_capture": [
+    {
+      "basis": "deployed high_precision",
+      "threshold": 0.5070710521897297,
+      "metrics": {
+        "overall": {
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 50
+        },
+        "per_label": {},
+        "score_summary": {
+          "attack_prob_p50": null,
+          "benign_prob_p50": 0.0030495860552415804,
+          "benign_prob_p99": 0.003898282685422494
+        }
+      }
+    },
+    {
+      "basis": "capture benign calibration target FPR 0.1%",
+      "threshold": 0.0038982826854224942,
+      "metrics": {
+        "overall": {
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 50
+        },
+        "per_label": {},
+        "score_summary": {
+          "attack_prob_p50": null,
+          "benign_prob_p50": 0.0030495860552415804,
+          "benign_prob_p99": 0.003898282685422494
+        }
+      }
+    },
+    {
+      "basis": "capture benign calibration target FPR 1.0%",
+      "threshold": 0.0038982826854224942,
+      "metrics": {
+        "overall": {
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 50
+        },
+        "per_label": {},
+        "score_summary": {
+          "attack_prob_p50": null,
+          "benign_prob_p50": 0.0030495860552415804,
+          "benign_prob_p99": 0.003898282685422494
+        }
+      }
+    },
+    {
+      "basis": "capture benign calibration target FPR 5.0%",
+      "threshold": 0.003898282685422494,
+      "metrics": {
+        "overall": {
+          "precision": 0.0,
+          "recall": null,
+          "fpr": 0.02,
+          "tp": 0,
+          "fp": 1,
+          "fn": 0,
+          "tn": 49
+        },
+        "per_label": {},
+        "score_summary": {
+          "attack_prob_p50": null,
+          "benign_prob_p50": 0.0030495860552415804,
+          "benign_prob_p99": 0.003898282685422494
+        }
+      }
+    }
+  ],
+  "warmup_events": 10,
+  "consumer_threshold_override": null,
+  "effective_deployed_threshold": 0.5070710521897297
+}

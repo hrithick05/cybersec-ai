@@ -1,0 +1,75 @@
+{
+  "csv": "data\\TrafficLabelling\\Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv",
+  "model_version": "4b38d6b55a4e3eb1",
+  "binary_threshold": 0.5070710521897297,
+  "operating_point": {
+    "name": "high_precision",
+    "threshold": 0.5070710521897297,
+    "target_fpr": 0.01,
+    "oof_recall": 0.9211861075735421,
+    "oof_precision": 0.9900304493732701,
+    "oof_false_positive_rate": 0.0059,
+    "oof_support": {
+      "benign": 500000,
+      "attack": 318015
+    }
+  },
+  "events": 3000,
+  "elapsed_seconds": 45.3,
+  "events_per_second": 66.29,
+  "consumer_stats": {
+    "processed": 3000,
+    "alerts": 42,
+    "benign": 2958,
+    "malformed": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "alerts_published": 42,
+  "full_file": {
+    "overall": {
+      "precision": 0.16666666666666666,
+      "recall": 1.0,
+      "fpr": 0.011693952555963916,
+      "tp": 7,
+      "fp": 35,
+      "fn": 0,
+      "tn": 2958
+    },
+    "per_label": {
+      "PORTSCAN": {
+        "support": 7,
+        "recall": 1.0
+      }
+    },
+    "score_summary": {
+      "attack_prob_p50": 0.7074885417653898,
+      "benign_prob_p50": 0.0030495860552415804,
+      "benign_prob_p99": 0.9988897577192705
+    }
+  },
+  "after_warmup": {
+    "overall": {
+      "precision": 0.16666666666666666,
+      "recall": 1.0,
+      "fpr": 0.011693952555963916,
+      "tp": 7,
+      "fp": 35,
+      "fn": 0,
+      "tn": 2958
+    },
+    "per_label": {
+      "PORTSCAN": {
+        "support": 7,
+        "recall": 1.0
+      }
+    },
+    "score_summary": {
+      "attack_prob_p50": 0.7074885417653898,
+      "benign_prob_p50": 0.0030495860552415804,
+      "benign_prob_p99": 0.9988897577192705
+    }
+  },
+  "warmup_events": 5000,
+  "deployed_threshold_used": null
+}

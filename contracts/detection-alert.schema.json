@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aegismesh.local/contracts/detection-alert.schema.json",
+  "title": "DetectionAlert",
+  "description": "Wire contract shared by the AI detector and backend AlertKafkaConsumer.",
+  "type": "object",
+  "required": [
+    "alert_id",
+    "event_id",
+    "timestamp",
+    "src_ip",
+    "dst_ip",
+    "attack_type",
+    "confidence",
+    "tenant_id"
+  ],
+  "properties": {
+    "alert_id": {"type": "string", "minLength": 1},
+    "event_id": {"type": "string", "minLength": 1},
+    "timestamp": {"type": "string", "format": "date-time"},
+    "src_ip": {"type": "string", "minLength": 1},
+    "dst_ip": {"type": "string", "minLength": 1},
+    "attack_type": {"type": "string", "minLength": 1},
+    "confidence": {"type": "number", "minimum": 0.0, "maximum": 1.0},
+    "model_version": {"type": ["string", "null"]},
+    "tenant_id": {"type": "string", "minLength": 1}
+  },
+  "additionalProperties": true
+}

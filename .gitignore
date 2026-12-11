@@ -1,6 +1,12 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+.tox/
+.coverage
+.coverage.*
 .venv/
 venv/
 node_modules/
@@ -34,6 +40,10 @@ results/external_run/*/alerts.jsonl
 results/external_run/*/smoke/events.jsonl
 results/external_run/*/smoke/sends.jsonl
 results/external_run/*/smoke/alerts.jsonl
+
+# Generated evaluation chunks and run caches
+results/smoke/cache/
+results/*/cache/
 
 # AI-service runtime state (checkpoints, connector DLQ)
 ai-service/data/

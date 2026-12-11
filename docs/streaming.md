@@ -1,7 +1,7 @@
 # Phase 4 — Real-Time Kafka Threat Detection Pipeline
 
 Streams CICIDS2017 flow records through Kafka and scores them with the
-trained detector (`models/detector.joblib`, version `54efdb6a3614cc31`).
+trained detector (`models/detector.joblib`, version `4b38d6b55a4e3eb1`).
 Suspicious events are republished to `alerts.detected`.
 
 ## Components
@@ -17,7 +17,8 @@ The consumer reuses the existing `DetectorService` wrapper
 (`ai-service/detector_service.py`), so serving gets the same verified
 artifact loading, past-only 60-second window features, operating-point
 thresholds, unknown-family routing, DLQ and degraded-mode rules fallback
-used everywhere else. **No model retraining or schema changes were made.**
+used everywhere else. No model retraining was performed; the alert contract
+now explicitly requires `tenant_id`.
 
 ## Event contracts
 
@@ -48,9 +49,15 @@ used everywhere else. **No model retraining or schema changes were made.**
   "dst_ip": "205.174.165.73",
   "attack_type": "Botnet",
   "confidence": 0.9181,
-  "model_version": "54efdb6a3614cc31"
+  "model_version": "4b38d6b55a4e3eb1",
+  "tenant_id": "default"
 }
 ```
+
+The alert wire contract is shared in
+`contracts/detection-alert.schema.json`; `tenant_id` is required. The Python
+producer resolves a missing input tenant to the configured default tenant
+before constructing the alert.
 
 `attack_type` is the routed attack family (`DoS/DDoS`, `BruteForce`,
 `WebAttack`, `Recon`, `Botnet`, `Infiltration`, `Heartbleed`,
@@ -122,16 +129,22 @@ Monitor topics:
 ```
 
 Both services handle `SIGINT`/`SIGTERM` gracefully: the producer flushes and
-exits, the consumer closes after the in-flight record.
+exits, the consumer closes after the in-flight batch.
 
 ## Reliability notes
 
-- Messages are validated with Pydantic before scoring; malformed JSON,
-  schema violations, detector errors and unavailable results are counted,
-  logged and skipped — the consumer never crashes on a poison message.
-- Offsets are committed synchronously after every processed record
-  (at-least-once). Malformed records are committed too, so a poison pill
-  cannot stall a partition.
+- Messages are validated with Pydantic before scoring. The consumer polls
+  ordered batches (default 32); only model inference is batched, while the
+  detector's stateful window feature preparation and alert emission remain in
+  per-partition record order.
+- Offsets are synchronously committed only through each partition's highest
+  contiguous successfully handled record. Malformed records are deliberately
+  skipped and committed so poison pills cannot stall a partition. Detector or
+  alert-publish failures leave that record and later records uncommitted and
+  reconnect from the last committed offset.
+- Delivery is at-least-once: an alert acknowledged by Kafka just before an
+  offset-commit failure can be emitted again on replay. The consumer waits for
+  alert-send acknowledgement before committing.
 - Producer sends are keyed by `src_ip`, keeping each source's events on one
   partition in CSV order — required because the window features are
   past-only and reject out-of-order timestamps per source.
@@ -141,7 +154,9 @@ exits, the consumer closes after the in-flight record.
 
 ## Verification results (2026-12-04)
 
-- Unit tests: `19 passed` (`pytest ai-service/tests/test_streaming.py`).
+- Streaming tests include inference-order, contiguous-offset, detector-failure,
+  alert-publish-failure and tenant-contract cases (`pytest
+  ai-service/tests/test_streaming.py`).
 - Live run: local Kafka 4.1.1 KRaft broker; producer replayed 30,000 events
   from `Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv` in ~76 s
   (`sent: 30000, failed: 0`).

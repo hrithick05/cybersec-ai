@@ -162,6 +162,23 @@ class DetectorService:
         started = time.perf_counter()
         result = self.detector.predict(event)
         latency = time.perf_counter() - started
+        return self._finish_ingest(result, latency)
+
+    def ingest_batch(self, events: list[dict]) -> list[dict]:
+        """Score an ordered group while recording each result in service metrics."""
+        if not events:
+            return []
+        started = time.perf_counter()
+        results = self.detector.predict_batch(events)
+        per_event_latency = (time.perf_counter() - started) / len(events)
+        return [
+            self._finish_ingest(result, per_event_latency)
+            for result in results
+        ]
+
+    def _finish_ingest(
+        self, result: dict[str, Any], latency: float
+    ) -> dict[str, Any]:
         self.metrics.record(result, latency)
         correlation_id = result.get("correlation_id")
         if result.get("is_attack") or result.get("is_attack_high_recall"):
@@ -198,6 +215,9 @@ class DetectorService:
 
     def predict(self, event: dict) -> dict:
         return self.ingest(event)
+
+    def predict_batch(self, events: list[dict]) -> list[dict]:
+        return self.ingest_batch(events)
 
     def health(self) -> dict[str, Any]:
         detector_health = self.detector.health()

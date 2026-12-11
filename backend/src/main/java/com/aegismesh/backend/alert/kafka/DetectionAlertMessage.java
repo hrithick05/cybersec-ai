@@ -21,7 +21,7 @@ public record DetectionAlertMessage(
         @NotBlank String attack_type,
         double confidence,
         String model_version,
-        String tenant_id
+        @NotBlank String tenant_id
 ) {
     /** Backward-compatible constructor; defaults to the seeded tenant. */
     public DetectionAlertMessage(

@@ -16,36 +16,32 @@ from detector_service import DetectorService
 from kafka import KafkaConsumer, KafkaProducer
 from kafka.admin import KafkaAdminClient, NewTopic
 from kafka.errors import TopicAlreadyExistsError
+from phase6_measurement_utils import machine_metadata
 from streaming.detector_service import DetectionConsumer
 from streaming.producer import iter_dataset_events
 
-from phase6_measurement_utils import machine_metadata
-
 
 class TimedDetectionConsumer(DetectionConsumer):
-    def __init__(self, *args: Any, expected: int, input_producer: Any, **kwargs: Any):
+    def __init__(self, *args: Any, expected: int, **kwargs: Any):
         super().__init__(*args, **kwargs)
         self.expected = expected
-        self.input_producer = input_producer
         self.handler_started: list[float] = []
         self.handler_finished: list[float] = []
         self.results: list[dict[str, Any]] = []
+        self.batch_latencies: list[float] = []
 
-    def handle_value(self, value: bytes | str) -> dict[str, Any]:
+    def handle_values(self, values: list[bytes | str]) -> list[dict[str, Any]]:
         started = time.perf_counter()
-        result = super().handle_value(value)
+        results = super().handle_values(values)
         finished = time.perf_counter()
-        self.handler_started.append(started)
-        self.handler_finished.append(finished)
-        self.results.append(result)
-        if len(self.results) == self.expected:
+        self.batch_latencies.append(finished - started)
+        for result in results:
+            self.handler_started.append(started)
+            self.handler_finished.append(finished)
+            self.results.append(result)
+        if len(self.results) >= self.expected:
             self.request_stop()
-            self.input_producer.send(
-                self.topic,
-                key=b"phase6-stop",
-                value=b"{}",
-            ).get(timeout=10)
-        return result
+        return results
 
 
 def main() -> int:
@@ -59,12 +55,13 @@ def main() -> int:
         default="Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv",
     )
     parser.add_argument("--events", type=int, default=500)
+    parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--seed", type=int, default=20261209)
     parser.add_argument("--timeout", type=float, default=180)
     parser.add_argument("--output", type=Path, default=ROOT / "results" / "phase6_consumer.json")
     args = parser.parse_args()
-    if args.events < 2:
-        parser.error("--events must be at least two")
+    if args.events < 2 or args.batch_size < 1:
+        parser.error("--events must be at least two and --batch-size positive")
 
     run_id = uuid.uuid4().hex[:12]
     input_topic = f"phase6-bench-{run_id}"
@@ -74,7 +71,6 @@ def main() -> int:
         client_id=f"phase6-bench-{run_id}",
         request_timeout_ms=10_000,
     )
-    topics_created = False
     consumers: list[Any] = []
     detector = None
     input_producer = None
@@ -95,7 +91,6 @@ def main() -> int:
             ])
         except TopicAlreadyExistsError:
             raise RuntimeError("Randomly generated benchmark topic already exists")
-        topics_created = True
         detector = DetectorService()
         if not detector.health()["detector"].get("artifact_verified"):
             raise RuntimeError("Detector artifact failed verification")
@@ -120,7 +115,7 @@ def main() -> int:
             bootstrap=args.bootstrap,
             group_id=f"phase6-bench-{run_id}",
             expected=args.events,
-            input_producer=input_producer,
+            batch_size=args.batch_size,
         )
 
         def consume() -> None:
@@ -191,7 +186,6 @@ def main() -> int:
                 break
         if not worker_done.is_set():
             bench.request_stop()
-            input_producer.send(input_topic, key=b"phase6-stop", value=b"{}").get(timeout=10)
             worker.join(timeout=10)
             raise TimeoutError(
                 f"Consumer handled {len(bench.results)}/{args.events} records before timeout"
@@ -213,44 +207,37 @@ def main() -> int:
             "sample_size": args.events,
             "measurement": (
                 "Same streaming.DetectionConsumer.run loop as production, including Kafka poll, "
-                "schema validation, model scoring, per-record offset commit, and asynchronous "
-                "Kafka alert publication; dedicated temporary input/output topics."
+                "schema validation, ordered micro-batched model inference, contiguous per-"
+                "partition offset commits, and acknowledged Kafka alert publication; "
+                "dedicated unique input/output topics retained after the run."
             ),
             "consumer_records_per_second": args.events / handler_seconds,
             "consumer_processing_seconds": handler_seconds,
             "publish_to_consumer_complete_seconds": total_seconds,
             "publish_to_complete_records_per_second": args.events / total_seconds,
-            "per_record_handler_latency_ms": {
+            "batch_size": args.batch_size,
+            "batch_handler_latency_ms": {
                 "mean": sum(
-                    (end - start) * 1000
-                    for start, end in zip(bench.handler_started, bench.handler_finished)
-                ) / args.events,
-                "max": max(
-                    (end - start) * 1000
-                    for start, end in zip(bench.handler_started, bench.handler_finished)
-                ),
+                    latency * 1000 for latency in bench.batch_latencies
+                ) / len(bench.batch_latencies),
+                "max": max(bench.batch_latencies) * 1000,
             },
             "alerts_published": sum(row.get("status") == "alert" for row in bench.results),
             "detector_records_processed": len(bench.results),
             "record_concurrency": 1,
             "ordering": (
-                "Consumer handles one record at a time; producer keys records by source IP, "
-                "so Kafka partition order is preserved for each source."
+                "Poll records are processed in order within each partition; only model "
+                "inference is micro-batched. Producer keys records by source IP, preserving "
+                "each source's partition order."
             ),
             "topic_record_timestamps_present": all(value is not None for value in published_timestamps),
-            "temporary_topics_deleted": False,
+            "topics_retained": True,
+            "topics": [input_topic, output_topic],
         }
     finally:
         if bench is not None:
             bench.request_stop()
         if worker is not None and worker.is_alive():
-            if input_producer is not None and topics_created:
-                try:
-                    input_producer.send(input_topic, key=b"phase6-stop", value=b"{}").get(timeout=10)
-                except Exception as exc:
-                    cleanup_errors.append(
-                        f"stop signal failed: {type(exc).__name__}: {exc}"
-                    )
             worker.join(timeout=10)
         for client in (*consumers, input_producer, alert_producer):
             if client is not None:
@@ -260,15 +247,10 @@ def main() -> int:
                     cleanup_errors.append(
                         f"{type(client).__name__}.close failed: {type(exc).__name__}: {exc}"
                     )
-        if topics_created:
-            try:
-                admin.delete_topics([input_topic, output_topic], timeout_ms=10_000)
-                if result is not None:
-                    result["temporary_topics_deleted"] = True
-            except Exception as exc:
-                cleanup_errors.append(
-                    f"temporary topic deletion failed: {type(exc).__name__}: {exc}"
-                )
+        # Topics are intentionally left in place: topic deletion renames
+        # partition directories on disk and has crashed the local broker with
+        # AccessDeniedException under antivirus/indexer locks. Unique
+        # run-id names make retention harmless.
         try:
             admin.close()
         except Exception as exc:

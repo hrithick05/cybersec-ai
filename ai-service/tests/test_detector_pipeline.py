@@ -374,10 +374,19 @@ def test_detector_computes_past_window_features_from_streaming_flows(tmp_path):
 
     first = detector.predict(flow("2020-01-01 00:00:00"))
     second = detector.predict(flow("2020-01-01 00:00:10"))
+    batch_detector = Detector(model_path, verify_artifacts=False)
+    batched = batch_detector.predict_batch([
+        flow("2020-01-01 00:00:00"),
+        flow("2020-01-01 00:00:10"),
+    ])
 
     assert first["is_attack"] is False
     assert second["is_attack"] is True
     assert second["feature_coverage"] == 1.0
+    assert [result["is_attack"] for result in batched] == [False, True]
+    assert [result["attack_probability"] for result in batched] == [
+        first["attack_probability"], second["attack_probability"]
+    ]
 
 
 def test_metrics_schema_validation():

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.aegismesh.backend.alert.AlertService;
 import com.aegismesh.backend.security.PoisonKafkaMessageException;
@@ -18,6 +19,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import com.aegismesh.backend.tenant.TenantDirectory;
+import java.nio.file.Path;
+import java.util.stream.StreamSupport;
 
 @ExtendWith(MockitoExtension.class)
 class AlertKafkaConsumerTest {
@@ -25,7 +28,8 @@ class AlertKafkaConsumerTest {
     private static final String VALID = """
             {"alert_id":"a-1","event_id":"e-1","timestamp":"2026-12-04T14:43:43Z",
              "src_ip":"10.0.0.1","dst_ip":"10.0.0.2","attack_type":"DoS/DDoS",
-             "confidence":0.92,"model_version":"54efdb6a3614cc31",
+              "confidence":0.92,"model_version":"54efdb6a3614cc31",
+              "tenant_id":"default",
              "extra_field":"ignored"}
             """;
 
@@ -69,7 +73,30 @@ class AlertKafkaConsumerTest {
                 () -> consumer.onAlert("{\"alert_id\":\"\"}", "alerts.detected", 0, 7L));
         assertThrows(PoisonKafkaMessageException.class,
                 () -> consumer.onAlert("{\"event_id\":\"e\"}", "alerts.detected", 0, 8L));
+        assertThrows(PoisonKafkaMessageException.class,
+                () -> consumer.onAlert(
+                        VALID.replace("\"tenant_id\":\"default\",", ""),
+                        "alerts.detected", 0, 10L));
+        assertThrows(PoisonKafkaMessageException.class,
+                () -> consumer.onAlert(
+                        VALID.replace("\"tenant_id\":\"default\"", "\"tenant_id\":null"),
+                        "alerts.detected", 0, 11L));
         verify(alertService, never()).ingest(any());
+    }
+
+    @Test
+    void sharedDetectorContractRequiresTenantAndConsumerEnforcesIt() throws Exception {
+        var contract = new ObjectMapper().readTree(
+                Path.of("..", "contracts", "detection-alert.schema.json").toFile());
+        boolean tenantRequired = StreamSupport.stream(
+                        contract.path("required").spliterator(), false)
+                .anyMatch(field -> "tenant_id".equals(field.asText()));
+
+        assertTrue(tenantRequired);
+        assertThrows(PoisonKafkaMessageException.class,
+                () -> consumer.onAlert(
+                        VALID.replace("\"tenant_id\":\"default\"", "\"tenant_id\":\"\""),
+                        "alerts.detected", 0, 12L));
     }
 
     @Test

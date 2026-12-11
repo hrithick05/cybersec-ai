@@ -8,6 +8,7 @@ import threading
 from pathlib import Path
 
 import pytest
+from kafka.structs import TopicPartition
 from pydantic import ValidationError
 from streaming.detector_service import DetectionConsumer
 from streaming.producer import (
@@ -84,7 +85,7 @@ class FakeDetector:
 
 
 class FakeConsumer:
-    """Iterable stand-in for kafka.KafkaConsumer."""
+    """Poll-based stand-in for kafka.KafkaConsumer."""
 
     def __init__(self, values: list[bytes]) -> None:
         self._records = [
@@ -92,14 +93,23 @@ class FakeConsumer:
                            "partition": 0, "offset": i})()
             for i, value in enumerate(values)
         ]
-        self.commits = 0
+        self.commits: list[dict] = []
         self.closed = False
+        self._polled = False
+        self.on_empty = None
 
-    def __iter__(self):
-        return iter(self._records)
+    def poll(self, timeout_ms=0, max_records=None):
+        if self._polled:
+            if self.on_empty is not None:
+                self.on_empty()
+            return {}
+        self._polled = True
+        records = self._records[:max_records]
+        self._records = self._records[len(records):]
+        return {TopicPartition("t", 0): records} if records else {}
 
-    def commit(self):
-        self.commits += 1
+    def commit(self, offsets=None):
+        self.commits.append(offsets or {})
 
     def close(self):
         self.closed = True
@@ -139,9 +149,30 @@ def test_detection_alert_schema():
     alert = DetectionAlert(
         alert_id="a1", event_id="e1", timestamp="2026-01-01T00:00:00Z",
         src_ip="10.0.0.1", dst_ip="10.0.0.2", attack_type="DoS/DDoS",
-        confidence=0.87, model_version="abc",
+        confidence=0.87, model_version="abc", tenant_id="default",
     )
     assert alert.attack_type == "DoS/DDoS"
+
+
+def test_detection_alert_tenant_contract_is_required():
+    contract_path = Path(__file__).resolve().parents[2] / "contracts" / "detection-alert.schema.json"
+    contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    alert_schema = DetectionAlert.model_json_schema()
+    required = set(contract["required"])
+
+    assert "tenant_id" in required
+    assert required <= set(alert_schema["required"])
+    assert contract["properties"]["tenant_id"]["type"] == "string"
+    with pytest.raises(ValidationError):
+        DetectionAlert.model_validate({
+            "alert_id": "a1",
+            "event_id": "e1",
+            "timestamp": "2026-01-01T00:00:00Z",
+            "src_ip": "10.0.0.1",
+            "dst_ip": "10.0.0.2",
+            "attack_type": "DoS/DDoS",
+            "confidence": 0.87,
+        })
 
 
 def test_event_to_detector_input_maps_metadata_and_features():
@@ -387,11 +418,144 @@ def test_consumer_run_commits_each_record_and_closes():
         json.dumps(_valid_event_payload(event_id="evt-2")).encode(),
     ]
     fake = FakeConsumer(values)
+    fake.on_empty = consumer.request_stop
     stats = consumer.run(fake)
-    assert fake.commits == 3
+    assert len(fake.commits) == 1
+    assert fake.commits[0][TopicPartition("t", 0)].offset == 3
     assert fake.closed
     assert stats["processed"] == 2
     assert stats["malformed"] == 1
+
+
+def test_consumer_batches_inference_without_reordering_events():
+    class BatchDetector(FakeDetector):
+        def __init__(self):
+            super().__init__(_ATTACK_RESULT)
+            self.batches = []
+
+        def predict_batch(self, events):
+            self.batches.append([event["event_id"] for event in events])
+            self.seen.extend(events)
+            return [dict(self.result) for _event in events]
+
+    detector = BatchDetector()
+    alerts = FakeProducer()
+    consumer = DetectionConsumer(detector, alerts, batch_size=3)
+    values = [
+        json.dumps(_valid_event_payload(event_id=f"evt-{index}"))
+        for index in range(3)
+    ]
+
+    results = consumer.handle_values(values)
+
+    assert detector.batches == [["evt-0", "evt-1", "evt-2"]]
+    assert [event["correlation_id"] for event in detector.seen] == [
+        "evt-0", "evt-1", "evt-2"
+    ]
+    assert [result["alert"]["event_id"] for result in results] == [
+        "evt-0", "evt-1", "evt-2"
+    ]
+    assert [
+        json.loads(message["value"])["event_id"] for message in alerts.sent
+    ] == ["evt-0", "evt-1", "evt-2"]
+
+
+def test_consumer_does_not_commit_past_failed_record():
+    class FailingBatchDetector(FakeDetector):
+        def predict_batch(self, events):
+            return [
+                dict(self.result),
+                None,
+                dict(self.result),
+            ]
+
+    values = [
+        json.dumps(_valid_event_payload(event_id=f"evt-{index}")).encode()
+        for index in range(3)
+    ]
+    fake = FakeConsumer(values)
+    consumer = DetectionConsumer(
+        FailingBatchDetector(), FakeProducer(), batch_size=3
+    )
+
+    with pytest.raises(RuntimeError, match="failed at offset 1"):
+        consumer._consume_records(fake)
+
+    assert len(fake.commits) == 1
+    assert fake.commits[0][TopicPartition("t", 0)].offset == 1
+    assert consumer._stats["errors"] == 1
+
+
+def test_consumer_commits_contiguous_offsets_independently_per_partition():
+    class PartitionAwareDetector(FakeDetector):
+        def predict_batch(self, events):
+            return [
+                None if event["correlation_id"] == "p0-1"
+                else dict(self.result)
+                for event in events
+            ]
+
+    def record(partition, offset, event_id):
+        value = json.dumps(_valid_event_payload(event_id=event_id)).encode()
+        return type(
+            "Record", (), {
+                "value": value,
+                "offset": offset,
+                "partition": partition,
+            }
+        )()
+
+    class MultiPartitionConsumer:
+        def __init__(self):
+            self.commits = []
+
+        def poll(self, timeout_ms=0, max_records=None):
+            return {
+                TopicPartition("t", 1): [
+                    record(1, 0, "p1-0"),
+                    record(1, 1, "p1-1"),
+                ],
+                TopicPartition("t", 0): [
+                    record(0, 0, "p0-0"),
+                    record(0, 1, "p0-1"),
+                    record(0, 2, "p0-2"),
+                ],
+            }
+
+        def commit(self, offsets=None):
+            self.commits.append(offsets or {})
+
+    fake = MultiPartitionConsumer()
+    consumer = DetectionConsumer(
+        PartitionAwareDetector(), FakeProducer(), batch_size=3
+    )
+
+    with pytest.raises(RuntimeError, match="failed at offset 1"):
+        consumer._consume_records(fake)
+
+    assert [
+        (partition, offsets[partition].offset)
+        for offsets in fake.commits
+        for partition in offsets
+    ] == [
+        (TopicPartition("t", 1), 2),
+        (TopicPartition("t", 0), 1),
+    ]
+
+
+def test_consumer_does_not_commit_when_alert_publish_fails():
+    value = json.dumps(_valid_event_payload()).encode()
+    fake = FakeConsumer([value])
+    consumer = DetectionConsumer(
+        FakeDetector(_ATTACK_RESULT), FakeProducer(fail_times=1), batch_size=4
+    )
+
+    with pytest.raises(RuntimeError, match="failed at offset 0"):
+        consumer._consume_records(fake)
+
+    assert fake.commits == []
+    assert consumer._stats["alerts"] == 0
+    assert consumer._stats["errors"] == 1
 
 
 def test_consumer_unavailable_result_is_skipped_not_alerted():
@@ -459,8 +623,9 @@ _ATTACK_RESULT = {
 
 def test_alert_carries_tenant_id_for_backend_routing():
     consumer, alerts = _consumer(_ATTACK_RESULT)
-    outcome = consumer.handle_value(json.dumps(_valid_event_payload(
-        **{"tenant_id": "acme"})).encode())
+    outcome = consumer.handle_value(
+        json.dumps(_valid_event_payload(tenant_id="acme")).encode()
+    )
     assert outcome["status"] == "alert"
     sent = json.loads(alerts.sent[-1]["value"])
     assert sent["tenant_id"] == "acme"
