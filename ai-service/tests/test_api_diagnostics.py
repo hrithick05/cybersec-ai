@@ -57,6 +57,29 @@ def test_agent_status_reports_openrouter_quota_cooldown(monkeypatch):
     assert result["provider_retry_after_seconds"] > 0
 
 
+def test_agent_status_reports_configured_fallback_during_openrouter_cooldown(
+    monkeypatch,
+):
+    import time
+
+    monkeypatch.setenv("LLM_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-only-key")
+    monkeypatch.setenv("LLM_FALLBACK_PROVIDERS", "groq")
+    monkeypatch.setenv("LLM_FALLBACK_GROQ_API_KEY", "test-groq-key")
+    monkeypatch.setenv("LLM_FALLBACK_GROQ_MODEL", "test-model")
+    monkeypatch.delenv("LLM_FALLBACK_GROQ_BASE_URL", raising=False)
+    monkeypatch.setattr(
+        "agents.llm._openrouter_quota_blocked_until",
+        time.monotonic() + 60,
+    )
+
+    result = main.agent_status()
+
+    assert result["provider_ready"] is True
+    assert result["provider_state"] == "fallback_configured"
+    assert result["fallback_providers"] == [{"name": "groq", "configured": True}]
+
+
 def test_invalid_resume_logs_field_errors_without_logging_payload_values(
     monkeypatch,
     caplog,

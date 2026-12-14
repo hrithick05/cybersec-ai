@@ -23,14 +23,32 @@ backend or AI service outside Compose, set `BACKEND_API_URL`,
 service token on the backend. Compose's default token is for local development
 only; replace it in `.env` before exposing services.
 
-`LLM_PROVIDER` supports `mock` and `openai`. The mock provider is deterministic
-and requires no network credentials. For OpenAI-compatible chat completions,
-set `OPENAI_API_KEY`, `OPENAI_BASE_URL`, and `OPENAI_MODEL`. `LLM_TIMEOUT_SECONDS`
+`LLM_PROVIDER` supports `mock` and `openrouter`. The mock provider is
+deterministic and requires no network credentials. For OpenRouter, configure
+`OPENROUTER_API_KEY`, the main `OPENROUTER_MODEL`, and explicit fallback models
+using `OPENROUTER_FALLBACK_MODEL` plus the comma-separated
+`OPENROUTER_FALLBACK_MODELS` (up to five fallback choices total). OpenRouter's
+free-model daily quota is shared across its free models, so a daily-quota
+response stops that model pool instead of making more requests to the same
+account.
+
+To fail over beyond OpenRouter, set `LLM_FALLBACK_PROVIDERS` to an ordered,
+comma-separated list of independent OpenAI-compatible provider aliases. For
+each alias, configure `LLM_FALLBACK_<ALIAS>_API_KEY` and
+`LLM_FALLBACK_<ALIAS>_MODEL`. Built-in base URLs are provided for `gemini`,
+`groq`, and `cerebras`; custom aliases also need
+`LLM_FALLBACK_<ALIAS>_BASE_URL`. The chain tries the primary provider first,
+then the configured fallbacks after a provider failure. Independent providers
+must use their own accounts and credentials; they do not share OpenRouter's
+quota. Their free-tier availability and usage limits are controlled by each
+provider and may change.
+
+The providers use OpenAI-compatible chat completions. `LLM_TIMEOUT_SECONDS`
 sets the request timeout (default 30 seconds), and `LLM_MAX_RETRIES` sets the
-number of retries after invalid JSON or schema output (default 2). Choosing
-`LLM_PROVIDER=openai` sends incident and log content to the configured endpoint;
-use it only where that data transfer is approved. The default mock provider is
-local.
+number of retries after invalid JSON or schema output (default 2). Every
+configured cloud endpoint receives incident and log content; only configure
+providers approved for that data. Keep API keys in local environment variables
+or `.env`, never in source control. The default mock provider is local.
 
 Prompts are versioned in `ai-service/agents/prompts/`. The system prompt treats
 all text inside `<untrusted_logs>` delimiters as evidence only. Log content is

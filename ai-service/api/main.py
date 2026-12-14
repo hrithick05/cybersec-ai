@@ -11,7 +11,7 @@ from typing import Any
 from agents.backend import BackendClient
 from agents.consumer import IncidentInvestigationConsumer
 from agents.investigation import InvestigationRunner
-from agents.llm import openrouter_runtime_status
+from agents.llm import fallback_provider_statuses, openrouter_runtime_status
 from agents.logging_config import (
     configure_json_logging,
     incident_log_context,
@@ -314,28 +314,40 @@ def health() -> dict:
 @app.get("/agent/status")
 def agent_status() -> dict[str, Any]:
     provider = os.getenv("LLM_PROVIDER", "mock").strip().lower() or "mock"
+    fallback_providers = [] if provider == "mock" else [
+        item for item in fallback_provider_statuses()
+        if item["name"] != provider
+    ]
+    fallback_ready = any(item["configured"] for item in fallback_providers)
     if provider == "mock":
-        provider_ready = True
+        primary_ready = True
         model = "MockProvider"
     elif provider == "openai":
-        provider_ready = bool(os.getenv("OPENAI_API_KEY", "").strip())
+        primary_ready = bool(os.getenv("OPENAI_API_KEY", "").strip())
         model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
     elif provider == "openrouter":
-        provider_ready = bool(os.getenv("OPENROUTER_API_KEY", "").strip())
+        primary_ready = bool(os.getenv("OPENROUTER_API_KEY", "").strip())
         model = os.getenv(
             "OPENROUTER_MODEL",
             "nvidia/nemotron-3-ultra-550b-a55b:free",
         )
     else:
-        provider_ready = False
+        primary_ready = False
         model = None
 
-    provider_state = "configured" if provider_ready else "misconfigured"
+    provider_ready = primary_ready or fallback_ready
+    provider_state = (
+        "configured" if primary_ready
+        else "fallback_configured" if fallback_ready
+        else "misconfigured"
+    )
     provider_retry_after_seconds = 0
-    if provider == "openrouter" and provider_ready:
+    if provider == "openrouter" and primary_ready:
         runtime = openrouter_runtime_status()
         provider_state = runtime["state"]
         provider_retry_after_seconds = runtime["retry_after_seconds"]
+        if provider_state == "rate_limited" and fallback_ready:
+            provider_state = "fallback_configured"
 
     return {
         "provider": provider,
@@ -343,6 +355,7 @@ def agent_status() -> dict[str, Any]:
         "provider_ready": provider_ready,
         "provider_state": provider_state,
         "provider_retry_after_seconds": provider_retry_after_seconds,
+        "fallback_providers": fallback_providers,
         "investigation_consumer_enabled": (
             os.getenv("INVESTIGATION_KAFKA_ENABLED", "false").lower() == "true"
         ),

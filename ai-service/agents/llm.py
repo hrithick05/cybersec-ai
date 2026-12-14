@@ -41,6 +41,17 @@ logger = logging.getLogger(__name__)
 _OPENROUTER_QUOTA_COOLDOWN_SECONDS = 15 * 60
 _openrouter_quota_lock = threading.Lock()
 _openrouter_quota_blocked_until = 0.0
+_DEFAULT_OPENROUTER_FALLBACK_MODELS = (
+    "meta/muse-ember-1.1:free",
+    "recursive/flint-v1.1:free",
+    "liquid/lfm-3-1.7b:free",
+    "google/gemma-4-26b-a4b-it:free",
+)
+_FALLBACK_PROVIDER_BASE_URLS = {
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/",
+    "groq": "https://api.groq.com/openai/v1",
+    "cerebras": "https://api.cerebras.ai/v1",
+}
 
 
 def _openrouter_quota_remaining() -> int:
@@ -243,7 +254,19 @@ class OpenRouterProvider(OpenAICompatibleProvider):
         ).strip()
         if not self.fallback_model:
             raise RuntimeError("OPENROUTER_FALLBACK_MODEL must not be blank")
-        if self.fallback_model == "openrouter/free":
+        extra_models = os.getenv("OPENROUTER_FALLBACK_MODELS", "").strip()
+        if not extra_models:
+            extra_models = ",".join(_DEFAULT_OPENROUTER_FALLBACK_MODELS)
+        self.fallback_models = tuple(dict.fromkeys(
+            model.strip()
+            for model in (self.fallback_model, *extra_models.split(","))
+            if model.strip() and model.strip() != self.model
+        ))
+        if len(self.fallback_models) > 5:
+            raise RuntimeError(
+                "OpenRouter supports at most five explicit fallback models"
+            )
+        if any(model == "openrouter/free" for model in self.fallback_models):
             raise RuntimeError("openrouter/free is forbidden; configure a specific fallback model")
 
     def generate(
@@ -268,10 +291,8 @@ class OpenRouterProvider(OpenAICompatibleProvider):
         if site_url:
             headers["HTTP-Referer"] = site_url
 
-        models = [self.model]
-        if self.fallback_model != self.model:
-            models.append(self.fallback_model)
-        fallback_statuses = {402, 429, 500, 502, 503, 504}
+        models = [self.model, *self.fallback_models]
+        fallback_statuses = {402, 404, 429, 500, 502, 503, 504}
         last_error: Exception | None = None
         for index, model in enumerate(models):
             try:
@@ -306,6 +327,11 @@ class OpenRouterProvider(OpenAICompatibleProvider):
                     and "free-models-per-day" in detail.lower()
                 ):
                     _block_openrouter_quota(_retry_after_seconds(ex.response))
+                    raise LLMProviderUnavailable(
+                        f"OpenRouter free-model daily quota is exhausted; "
+                        f"model failover stopped ({detail})",
+                        retry_after_seconds=_retry_after_seconds(ex.response),
+                    ) from ex
                 if ex.response.status_code not in fallback_statuses:
                     raise LLMProviderUnavailable(
                         f"OpenRouter model {model} failed: {detail}"
@@ -325,6 +351,148 @@ class OpenRouterProvider(OpenAICompatibleProvider):
                 f"OpenRouter models unavailable; last attempt on {model}: {detail}"
             ) from last_error
         raise LLMProviderUnavailable("OpenRouter models are unavailable")
+
+
+class ProviderChain:
+    def __init__(self, providers: list[JsonProvider]) -> None:
+        if not providers:
+            raise ValueError("At least one LLM provider must be configured")
+        self.providers = providers
+
+    def generate(
+        self,
+        prompt: str,
+        schema: type[BaseModel],
+        *,
+        system_prompt: str,
+        timeout: float,
+    ) -> str:
+        failures: list[tuple[str, Exception]] = []
+        retry_after_seconds: list[int] = []
+        for provider in self.providers:
+            try:
+                return provider.generate(
+                    prompt,
+                    schema,
+                    system_prompt=system_prompt,
+                    timeout=timeout,
+                )
+            except (
+                LLMProviderUnavailable,
+                httpx.HTTPError,
+                TimeoutError,
+                OSError,
+            ) as ex:
+                name = getattr(provider, "provider_name", type(provider).__name__)
+                failures.append((name, ex))
+                retry_after = getattr(ex, "retry_after_seconds", None)
+                if isinstance(retry_after, int) and retry_after > 0:
+                    retry_after_seconds.append(retry_after)
+
+        if len(failures) == 1:
+            raise failures[0][1]
+
+        details = "; ".join(
+            f"{name}: {_provider_error_detail(error)}"
+            for name, error in failures
+        )
+        raise LLMProviderUnavailable(
+            f"All configured LLM providers failed: {details}",
+            retry_after_seconds=max(retry_after_seconds, default=None),
+        )
+
+
+def _provider_error_detail(error: Exception) -> str:
+    if isinstance(error, httpx.HTTPStatusError):
+        return _http_error_detail(error.response)
+    if isinstance(error, LLMProviderUnavailable):
+        return str(error)[:300]
+    return f"{type(error).__name__}: provider endpoint unavailable"
+
+
+def _fallback_provider_names() -> list[str]:
+    raw_names = os.getenv("LLM_FALLBACK_PROVIDERS", "")
+    names = [name.strip().lower() for name in raw_names.split(",") if name.strip()]
+    if any(not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name) for name in names):
+        raise LLMProviderUnavailable(
+            "LLM_FALLBACK_PROVIDERS contains an invalid provider name"
+        )
+    if len(set(names)) != len(names):
+        raise LLMProviderUnavailable(
+            "LLM_FALLBACK_PROVIDERS must not contain duplicates"
+        )
+    if "openrouter" in names:
+        raise LLMProviderUnavailable(
+            "Do not list openrouter in LLM_FALLBACK_PROVIDERS; "
+            "its free-model quota is shared"
+        )
+    return names
+
+
+def fallback_provider_statuses() -> list[dict[str, Any]]:
+    statuses = []
+    for name in _fallback_provider_names():
+        if name == "openai":
+            api_key = os.getenv("OPENAI_API_KEY", "").strip()
+            base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").strip()
+            model = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip()
+        else:
+            env_suffix = name.upper().replace("-", "_")
+            api_key = os.getenv(f"LLM_FALLBACK_{env_suffix}_API_KEY", "").strip()
+            base_url = os.getenv(
+                f"LLM_FALLBACK_{env_suffix}_BASE_URL",
+                _FALLBACK_PROVIDER_BASE_URLS.get(name, ""),
+            ).strip()
+            if not base_url:
+                base_url = _FALLBACK_PROVIDER_BASE_URLS.get(name, "")
+            model = os.getenv(f"LLM_FALLBACK_{env_suffix}_MODEL", "").strip()
+        statuses.append({
+            "name": name,
+            "configured": bool(api_key and base_url and model),
+        })
+    return statuses
+
+
+def _build_fallback_provider(name: str) -> JsonProvider:
+    if name == "openai":
+        if not os.getenv("OPENAI_API_KEY", "").strip():
+            raise LLMProviderUnavailable(
+                "OPENAI_API_KEY is required when openai is listed in "
+                "LLM_FALLBACK_PROVIDERS"
+            )
+        return OpenAIProvider()
+
+    env_suffix = name.upper().replace("-", "_")
+    api_key_env = f"LLM_FALLBACK_{env_suffix}_API_KEY"
+    base_url_env = f"LLM_FALLBACK_{env_suffix}_BASE_URL"
+    model_env = f"LLM_FALLBACK_{env_suffix}_MODEL"
+    api_key = os.getenv(api_key_env, "").strip()
+    model = os.getenv(model_env, "").strip()
+    base_url = os.getenv(base_url_env, "").strip()
+    if not base_url:
+        base_url = _FALLBACK_PROVIDER_BASE_URLS.get(name, "")
+    if not api_key:
+        raise LLMProviderUnavailable(
+            f"{api_key_env} is required when {name} is listed in LLM_FALLBACK_PROVIDERS"
+        )
+    if not base_url:
+        raise LLMProviderUnavailable(
+            f"{base_url_env} is required for custom fallback provider {name}"
+        )
+    if not model:
+        raise LLMProviderUnavailable(
+            f"{model_env} is required when {name} is listed in LLM_FALLBACK_PROVIDERS"
+        )
+
+    provider = OpenAICompatibleProvider(
+        api_key_env=api_key_env,
+        base_url_env=base_url_env,
+        default_base_url=base_url,
+        model_env=model_env,
+        default_model=model,
+        provider_name=name,
+    )
+    return provider
 
 
 def _candidate_ids(prompt: str) -> list[str]:
@@ -377,6 +545,18 @@ def get_provider(name: str | None = None) -> JsonProvider:
     raise ValueError(f"Unsupported LLM_PROVIDER: {selected}")
 
 
+def get_provider_chain(name: str | None = None) -> ProviderChain:
+    selected = (name or os.getenv("LLM_PROVIDER", "mock")).strip().lower()
+    providers = [get_provider(selected)]
+    if selected != "mock":
+        providers.extend(
+            _build_fallback_provider(fallback_name)
+            for fallback_name in _fallback_provider_names()
+            if fallback_name != selected
+        )
+    return ProviderChain(providers)
+
+
 def generate_json(
     prompt: str,
     schema: type[BaseModel],
@@ -386,7 +566,7 @@ def generate_json(
     max_retries: int | None = None,
     timeout: float | None = None,
 ) -> BaseModel:
-    active_provider = provider or get_provider()
+    active_provider = provider or get_provider_chain()
     retries = (
         int(os.getenv("LLM_MAX_RETRIES", "2"))
         if max_retries is None

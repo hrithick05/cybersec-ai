@@ -215,8 +215,9 @@ export interface AgentStatus {
   provider: string;
   model: string | null;
   provider_ready: boolean;
-  provider_state: 'configured' | 'misconfigured' | 'rate_limited';
+  provider_state: 'configured' | 'misconfigured' | 'rate_limited' | 'fallback_configured';
   provider_retry_after_seconds: number;
+  fallback_providers?: { name: string; configured: boolean }[];
   investigation_consumer_enabled: boolean;
   investigation_consumer_running: boolean;
   investigation_topic: string;

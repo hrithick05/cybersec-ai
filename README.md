@@ -40,10 +40,19 @@ refuses to start with the mock provider. To use OpenRouter, set
 `LLM_PROVIDER=openrouter` and `OPENROUTER_API_KEY`; the default main model is
 `nvidia/nemotron-3-ultra-550b-a55b:free`. The explicit fallback is
 `google/gemma-4-31b-it:free` (override with `OPENROUTER_MODEL` and
-`OPENROUTER_FALLBACK_MODEL`). `openrouter/free` is not used. OpenAI is
-also supported through `LLM_PROVIDER=openai` and `OPENAI_API_KEY`. Keep
-provider keys in local environment variables or `.env`, never in source
-control. The Models page shows the active detector
+`OPENROUTER_FALLBACK_MODEL`); `OPENROUTER_FALLBACK_MODELS` adds up to four more
+explicit model choices. A free-model daily-quota response stops OpenRouter
+model retries because the quota is shared across its free models. To continue
+through independent providers, set `LLM_FALLBACK_PROVIDERS` to an ordered list
+of aliases and configure each alias's `LLM_FALLBACK_<ALIAS>_API_KEY` and
+`LLM_FALLBACK_<ALIAS>_MODEL`; built-in OpenAI-compatible endpoints are
+available for `gemini`, `groq`, and `cerebras`, and custom aliases also require
+`LLM_FALLBACK_<ALIAS>_BASE_URL`. The app only uses these providers when
+explicitly configured. Each configured endpoint receives incident and log
+content; use only providers approved for that data. Free-tier limits and model
+availability are set by each provider and can change. `openrouter/free` is not
+used. Keep provider keys in local environment variables or `.env`, never in
+source control. The Models page shows the active detector
 artifact and whether its evaluation metrics match that artifact. The AI
 service container mounts `models/` and `config/` read-only so detector
 metadata and ATT&CK rule coverage are available without training inside the

@@ -36,6 +36,8 @@ function Metric({ label, value }: { label: string; value: number | null }) {
 }
 
 function AgentStatusCard({ status }: { status: AgentStatus }) {
+  const fallbackProviders = status.fallback_providers ?? [];
+
   return (
     <Glass>
       <h2>Investigation agent</h2>
@@ -48,11 +50,21 @@ function AgentStatusCard({ status }: { status: AgentStatus }) {
         <span>{status.provider_ready ? 'Yes' : 'No — check provider configuration'}</span>
         <span>Provider runtime</span>
         <span>
-          {status.provider_state === 'rate_limited'
-            ? `Rate-limited — pending investigations need retry after ${Math.ceil(status.provider_retry_after_seconds / 60)} min`
+          {status.provider_state === 'fallback_configured'
+            ? 'Primary provider unavailable or rate-limited; configured fallbacks will be tried'
+            : status.provider_state === 'rate_limited'
+              ? `Rate-limited — pending investigations need retry after ${Math.ceil(status.provider_retry_after_seconds / 60)} min`
             : status.provider_state === 'misconfigured'
               ? 'Unavailable — provider configuration is incomplete'
               : 'No active provider outage detected; connectivity is not live-checked'}
+        </span>
+        <span>Independent fallbacks</span>
+        <span>
+          {fallbackProviders.length
+            ? fallbackProviders
+              .map(({ name, configured }) => `${name}${configured ? '' : ' (configuration missing)'}`)
+              .join(', ')
+            : 'None configured'}
         </span>
         <span>Automatic investigations</span>
         <span>
