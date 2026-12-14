@@ -1,0 +1,705 @@
+AegisMesh - Whole Application Explanation
+========================================
+
+Overview
+--------
+AegisMesh is an offline-first cybersecurity defense platform. It is designed
+to ingest network-flow telemetry, detect suspicious traffic, persist alerts,
+group events into incidents, investigate incidents with AI agents, map findings
+to MITRE ATT&CK, require human approval for responses, generate reports, and
+show all of this through an analyst dashboard.
+
+AegisMesh is a defensive prototype and offline demonstrator. It does not modify
+firewalls or hosts, execute shell commands on servers, or perform real network
+blocking. Every response action is simulated.
+
+
+High-Level Architecture
+-----------------------
+Synthetic or CICIDS telemetry
+        |
+        v
+Kafka topic: network.events
+        |
+        v
+Python streaming detector
+        |
+        +--> Benign event: metrics only
+        |
+        +--> Suspicious event
+                |
+                v
+        Kafka topic: alerts.detected
+                |
+                v
+        Spring Boot backend
+                |
+                +--> MySQL for persistent alerts, incidents, actions,
+                |    reports, users, and audit records
+                +--> Redis for deduplication, IP history, and incident grouping
+                +--> STOMP WebSocket for live dashboard updates
+                +--> Kafka topic: incidents.created
+                        |
+                        v
+                Python AI investigation service
+                        |
+                        +--> LangGraph investigation
+                        +--> Qdrant MITRE/security knowledge
+                        +--> Mock, OpenAI, or OpenRouter LLM
+                        +--> Human approval interrupt
+                        +--> Simulated response
+                        +--> Deterministic incident report
+                        |
+                        v
+                React analyst dashboard
+
+
+1. Telemetry and Data Sources
+-----------------------------
+AegisMesh can receive telemetry from:
+
+- CICIDS2017 CSV files
+- The Python simulation and scenario generators
+- The replay producer
+- The POST /predict HTTP API
+- Kafka network.events messages
+
+The normalized event contract is in:
+contracts/normalized-event.schema.json
+
+The contract describes fields such as event ID, timestamp, source, destination,
+protocol, event type, data, features, labels, and raw reference.
+
+The README warns that the public API does not currently convert arbitrary
+canonical events into every CICIDS feature. It rejects incomplete vectors rather
+than making misleading predictions.
+
+
+2. Kafka Streaming Detection
+----------------------------
+The streaming implementation is in ai-service/streaming/.
+
+ai-service/streaming/producer.py:
+- Reads CICIDS CSV flow records.
+- Converts them to network event JSON.
+- Publishes records to network.events.
+- Keys messages by source IP so each source's traffic stays on the same Kafka
+  partition.
+- Supports replay speed, bounded runs, loops, file filters, and flush settings.
+
+ai-service/streaming/detector_service.py:
+- Consumes network.events.
+- Validates Pydantic network-event schemas.
+- Calls the detector.
+- Publishes suspicious results to alerts.detected.
+- Commits offsets after each processed record.
+- Skips malformed JSON or invalid event schemas.
+- Supports custom detection thresholds, shadow mode, evaluation logs, and DLQs.
+
+The Kafka alert payload contains:
+- Alert ID
+- Original event ID
+- Timestamp
+- Source IP
+- Destination IP
+- Attack family or suspicious-threshold marker
+- Confidence
+- Model version
+
+Ground-truth labels are not published to the alert topic.
+
+
+3. Machine-Learning and Rule Detector
+-------------------------------------
+The central serving implementation is:
+ai-service/detector/predict.py
+
+The detector can load a verified joblib artifact containing:
+- Binary attack/benign models
+- Binary calibrator
+- Family classification support
+- Operating thresholds
+- Data preprocessor
+- Feature names
+- Flow-rule fallback
+- Model version
+- Model verification metadata
+
+Detection uses two stages:
+
+1. Binary stage
+   Estimates whether a flow is benign or suspicious.
+
+2. Family stage
+   Attempts to identify the attack family or routes the result to
+   UNKNOWN_ANOMALY when family confidence is too low.
+
+The detector also calculates past-only source and destination window features.
+Examples include:
+- Flow count
+- Distinct destination ports
+- Distinct destination IPs
+- Distinct source IPs
+- Short-flow share
+- SYN-only flow count
+- Same-service flow count
+- Ports or hosts per flow
+- Mean packets or bytes
+
+Window state is kept in memory per detector instance. Kafka source-keying helps
+ensure that flows for an IP are processed in capture order.
+
+Artifact verification:
+- The detector verifies the model file and related manifest hashes.
+- If the model artifact is missing or invalid, it degrades to calibrated flow
+  rules instead of going silent.
+- If inference throws an error, the same rules fallback is used.
+- The health endpoint reports degraded status and the degradation reason.
+
+The serving wrapper:
+ai-service/detector_service.py
+
+It adds:
+- Shadow mode
+- Prometheus metrics
+- Alert metrics
+- Skipped-event metrics
+- Unknown-family metrics
+- Inference latency
+- Score quantiles
+- JSON alert logs
+- JSONL dead-letter output
+
+
+4. Training and Evaluation
+--------------------------
+Training code is in ai-service/detector/train.py and ai-service/ml/train.py.
+
+The evaluation process:
+- Cleans supplied CICIDS data.
+- Uses deterministic day and family sampling.
+- Prevents raw IPs and ports from entering model inputs.
+- Uses grouped cross-day and burst-aware evaluation.
+- Separates seen-family detection, unseen-family routing, and within-day results.
+- Uses training-fold threshold calibration.
+- Writes checkpoints and final metrics under results/ and models/.
+
+The headline development results in docs/evaluation.md show that:
+- ML-only mean recall was 62.61% and mean FPR was 0.217% in the controlled
+  window-feature ablation.
+- Window features greatly improved the score in several capture days.
+- Absolute per-source counts can encode capture-generator artifacts.
+- The ratios-only variant reached 55.85% mean recall, providing a less
+  absolute-count-dependent result.
+- Rules-only and OR-hybrid methods often have much higher FPR.
+- Unseen-family and cross-day generalization are limited.
+- Monday has no attack support, so attack recall cannot be measured on Monday.
+
+These results are development benchmark results, not a promise of
+production-prevalence performance.
+
+
+5. Spring Boot Backend
+----------------------
+The backend is a Java 21 / Spring Boot 3.5 application in backend/.
+
+Alert ingestion:
+- AlertKafkaConsumer reads alerts.detected.
+- Invalid JSON or invalid schema is rejected.
+- AlertService persists valid alerts in MySQL.
+- Severity is derived from confidence.
+- Kafka duplicate delivery is handled by the alert ID.
+- Redis deduplication merges repeated source-IP/attack-type alerts.
+
+Alert severity:
+- CRITICAL: confidence >= 0.90
+- HIGH: confidence >= 0.75
+- MEDIUM: confidence >= 0.50
+- LOW: confidence below 0.50
+
+Redis is used for:
+- A rolling per-IP activity window
+- Per-IP history
+- Same-alert deduplication
+- Finding an existing open incident for a source IP
+
+Incident grouping:
+- New alerts are associated with an open incident for the same source IP.
+- Association is allowed only within a five-minute grouping window.
+- The grouping boundary is inclusive.
+- Otherwise, a new incident is created.
+- Incident severity becomes the highest linked alert severity.
+- Incident confidence becomes the highest linked alert confidence.
+
+After a database transaction commits:
+- An incident-created event is published to incidents.created.
+- A persisted alert is broadcast through STOMP to /topic/alerts.
+- Dashboard clients receive an actual database-backed alert.
+
+
+6. Incident Lifecycle
+---------------------
+Typical incident statuses:
+
+OPEN
+- The incident is newly created or investigation is complete.
+
+INVESTIGATING
+- The AI service is fetching evidence and generating analysis.
+
+PENDING_APPROVAL
+- A validated response proposal is waiting for analyst approval.
+
+ACTIONED
+- A response was approved and recorded in simulated mode.
+
+CLOSED
+- An analyst or workflow closes the incident.
+
+Status transitions are available through authenticated REST APIs.
+
+
+7. Backend REST APIs
+--------------------
+Authentication:
+- POST /api/auth/login
+- Returns a short-lived JWT.
+- Login is protected by rolling per-IP rate limits.
+- Persisted account lockout protects against repeated failures.
+- Disabling an account or changing its role revokes existing token access.
+
+Alert APIs:
+- GET /api/alerts
+- GET /api/alerts/{id}
+- GET /api/alerts/recent
+- GET /api/alerts/summary
+- PATCH /api/alerts/{id}/status
+
+Incident APIs:
+- GET /api/incidents
+- GET /api/incidents/{id}
+- GET /api/incidents/{id}/alerts
+- POST /api/incidents
+- PATCH /api/incidents/{id}/status
+- POST /api/incidents/{id}/analysis/retry
+
+Action APIs:
+- GET /api/actions
+- GET /api/actions/{id}
+- GET /api/actions/summary
+- GET /api/actions/history
+- POST /api/actions
+- GET /api/approvals
+- POST /api/approvals/{id}/decision
+
+Audit and response APIs:
+- GET /api/blocked-ips
+- POST /api/blocked-ips/simulated
+- GET /api/audit-logs
+
+Report APIs:
+- GET /api/reports
+- GET /api/reports/{id}
+- GET /api/reports/{id}/pdf
+- POST /api/reports
+
+User-management APIs:
+- GET /api/admin/users
+- POST /api/admin/users
+- PATCH /api/admin/users/{id}
+
+The backend uses HSTS, CSP, frame protections, role authorization, and
+service-token filters for internal service calls.
+
+
+8. AI Investigation Service
+---------------------------
+The AI service is FastAPI and is in ai-service/api/main.py.
+
+It exposes:
+- GET /health
+- GET /models
+- GET /coverage
+- GET /agent/status
+- GET /metrics
+- POST /predict
+- POST /investigate
+- POST /resume
+
+The POST /investigate and POST /resume endpoints require an internal service
+token. The token must be at least 32 characters and is compared using
+constant-time comparison.
+
+The AI service can consume incidents.created from Kafka or start investigations
+through an HTTP request.
+
+
+9. LangGraph Investigation Flow
+-------------------------------
+The workflow is implemented in:
+ai-service/agents/investigation_graph.py
+
+Flow steps:
+
+1. Fetch context
+   - Incident
+   - Linked alerts
+   - Related logs by source IP
+   - Recent IP history
+
+2. Analyze evidence
+   - An LLM produces a structured explanation and confidence.
+   - The result is Pydantic-validated.
+
+3. Map MITRE ATT&CK
+   - The analysis and alert types become a knowledge-search query.
+   - Qdrant retrieves possible techniques.
+   - The LLM must choose only an ID that was in the retrieved candidates.
+
+4. Score severity
+   - Alert severity provides a rule-based minimum floor.
+   - The LLM provides an additional severity assessment.
+   - The stronger severity is kept.
+
+5. Persist analysis
+   - Explanation
+   - Evidence
+   - MITRE technique
+   - Tactic
+   - Confidence
+   - Severity justification
+
+6. Propose a response
+   - Only BLOCK_IP is currently whitelisted.
+   - The target must match the incident or an alert source IP.
+   - Private and protected targets are refused.
+
+7. Publish proposal
+   - The proposal is published to actions.proposed.
+   - The backend stores it in MySQL.
+   - The incident becomes PENDING_APPROVAL.
+
+8. Wait for approval
+   - LangGraph raises an interrupt.
+   - The graph state is checkpointed in SQLite.
+
+9. Resume after decision
+   - Approval dispatches to the AI service through POST /resume.
+   - The proposal ID, action ID, decision, and comment are revalidated.
+
+10. Execute or reject
+    - Approved: create a simulated block record and set ACTIONED.
+    - Rejected: set the incident back to INVESTIGATING.
+
+11. Generate report
+    - Create a state-grounded report after the decision.
+    - Send it to the backend for persistence.
+
+Investigation retries and provider failures:
+- LLM failures are retried a bounded number of times.
+- Exhausted requests leave the incident OPEN with analysisPending=true.
+- An authorized analyst or administrator can retry from the incident detail page.
+- Kafka investigation failures are retried and then sent to an incidents DLQ.
+
+
+10. Security Knowledge RAG
+--------------------------
+The RAG implementation is in ai-service/rag/.
+
+It indexes:
+- A local MITRE Enterprise ATT&CK data subset or STIX bundle
+- Markdown playbooks
+- Security reference content
+
+It uses:
+- Qdrant collection security_kb
+- Cosine similarity
+- intfloat/e5-base-v2 embeddings by default
+- Stable point IDs
+- Upserts for changed chunks
+- Removal of stale points
+- Technique, tactic, source, and title metadata
+
+Knowledge retrieval helps the investigation agent ground MITRE selections.
+
+Prompt-injection defenses include:
+- Log fields are delimited and treated as untrusted evidence.
+- Interpolated values are escaped.
+- Generated output must satisfy strict Pydantic schemas.
+- Technique selection is checked against retrieved candidates.
+- Unsupported response actions are refused.
+
+
+11. Human Approval and Simulated Response
+-----------------------------------------
+The response agent proposes only one action: BLOCK_IP.
+
+Before proposal:
+- The target must be a public, globally routable IP.
+- Private, loopback, link-local, multicast, shared, and reserved ranges are
+  refused.
+- Protected assets in ai-service/agents/protected_assets.yaml are refused.
+- The response action must remain on the whitelist.
+
+Approval:
+- Only ANALYST and ADMIN users can approve or reject proposals.
+- Every decision requires a nonblank accountability comment.
+- The backend locks the action row before applying a decision.
+- Repeating the same decision/comment is an idempotent retry.
+- A conflicting or later decision is rejected.
+
+Approved response:
+- The backend records APPROVED in the action and audit-log tables.
+- The decision is published to actions.decided.
+- The AI graph validates the checkpoint and resumes.
+- The backend creates a unique simulated blocked-IP row.
+- The incident becomes ACTIONED.
+
+No real firewall, host, router, or identity provider is contacted.
+
+Rejected response:
+- The backend records REJECTED.
+- The AI graph sets the incident back to INVESTIGATING.
+- No block record is created.
+- A report records that the response was rejected.
+
+
+12. Incident Reports
+--------------------
+The reporting implementation is in ai-service/agents/reporting.py and
+backend/src/main/java/com/aegismesh/backend/report/.
+
+The report is generated only after the approval decision.
+
+It is deterministic and state-grounded:
+- It does not ask the LLM to invent missing factual claims.
+- It copies or derives fields from graph state.
+- Missing fields are represented as data gaps.
+- Timeline events require timezone-aware timestamps.
+
+The report contains:
+- Executive summary
+- Attack description
+- Severity and status
+- MITRE technique mapping
+- Affected assets
+- Timestamped timeline
+- Actions taken
+- Prioritized recommendations
+- Lessons learned
+- Data gaps
+
+The backend stores one report per incident and can render:
+- JSON report detail
+- Report list
+- OpenPDF PDF download
+
+
+13. React Front Dashboard
+-------------------------
+The frontend is in frontend/src/.
+
+Main screens:
+
+Overview
+- System summaries
+- Alert severity distribution
+- Incident count
+- Pending approval count
+- Urgent alert shortcut
+
+Live Alerts
+- Alert search
+- Severity and type filters
+- Status changes
+- Raw event details
+- Create incident from an alert
+
+Incidents
+- Incidents grouped by source and status
+- Linked alert evidence
+- Timeline
+- Analysis and MITRE details
+- Investigation retry
+
+Approvals
+- Pending actions
+- Target, severity, risk, and reasoning
+- Mandatory accountability comment
+- Explicit approve/reject confirmation
+- Clear notice that the block is simulated
+
+Actions History
+- Approved and rejected decisions
+- Deciding account
+- Decision comment
+- Timestamp
+
+Reports
+- Stored report viewer
+- PDF download
+
+Detection Coverage
+- Enabled and disabled rules
+- MITRE techniques covered by enabled rules
+
+Models
+- Active detector
+- Artifact verification
+- Model metrics
+- Metrics-to-artifact match
+- Drift status
+
+System Health
+- Backend status
+- AI provider status
+- Kafka investigation consumer status
+- Model and checkpoint status
+
+External Validation
+- External replay run list and details
+- Ground-truth comparison metrics
+- Run clearing for administrators
+
+Admin
+- Account creation
+- Role and enablement management
+
+Frontend communication:
+- REST calls use JWT bearer authentication.
+- Alert streams connect to /ws.
+- The frontend subscribes to /topic/alerts.
+- Recent data is refreshed periodically.
+- Tokens and roles are stored in browser local storage.
+- A 401 response clears the session.
+
+
+14. Deployment and Configuration
+-------------------------------
+Docker Compose services:
+- Apache Kafka
+- MySQL
+- Redis
+- Qdrant
+- Spring Boot backend
+- FastAPI AI service
+
+Persistent volumes:
+- mysql-data
+- ai-state
+
+Model and configuration mounts:
+- ./models mounted read-only in the AI container
+- ./config mounted read-only
+- ./data/knowledge mounted read-only
+
+Profiles:
+- core: infrastructure services
+- demo: core plus backend and AI service
+- full: complete application profile
+
+Important environment categories:
+- Database credentials
+- JWT signing secret
+- JWT expiration
+- Admin and analyst passwords
+- Investigation service token
+- Kafka topics and retry settings
+- Redis and Qdrant settings
+- LLM provider and API keys
+- Protected assets path
+- LangGraph checkpoint database path
+- Login lockout and rate limits
+
+The local Windows launcher can run services outside Docker.
+
+
+15. Security Controls
+---------------------
+Backend:
+- JWT authentication
+- Short-lived access tokens
+- Account lockout
+- Per-IP login rate limiting
+- Role-based endpoint authorization
+- BCrypt password storage
+- CSP and HSTS headers
+- Idempotent alert and action handling
+- Unique proposal and alert identifiers
+
+AI service:
+- Shared service-token authentication
+- Constant-time token comparison
+- Strict input and output Pydantic validation
+- Prompt injection delimiters and escaping
+- Retrieved-candidate-only MITRE selection
+- Whitelisted response actions
+- Protected-target checks
+- Retry limits and bounded provider timeouts
+
+Operational reliability:
+- Kafka poisoning and DLQ handling
+- At-least-once alert and incident processing
+- SQLite investigation checkpoints
+- Persistent AI state
+- Rules fallback for model failure
+- Audit logs for response decisions
+
+
+16. Current Known Limitations
+-----------------------------
+- Docker may not be available in every build environment.
+- External data and MITRE downloads may be unavailable.
+- Full integrations can depend on external services.
+- CICIDS metrics are development holdouts, not production-prevalence estimates.
+- Cross-day threshold transfer is unstable.
+- Absolute-count window features can capture dataset-specific source behavior.
+- Multi-class and open-set performance is not production grade.
+- The public event API cannot populate every full CICIDS feature vector.
+- The platform does not yet perform real response enforcement.
+- Real Kafka/MySQL/Qdrant integrations are stronger than local test substitutes.
+
+
+17. End-to-End Example
+----------------------
+1. The replay producer publishes a CICIDS flow to network.events.
+2. The Python detector validates and scores the flow.
+3. If suspicious, it publishes a detection alert to alerts.detected.
+4. The backend validates and persists the alert.
+5. Redis deduplicates repeated alerts and updates source-IP history.
+6. The backend creates or extends an incident.
+7. The backend publishes incidents.created.
+8. The AI consumer receives the incident.
+9. LangGraph fetches incident evidence, related logs, and IP history.
+10. The LLM analyzes the incident.
+11. Qdrant supplies MITRE candidates.
+12. The AI service maps the incident to a selected technique.
+13. Severity and evidence are persisted in MySQL.
+14. The AI service proposes a BLOCK_IP action.
+15. The backend stores the pending proposal.
+16. An analyst sees the proposal in the dashboard.
+17. The analyst approves or rejects it with a comment.
+18. The backend logs and publishes the decision.
+19. The LangGraph checkpoint resumes.
+20. Approval creates a simulated block record; rejection does not.
+21. The workflow generates a final report.
+22. The backend stores and can export the report as JSON or PDF.
+
+
+Conclusion
+----------
+AegisMesh is an end-to-end cybersecurity analyst workflow rather than just a
+detector. It combines:
+
+- Streaming telemetry
+- ML and rule-based detection
+- Kafka ingestion
+- Redis state
+- MySQL persistence
+- REST and WebSocket APIs
+- LangGraph AI investigation
+- RAG-based MITRE mapping
+- Human approval
+- Simulated response
+- Reporting and audit trails
+- A React operations dashboard

@@ -1,0 +1,1330 @@
+AEGISMESH PROJECT ARCHITECTURE AND FILE GUIDE
+=============================================
+
+Purpose and scope
+-----------------
+AegisMesh is an offline-first defensive cybersecurity platform. It ingests
+network-flow and security-event telemetry, detects suspicious activity,
+groups alerts into incidents, analyzes incidents with a guarded specialist
+agent workflow, requires human approval for responses, and presents the
+results in an analyst dashboard.
+
+This prototype does not execute real firewall rules, isolate hosts, disable
+accounts, or run shell commands against systems. The enabled response path is
+simulated or dry-run only.
+
+The file catalog at the end lists every Git-tracked file and every current
+non-ignored, non-secret project file, including the guide itself. It excludes
+local secrets such as .env and ignored caches, virtual environments, build
+outputs, logs, backups, and Git internals. Generated model/evaluation artifacts
+are described by their directory, extension, and filename; they are not
+reloaded or individually interpreted by this guide.
+
+
+1. What agents are built?
+------------------------
+The investigation graph has five specialist agents. They share a runtime that
+adds bounded timeouts/retries, records per-agent traces, and converts
+recoverable specialist failures into explicit data gaps.
+
+1. Investigation agent
+   Implementation: ai-service/agents/investigation_agent.py.
+   Reads the fetched incident, alerts, related logs, and source-IP history.
+   Produces a validated explanation, evidence list, and confidence score.
+   It does not independently fetch arbitrary data; the supervisor gathers
+   context and injects read-only tools.
+
+2. Risk assessment agent
+   Implementation: ai-service/agents/risk_agent.py.
+   Combines alert severity, investigation confidence, an LLM assessment, and
+   matching tenant asset criticality. A deterministic severity floor prevents
+   the final severity from dropping below the alert/confidence-derived floor.
+   It calculates business impact and may request a bounded reinvestigation if
+   evidence is insufficient. The graph also uses its output to decide whether
+   threat-intelligence work is warranted.
+
+3. Threat intelligence agent
+   Implementation: ai-service/agents/threat_intel.py.
+   Matches incident IPs against local tenant/global IOC feeds, retrieves
+   candidate MITRE ATT&CK techniques from the tenant-scoped knowledge index,
+   and asks the configured model to select only among retrieved candidates.
+   Optional external reputation lookup is disabled by default and is separately
+   gated.
+
+4. Response agent
+   Implementation: ai-service/agents/response_agent.py.
+   Proposes only whitelisted response actions. It checks that a target matches
+   an incident/alert source IP and refuses protected, private, or non-public
+   targets. A proposal is not an execution: an analyst or administrator must
+   approve it. BLOCK_IP is the supported action and is simulated/dry-run only;
+   DISABLE_ACCOUNT and ISOLATE_HOST are not enabled for execution.
+
+5. Reporting agent
+   Implementation: ai-service/agents/reporting_agent.py and
+   ai-service/agents/reporting.py.
+   Builds a deterministic, state-grounded incident report after the response
+   decision. It does not use an LLM to invent report facts. It includes
+   timeline, evidence, MITRE mapping, actions, recommendations, lessons, and
+   data gaps, then the backend persists the report.
+
+The LangGraph supervisor is implemented in
+ai-service/agents/investigation_graph.py and is orchestration, not a sixth
+specialist agent. Shared timeout/retry/trace behavior lives in
+ai-service/agents/agent_runtime.py. The supervisor fetches context, routes
+between specialists, persists analysis, publishes proposals, waits at the
+human-approval interrupt, resumes approved/rejected decisions, and closes by
+generating a report. Backend, Kafka, persistence, and approval nodes are
+infrastructure steps, not agents.
+
+The network detector is also not an LLM agent. It is a separately trained and
+verified machine-learning/rule pipeline that scores telemetry before incident
+investigation begins.
+
+
+2. End-to-end architecture
+--------------------------
+
+  CICIDS CSV / simulation / connectors / prediction API
+                         |
+                         v
+                 Kafka network.events
+                         |
+                         v
+        Python streaming detector and feature pipeline
+          model + calibrated rules fallback + validation
+                         |
+         benign -------------------- suspicious
+           |                              |
+       metrics only                       v
+                                Kafka alerts.detected
+                                          |
+                                          v
+                           Spring Boot backend services
+                           alert persistence and grouping
+                             |                    |
+                             |                    +--> Redis:
+                             |                         deduplication,
+                             |                         IP history,
+                             |                         incident grouping
+                             v
+                         incidents.created
+                             |
+                             v
+                  Python AI investigation service
+                  LangGraph + five specialist agents
+                    |             |              |
+                    |             |              +--> Qdrant/local
+                    |             |                   ATT&CK and security KB
+                    |             +--> Mock/OpenAI/OpenRouter provider
+                    +--> SQLite LangGraph checkpoints
+                             |
+                             v
+                      actions.proposed
+                             |
+                             v
+                Backend approval queue and audit log
+                             |
+              analyst/admin decision through dashboard
+                             |
+                             v
+                      actions.decided
+                             |
+                             v
+              Graph resumes; simulated action or refusal
+                             |
+                             v
+                    Deterministic incident report
+                             |
+                             v
+              React dashboard via REST and STOMP/WebSocket
+
+The backend uses MySQL in the Compose demo/full profiles and a file-based H2
+database for the Windows local profile. Redis supports short-lived state and
+grouping. Qdrant stores/retrieves knowledge vectors. Kafka carries event,
+alert, incident, proposal, and decision messages. LangGraph checkpoints are
+stored in SQLite. Prometheus/Grafana are available in the full profile.
+
+
+3. Main processing stages
+-------------------------
+1. A producer or connector validates/normalizes telemetry and sends it to
+   network.events. Ground-truth labels are not included in detector alerts.
+2. The streaming detector validates each event, applies past-only
+   per-source/window features, runs the detector artifact and rules fallback,
+   then emits suspicious events to alerts.detected. The current consumer
+   processes records serially and commits offsets after handling each record.
+3. The backend validates and persists alerts, performs deduplication, updates
+   source-IP history, and groups alerts into incidents. New incidents are
+   announced on incidents.created.
+4. The AI service fetches incident context, runs the investigation/risk/
+   threat-intelligence stages, saves the analysis, and constructs a safe
+   response proposal. Risk may request bounded reinvestigation; low-signal
+   incidents may skip threat intelligence.
+5. The backend stores the proposal and exposes it to authorized analysts and
+   administrators. The graph checkpoints and pauses until a decision arrives.
+6. On approval, only the configured simulated or dry-run BLOCK_IP path can
+   execute; rejection records that no action was executed. Decision and action
+   details are audited.
+7. Reporting builds and persists a deterministic report. The React UI presents
+   incidents, alerts, approvals, action history, reports, model coverage,
+   health, users, and organizations.
+
+
+4. Application components
+-------------------------
+AI service (ai-service/)
+  Python service for FastAPI endpoints, detection, streaming, data connectors,
+  RAG, simulation, and incident investigation. It owns the detector consumer
+  for network.events and the incident consumer for incidents.created.
+
+Backend (backend/)
+  Java 21 / Spring Boot REST API. Owns authentication/authorization, tenants,
+  alerts, incidents, approvals, simulated actions, audit records, reports,
+  persistence, Kafka integration, and live WebSocket notifications.
+
+Frontend (frontend/)
+  React + TypeScript + Vite analyst application. Uses the backend API for
+  authenticated reads/writes and STOMP/WebSocket for live alerts.
+
+Contracts and configuration
+  contracts/ defines normalized event shape. config/rules contains detection
+  rules; config/playbooks contains response/investigation guidance;
+  config/protected_assets.yaml protects sensitive targets.
+
+Models, data, and results
+  models/ contains serving artifacts, manifests, versions, registry metadata,
+  and evaluation metrics. data/ contains knowledge and supplied data inputs.
+  results/ contains checkpoints, evaluation arrays, model caches, diagnostic
+  plots, measurements, and run metadata. These are artifacts, not runtime
+  source code.
+
+Operations
+  docker-compose.yml describes container profiles. scripts/ contains local
+  launchers, training/evaluation commands, replay tools, and benchmarks.
+  monitoring/ contains Prometheus and Grafana configuration.
+
+
+5. Safety and trust boundaries
+------------------------------
+- Model output is schema-validated and treated as untrusted until checked by
+  code. MITRE selection is constrained to retrieved candidates.
+- Investigation tools are read-only. Prompt text marks logs and alerts as
+  untrusted evidence.
+- The backend validates authenticated roles, tenant scope, and proposal
+  decisions; approval is required before a simulated response.
+- Protected IPs/CIDRs and non-public targets are refused. Real response
+  adapters are disabled/incomplete and do not execute external commands.
+- Provider keys and service credentials belong in environment variables or
+  local .env files, never in the file catalog or source control.
+
+
+6. Repository file catalog
+--------------------------
+Each following line gives a repository-relative path and its role. Source and
+configuration descriptions identify each file's module responsibility.
+Result/model artifact descriptions identify each individual artifact by its
+path/name and explain its artifact family.
+
+
+Catalog snapshot: 1035 Git-tracked files + 14 non-ignored untracked files = 1049 entries, including this guide.
+Descriptions of generated binary artifacts are based on their directory and filename; consult the evaluation scripts for exact array schemas.
+
+[.coverage]
+
+.coverage -- Coverage tool data file produced by Python test runs; not application source.
+[.env.example]
+
+.env.example -- Names and safe placeholders for local environment configuration; contains no live credentials.
+[.github]
+
+.github/workflows/ci.yml -- GitHub Actions automation workflow for ci.
+[.gitignore]
+
+.gitignore -- Rules for excluding local secrets, generated files, caches, and build outputs from Git.
+[AEGISMESH_APPLICATION_OVERVIEW.txt]
+
+AEGISMESH_APPLICATION_OVERVIEW.txt -- Long-form application overview covering data flow, detector, backend, agents, and operations.
+[ai-service]
+
+ai-service/agents/__init__.py -- Package marker for the AI specialist-agent modules.
+ai-service/agents/agent_runtime.py -- Shared specialist-agent runtime: bounded timeout/retry behavior, duration trace, and data-gap degradation.
+ai-service/agents/backend.py -- Authenticated client used by the AI service to read/update backend incidents, alerts, assets, reports, and traces.
+ai-service/agents/consumer.py -- Kafka consumer that invokes the investigation runner for incidents.created events and applies retry/DLQ handling.
+ai-service/agents/investigation.py -- InvestigationRunner lifecycle, tenant-scoped graph/checkpoint execution, error handling, and approval resume.
+ai-service/agents/investigation_agent.py -- Investigation specialist that returns validated explanation, confidence, and evidence from supplied context.
+ai-service/agents/investigation_graph.py -- LangGraph supervisor that wires specialist agents and context, persistence, approval, execution, and reporting nodes.
+ai-service/agents/investigation_models.py -- Typed/Pydantic state and structured output contracts shared by the investigation graph and agents.
+ai-service/agents/llm.py -- Provider selection, structured JSON generation, bounded retries, and OpenAI/OpenRouter/mock client behavior.
+ai-service/agents/logging_config.py -- Structured logging configuration and incident/tenant context propagation.
+ai-service/agents/prompts/analyze_v1.txt -- Versioned prompt used to guide the analyze stage; system and evidence boundaries are defined in the prompt text.
+ai-service/agents/prompts/map_mitre_v1.txt -- Versioned prompt used to guide the map mitre stage; system and evidence boundaries are defined in the prompt text.
+ai-service/agents/prompts/propose_response_v1.txt -- Versioned prompt used to guide the propose response stage; system and evidence boundaries are defined in the prompt text.
+ai-service/agents/prompts/score_severity_v1.txt -- Versioned prompt used to guide the score severity stage; system and evidence boundaries are defined in the prompt text.
+ai-service/agents/prompts/system_v1.txt -- Versioned prompt used to guide the system stage; system and evidence boundaries are defined in the prompt text.
+ai-service/agents/protected_assets.yaml -- Default protected IP/CIDR policy consumed by the response safety checks.
+ai-service/agents/reporting.py -- Deterministic construction and validation of incident reports from graph state.
+ai-service/agents/reporting_agent.py -- Runtime-wrapped deterministic reporting specialist; report content itself does not use an LLM.
+ai-service/agents/response.py -- Response proposal publishing and proposal event helpers.
+ai-service/agents/response_adapters.py -- Simulated, dry-run, and deliberately gated real-adapter interfaces and execution behavior.
+ai-service/agents/response_agent.py -- Whitelisted response proposal specialist with target and protected-asset guardrails.
+ai-service/agents/risk_agent.py -- Risk specialist combining severity floor, model assessment, asset criticality, impact score, and reinvestigation signal.
+ai-service/agents/safety.py -- Response action whitelist and protected/public IP/CIDR checks.
+ai-service/agents/tenancy.py -- Tenant normalization and context helpers for AI operations and knowledge retrieval.
+ai-service/agents/threat_intel.py -- Threat-intelligence specialist for local IOC matching, constrained MITRE selection, and gated external lookup.
+ai-service/agents/tools.py -- Read-only investigation tools that fetch related logs, IP history, and security knowledge.
+ai-service/api/__init__.py -- FastAPI endpoint package initialization.
+ai-service/api/main.py -- FastAPI application, health/metrics/prediction/investigation routes, model service, and service lifecycle consumers.
+ai-service/connectors/__init__.py -- Python package marker for connectors.
+ai-service/connectors/geoip.py -- GeoIP enrichment helpers for normalized events when a local GeoIP source is configured.
+ai-service/connectors/normalized.py -- Canonical normalized security-event representation shared by connectors.
+ai-service/connectors/parsers.py -- Parsers that convert supported logs and connector payloads into normalized events.
+ai-service/connectors/rules.py -- Connector-side rule evaluation and mapping from normalized events to security alerts.
+ai-service/connectors/service.py -- Connector event consumption and dispatch into normalized event, detector, and alert paths.
+ai-service/detector/__init__.py -- Python package marker for detector.
+ai-service/detector/artifacts.py -- Detector artifact loading, manifest/hash validation, and compatibility checks.
+ai-service/detector/dlq.py -- Dead-letter message serialization and handling for failed detector records.
+ai-service/detector/drift.py -- Drift reference loading and detector input/score drift monitoring.
+ai-service/detector/external/__init__.py -- Python package marker for external.
+ai-service/detector/external/cic2018.py -- External CICIDS2018 evaluation-data preparation and validation helpers.
+ai-service/detector/features.py -- Feature construction, including past-only per-source/window features for flow detection.
+ai-service/detector/flow_rules.py -- Flow-rule definitions and calibrated rule scoring/fallback behavior.
+ai-service/detector/model_input.py -- Validation and transformation of normalized event features into model inputs.
+ai-service/detector/pipeline.py -- Reusable detector preprocessing and estimator pipeline construction.
+ai-service/detector/predict.py -- Detector inference entry point that applies the serialized model and calibrated fallback rules.
+ai-service/detector/registry.py -- Versioned model registry reads/writes and active artifact selection.
+ai-service/detector/routing.py -- Attack-family, unknown-anomaly, and prediction result routing logic.
+ai-service/detector/train.py -- Detector training/evaluation pipeline, data preparation, calibration, and saved artifact generation.
+ai-service/detector/validation.py -- Validation helpers for detector data, model inputs, and evaluation assumptions.
+ai-service/detector_service.py -- Detector serving wrapper that loads verified artifacts, performs prediction, and exposes health/metrics state.
+ai-service/detectors/__init__.py -- Python package marker for detectors.
+ai-service/detectors/base.py -- Common detector interface/base types.
+ai-service/detectors/rule_detector.py -- Rule-based detector implementation used as a fallback or independent detector.
+ai-service/Dockerfile -- Container build recipe for the AI service.
+ai-service/ml/__init__.py -- Python package marker for ml.
+ai-service/ml/predict.py -- Earlier/general-purpose model prediction helper retained alongside the current detector pipeline.
+ai-service/ml/train.py -- Earlier/general-purpose model training helper retained alongside the current detector pipeline.
+ai-service/rag/__init__.py -- Python package marker for rag.
+ai-service/rag/cli.py -- Command-line entry points for RAG ingestion, search, or maintenance tasks.
+ai-service/rag/evaluate.py -- Evaluation utilities for knowledge retrieval quality.
+ai-service/rag/ingest.py -- Knowledge document ingestion and embedding/index creation for the RAG collection.
+ai-service/rag/search.py -- Tenant-aware retrieval of relevant knowledge/MITRE candidates from the configured vector store.
+ai-service/requirements.txt -- Pinned/runtime Python dependencies for the AI service.
+ai-service/simulation/__init__.py -- Python package marker for simulation.
+ai-service/simulation/coverage.py -- Scenario/playbook coverage reporting helpers.
+ai-service/simulation/demo.py -- Runnable local simulation/demo that exercises AegisMesh without external telemetry.
+ai-service/simulation/scenarios.py -- Deterministic synthetic incident and event scenario definitions.
+ai-service/streaming/__init__.py -- Python package marker for streaming.
+ai-service/streaming/detector_service.py -- Kafka network.events consumer: validates records, scores events, emits alerts, and commits offsets after handling.
+ai-service/streaming/eval_log.py -- JSONL evaluation logging for detector records and processing outcomes.
+ai-service/streaming/producer.py -- CICIDS/replay producer that converts rows into normalized network events and publishes to Kafka.
+ai-service/streaming/schemas.py -- Typed network-event and detection-alert schemas plus event-to-model input conversion.
+ai-service/tests/fixtures/logs/firewall.csv -- Sanitized fixture data used by parser/rule tests (firewall sample).
+ai-service/tests/fixtures/logs/server_app.jsonl -- Sanitized fixture data used by parser/rule tests (server app sample).
+ai-service/tests/fixtures/logs/suricata_eve.json -- Sanitized fixture data used by parser/rule tests (suricata eve sample).
+ai-service/tests/fixtures/logs/windows_events.json -- Sanitized fixture data used by parser/rule tests (windows events sample).
+ai-service/tests/fixtures/rules_disabled/auth-brute.yaml -- Sanitized fixture data used by parser/rule tests (auth brute sample).
+ai-service/tests/test_agent_orchestration.py -- Automated tests for test agent orchestration behavior and regressions.
+ai-service/tests/test_api_diagnostics.py -- Automated tests for test api diagnostics behavior and regressions.
+ai-service/tests/test_connectors.py -- Automated tests for test connectors behavior and regressions.
+ai-service/tests/test_dataset_training.py -- Automated tests for test dataset training behavior and regressions.
+ai-service/tests/test_detector.py -- Automated tests for test detector behavior and regressions.
+ai-service/tests/test_detector_pipeline.py -- Automated tests for test detector pipeline behavior and regressions.
+ai-service/tests/test_eval_doc_consistency.py -- Automated tests for test eval doc consistency behavior and regressions.
+ai-service/tests/test_external_cic2018.py -- Automated tests for test external cic2018 behavior and regressions.
+ai-service/tests/test_external_replay.py -- Automated tests for test external replay behavior and regressions.
+ai-service/tests/test_flow_features_and_rules.py -- Automated tests for test flow features and rules behavior and regressions.
+ai-service/tests/test_investigation_agent.py -- Automated tests for test investigation agent behavior and regressions.
+ai-service/tests/test_llm_providers.py -- Automated tests for test llm providers behavior and regressions.
+ai-service/tests/test_ml.py -- Automated tests for test ml behavior and regressions.
+ai-service/tests/test_phase4_acceptance_report.py -- Automated tests for test phase4 acceptance report behavior and regressions.
+ai-service/tests/test_rag.py -- Automated tests for test rag behavior and regressions.
+ai-service/tests/test_registry.py -- Automated tests for test registry behavior and regressions.
+ai-service/tests/test_safety.py -- Automated tests for test safety behavior and regressions.
+ai-service/tests/test_scenarios.py -- Automated tests for test scenarios behavior and regressions.
+ai-service/tests/test_serving.py -- Automated tests for test serving behavior and regressions.
+ai-service/tests/test_streaming.py -- Automated tests for test streaming behavior and regressions.
+ai-service/tests/test_tenancy.py -- Automated tests for test tenancy behavior and regressions.
+ai-service/tests/test_window_ablation_audit.py -- Automated tests for test window ablation audit behavior and regressions.
+[backend]
+
+backend/Dockerfile -- Container build recipe for the Spring Boot backend.
+backend/pom.xml -- Maven build, Java version, Spring dependencies, and test configuration for the backend.
+backend/src/main/java/com/aegismesh/backend/action/Action.java -- action backend domain/support type for action responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/ActionController.java -- action REST API controller for action controller responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/ActionDecisionDispatcher.java -- action backend domain/support type for action decision dispatcher responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/ActionRepository.java -- action Spring Data persistence repository for action repository responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/ActionService.java -- action backend business/service component for action service responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/ActionStatus.java -- action domain status definition for action status responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/ActionTargetValidator.java -- action backend domain/support type for action target validator responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/ActionType.java -- action domain action/type definition for action type responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/ApprovalController.java -- action REST API controller for approval controller responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/AuditLog.java -- action backend domain/support type for audit log responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/AuditLogController.java -- action REST API controller for audit log controller responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/AuditLogRepository.java -- action Spring Data persistence repository for audit log repository responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/BlockedIp.java -- action backend domain/support type for blocked ip responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/BlockedIpController.java -- action REST API controller for blocked ip controller responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/BlockedIpRepository.java -- action Spring Data persistence repository for blocked ip repository responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/BlockedIpService.java -- action backend business/service component for blocked ip service responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/dto/ActionProposalEvent.java -- action dto backend domain/support type for action proposal event responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/dto/ActionResponse.java -- action dto API response DTO for action response responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/dto/AdapterExecutionRequest.java -- action dto validated API request DTO for adapter execution request responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/dto/AuditLogResponse.java -- action dto API response DTO for audit log response responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/dto/BlockedIpResponse.java -- action dto API response DTO for blocked ip response responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/dto/CreateActionRequest.java -- action dto validated API request DTO for create action request responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/dto/DecisionRequest.java -- action dto validated API request DTO for decision request responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/dto/SimulatedBlockRequest.java -- action dto validated API request DTO for simulated block request responsibilities.
+backend/src/main/java/com/aegismesh/backend/action/kafka/ActionKafkaConsumer.java -- action kafka Kafka consumer for backend event integration for action kafka consumer responsibilities.
+backend/src/main/java/com/aegismesh/backend/AegisMeshApplication.java -- backend Spring Boot application entry point for aegis mesh application responsibilities.
+backend/src/main/java/com/aegismesh/backend/ai/AiStatusController.java -- ai REST API controller for ai status controller responsibilities.
+backend/src/main/java/com/aegismesh/backend/alert/Alert.java -- alert backend domain/support type for alert responsibilities.
+backend/src/main/java/com/aegismesh/backend/alert/AlertController.java -- alert REST API controller for alert controller responsibilities.
+backend/src/main/java/com/aegismesh/backend/alert/AlertRepository.java -- alert Spring Data persistence repository for alert repository responsibilities.
+backend/src/main/java/com/aegismesh/backend/alert/AlertService.java -- alert backend business/service component for alert service responsibilities.
+backend/src/main/java/com/aegismesh/backend/alert/AlertStatus.java -- alert domain status definition for alert status responsibilities.
+backend/src/main/java/com/aegismesh/backend/alert/dto/AlertResponse.java -- alert dto API response DTO for alert response responsibilities.
+backend/src/main/java/com/aegismesh/backend/alert/dto/ApiError.java -- alert dto backend domain/support type for api error responsibilities.
+backend/src/main/java/com/aegismesh/backend/alert/dto/IpHistoryResponse.java -- alert dto API response DTO for ip history response responsibilities.
+backend/src/main/java/com/aegismesh/backend/alert/dto/StatusUpdateRequest.java -- alert dto validated API request DTO for status update request responsibilities.
+backend/src/main/java/com/aegismesh/backend/alert/IpHistoryController.java -- alert REST API controller for ip history controller responsibilities.
+backend/src/main/java/com/aegismesh/backend/alert/kafka/AlertKafkaConsumer.java -- alert kafka Kafka consumer for backend event integration for alert kafka consumer responsibilities.
+backend/src/main/java/com/aegismesh/backend/alert/kafka/DetectionAlertMessage.java -- alert kafka backend domain/support type for detection alert message responsibilities.
+backend/src/main/java/com/aegismesh/backend/alert/RedisAlertState.java -- alert backend domain/support type for redis alert state responsibilities.
+backend/src/main/java/com/aegismesh/backend/alert/Severity.java -- alert backend domain/support type for severity responsibilities.
+backend/src/main/java/com/aegismesh/backend/asset/Asset.java -- asset backend domain/support type for asset responsibilities.
+backend/src/main/java/com/aegismesh/backend/asset/AssetController.java -- asset REST API controller for asset controller responsibilities.
+backend/src/main/java/com/aegismesh/backend/asset/AssetRepository.java -- asset Spring Data persistence repository for asset repository responsibilities.
+backend/src/main/java/com/aegismesh/backend/audit/AccessAuditService.java -- audit backend business/service component for access audit service responsibilities.
+backend/src/main/java/com/aegismesh/backend/audit/ResourceAccessLog.java -- audit backend domain/support type for resource access log responsibilities.
+backend/src/main/java/com/aegismesh/backend/audit/ResourceAccessLogRepository.java -- audit Spring Data persistence repository for resource access log repository responsibilities.
+backend/src/main/java/com/aegismesh/backend/config/KafkaReliabilityConfiguration.java -- config Spring configuration and dependency wiring for kafka reliability configuration responsibilities.
+backend/src/main/java/com/aegismesh/backend/evaluation/EvaluationController.java -- evaluation REST API controller for evaluation controller responsibilities.
+backend/src/main/java/com/aegismesh/backend/evaluation/EvaluationService.java -- evaluation backend business/service component for evaluation service responsibilities.
+backend/src/main/java/com/aegismesh/backend/exception/GlobalExceptionHandler.java -- exception backend domain/support type for global exception handler responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/dto/AgentTraceRequest.java -- incident dto validated API request DTO for agent trace request responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/dto/CreateIncidentRequest.java -- incident dto validated API request DTO for create incident request responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/dto/IncidentAnalysisPendingRequest.java -- incident dto validated API request DTO for incident analysis pending request responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/dto/IncidentAnalysisRequest.java -- incident dto validated API request DTO for incident analysis request responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/dto/IncidentResponse.java -- incident dto API response DTO for incident response responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/dto/IncidentStatusUpdateRequest.java -- incident dto validated API request DTO for incident status update request responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/Incident.java -- incident backend domain/support type for incident responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/IncidentController.java -- incident REST API controller for incident controller responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/IncidentCreatedEvent.java -- incident backend domain/support type for incident created event responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/IncidentCreatedKafkaPublisher.java -- incident Kafka event publisher for incident created kafka publisher responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/IncidentGroupingPolicy.java -- incident backend domain/support type for incident grouping policy responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/IncidentRepository.java -- incident Spring Data persistence repository for incident repository responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/IncidentService.java -- incident backend business/service component for incident service responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/IncidentStatus.java -- incident domain status definition for incident status responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/InvestigationDispatcher.java -- incident backend domain/support type for investigation dispatcher responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/RedisIncidentState.java -- incident backend domain/support type for redis incident state responsibilities.
+backend/src/main/java/com/aegismesh/backend/incident/StringListJsonConverter.java -- incident backend domain/support type for string list json converter responsibilities.
+backend/src/main/java/com/aegismesh/backend/ingest/ApiKeyService.java -- ingest backend business/service component for api key service responsibilities.
+backend/src/main/java/com/aegismesh/backend/ingest/IngestController.java -- ingest REST API controller for ingest controller responsibilities.
+backend/src/main/java/com/aegismesh/backend/ingest/IngestRateLimiter.java -- ingest backend domain/support type for ingest rate limiter responsibilities.
+backend/src/main/java/com/aegismesh/backend/ingest/TenantApiKey.java -- ingest backend domain/support type for tenant api key responsibilities.
+backend/src/main/java/com/aegismesh/backend/ingest/TenantApiKeyRepository.java -- ingest Spring Data persistence repository for tenant api key repository responsibilities.
+backend/src/main/java/com/aegismesh/backend/report/IncidentReport.java -- report backend domain/support type for incident report responsibilities.
+backend/src/main/java/com/aegismesh/backend/report/IncidentReportRepository.java -- report Spring Data persistence repository for incident report repository responsibilities.
+backend/src/main/java/com/aegismesh/backend/report/ReportContent.java -- report backend domain/support type for report content responsibilities.
+backend/src/main/java/com/aegismesh/backend/report/ReportController.java -- report REST API controller for report controller responsibilities.
+backend/src/main/java/com/aegismesh/backend/report/ReportMitreMapping.java -- report backend domain/support type for report mitre mapping responsibilities.
+backend/src/main/java/com/aegismesh/backend/report/ReportPdfService.java -- report backend business/service component for report pdf service responsibilities.
+backend/src/main/java/com/aegismesh/backend/report/ReportRecommendation.java -- report backend domain/support type for report recommendation responsibilities.
+backend/src/main/java/com/aegismesh/backend/report/ReportRequest.java -- report validated API request DTO for report request responsibilities.
+backend/src/main/java/com/aegismesh/backend/report/ReportResponse.java -- report API response DTO for report response responsibilities.
+backend/src/main/java/com/aegismesh/backend/report/ReportService.java -- report backend business/service component for report service responsibilities.
+backend/src/main/java/com/aegismesh/backend/report/ReportTimelineEvent.java -- report backend domain/support type for report timeline event responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/AdminUserController.java -- security REST API controller for admin user controller responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/AppRole.java -- security authorization role definition for app role responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/AppUser.java -- security backend domain/support type for app user responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/AppUserRepository.java -- security Spring Data persistence repository for app user repository responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/AuthController.java -- security REST API controller for auth controller responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/AuthService.java -- security backend business/service component for auth service responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/CorrelationIdFilter.java -- security Spring Security/web request filter for correlation id filter responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/CreateUserRequest.java -- security validated API request DTO for create user request responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/JwtAuthenticationFilter.java -- security Spring Security/web request filter for jwt authentication filter responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/JwtService.java -- security backend business/service component for jwt service responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/LoginRateLimiter.java -- security backend domain/support type for login rate limiter responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/PoisonKafkaMessageException.java -- security exception/error type used by the backend for poison kafka message exception responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/SecurityConfig.java -- security Spring configuration and dependency wiring for security config responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/ServiceTokenAuthenticationFilter.java -- security Spring Security/web request filter for service token authentication filter responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/StartupSecretsValidator.java -- security backend domain/support type for startup secrets validator responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/UpdateUserRequest.java -- security validated API request DTO for update user request responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/UserBootstrap.java -- security backend domain/support type for user bootstrap responsibilities.
+backend/src/main/java/com/aegismesh/backend/security/UserResponse.java -- security API response DTO for user response responsibilities.
+backend/src/main/java/com/aegismesh/backend/tenant/Organization.java -- tenant backend domain/support type for organization responsibilities.
+backend/src/main/java/com/aegismesh/backend/tenant/OrganizationController.java -- tenant REST API controller for organization controller responsibilities.
+backend/src/main/java/com/aegismesh/backend/tenant/OrganizationRepository.java -- tenant Spring Data persistence repository for organization repository responsibilities.
+backend/src/main/java/com/aegismesh/backend/tenant/TenantContext.java -- tenant backend domain/support type for tenant context responsibilities.
+backend/src/main/java/com/aegismesh/backend/tenant/TenantDirectory.java -- tenant backend domain/support type for tenant directory responsibilities.
+backend/src/main/java/com/aegismesh/backend/tenant/TenantIdentifierResolver.java -- tenant backend domain/support type for tenant identifier resolver responsibilities.
+backend/src/main/java/com/aegismesh/backend/tenant/Tenants.java -- tenant backend domain/support type for tenants responsibilities.
+backend/src/main/java/com/aegismesh/backend/websocket/AlertBroadcastListener.java -- websocket event/WebSocket listener for alert broadcast listener responsibilities.
+backend/src/main/java/com/aegismesh/backend/websocket/WebSocketAuthInterceptor.java -- websocket backend domain/support type for web socket auth interceptor responsibilities.
+backend/src/main/java/com/aegismesh/backend/websocket/WebSocketConfig.java -- websocket Spring configuration and dependency wiring for web socket config responsibilities.
+backend/src/main/resources/application-local.yml -- Spring Boot runtime/profile settings in application-local.yml.
+backend/src/main/resources/application.yml -- Spring Boot runtime/profile settings in application.yml.
+backend/src/main/resources/db/migration/h2/V1__initial_schema.sql -- Flyway database migration v1 initial schema sql for the selected database profile.
+backend/src/main/resources/db/migration/h2/V2__multi_tenancy.sql -- Flyway database migration v2 multi tenancy sql for the selected database profile.
+backend/src/main/resources/db/migration/h2/V3__assets_and_agent_trace.sql -- Flyway database migration v3 assets and agent trace sql for the selected database profile.
+backend/src/main/resources/db/migration/h2/V4__tenant_api_keys.sql -- Flyway database migration v4 tenant api keys sql for the selected database profile.
+backend/src/main/resources/db/migration/h2/V5__controlled_response_adapters.sql -- Flyway database migration v5 controlled response adapters sql for the selected database profile.
+backend/src/main/resources/db/migration/mysql/V5__controlled_response_adapters.sql -- Flyway database migration v5 controlled response adapters sql for the selected database profile.
+backend/src/main/resources/logback-spring.xml -- Spring/Logback application logging configuration.
+backend/src/test/java/com/aegismesh/backend/action/ActionApprovalIntegrationTest.java -- Backend automated tests for action approval integration.
+backend/src/test/java/com/aegismesh/backend/action/ActionServiceTest.java -- Backend automated tests for action service.
+backend/src/test/java/com/aegismesh/backend/action/ActionTargetValidatorTest.java -- Backend automated tests for action target validator.
+backend/src/test/java/com/aegismesh/backend/action/kafka/ActionKafkaConsumerTest.java -- Backend automated tests for action kafka consumer.
+backend/src/test/java/com/aegismesh/backend/ai/AiStatusControllerTest.java -- Backend automated tests for ai status controller.
+backend/src/test/java/com/aegismesh/backend/alert/AlertRepositoryTest.java -- Backend automated tests for alert repository.
+backend/src/test/java/com/aegismesh/backend/alert/AlertServiceTest.java -- Backend automated tests for alert service.
+backend/src/test/java/com/aegismesh/backend/alert/kafka/AlertKafkaConsumerTest.java -- Backend automated tests for alert kafka consumer.
+backend/src/test/java/com/aegismesh/backend/AlertApiIntegrationTest.java -- Backend automated tests for alert api integration.
+backend/src/test/java/com/aegismesh/backend/evaluation/EvaluationApiIntegrationTest.java -- Backend automated tests for evaluation api integration.
+backend/src/test/java/com/aegismesh/backend/incident/IncidentGroupingPolicyTest.java -- Backend automated tests for incident grouping policy.
+backend/src/test/java/com/aegismesh/backend/ingest/IngestApiIntegrationTest.java -- Backend automated tests for ingest api integration.
+backend/src/test/java/com/aegismesh/backend/report/ReportApiIntegrationTest.java -- Backend automated tests for report api integration.
+backend/src/test/java/com/aegismesh/backend/security/AdminUserIntegrationTest.java -- Backend automated tests for admin user integration.
+backend/src/test/java/com/aegismesh/backend/security/StartupSecretsValidatorTest.java -- Backend automated tests for startup secrets validator.
+backend/src/test/java/com/aegismesh/backend/TenantIsolationIntegrationTest.java -- Backend automated tests for tenant isolation integration.
+backend/src/test/java/com/aegismesh/backend/websocket/AlertBroadcastListenerTest.java -- Backend automated tests for alert broadcast listener.
+backend/src/test/java/com/aegismesh/backend/websocket/WebSocketAuthInterceptorTest.java -- Backend automated tests for web socket auth interceptor.
+backend/src/test/resources/application.yml -- Backend automated tests for application.
+[chat-transcript.txt]
+
+chat-transcript.txt -- Saved conversation/transcript context; reference material, not executable application code.
+[CLAUDE.md]
+
+CLAUDE.md -- Repository-specific development and assistant guidance.
+[config]
+
+config/cicids_detector.json -- Detector operating configuration for the CICIDS evaluation/serving path.
+config/playbooks/botnet_iot.yaml -- Investigation/response playbook guidance for botnet iot.
+config/playbooks/brute_force.yaml -- Investigation/response playbook guidance for brute force.
+config/playbooks/c2_beaconing.yaml -- Investigation/response playbook guidance for c2 beaconing.
+config/playbooks/cloud_api_abuse.yaml -- Investigation/response playbook guidance for cloud api abuse.
+config/playbooks/credential_theft.yaml -- Investigation/response playbook guidance for credential theft.
+config/playbooks/cryptomining.yaml -- Investigation/response playbook guidance for cryptomining.
+config/playbooks/dga_dns.yaml -- Investigation/response playbook guidance for dga dns.
+config/playbooks/dos_ddos.yaml -- Investigation/response playbook guidance for dos ddos.
+config/playbooks/exfiltration.yaml -- Investigation/response playbook guidance for exfiltration.
+config/playbooks/insider_misuse.yaml -- Investigation/response playbook guidance for insider misuse.
+config/playbooks/known_exploit.yaml -- Investigation/response playbook guidance for known exploit.
+config/playbooks/lateral_movement.yaml -- Investigation/response playbook guidance for lateral movement.
+config/playbooks/malware_download.yaml -- Investigation/response playbook guidance for malware download.
+config/playbooks/phishing.yaml -- Investigation/response playbook guidance for phishing.
+config/playbooks/port_scan.yaml -- Investigation/response playbook guidance for port scan.
+config/playbooks/protocol_anomaly.yaml -- Investigation/response playbook guidance for protocol anomaly.
+config/playbooks/ransomware.yaml -- Investigation/response playbook guidance for ransomware.
+config/playbooks/supply_chain.yaml -- Investigation/response playbook guidance for supply chain.
+config/playbooks/unknown_anomaly.yaml -- Investigation/response playbook guidance for unknown anomaly.
+config/playbooks/valid_account_abuse.yaml -- Investigation/response playbook guidance for valid account abuse.
+config/playbooks/web_injection.yaml -- Investigation/response playbook guidance for web injection.
+config/playbooks/web_shell.yaml -- Investigation/response playbook guidance for web shell.
+config/protected_assets.yaml -- Protected asset/IP/CIDR configuration used to refuse unsafe response targets.
+config/rules/01-port_scan.yaml -- Detector rule configuration for the 01 port scan attack/event family.
+config/rules/02-brute_force.yaml -- Detector rule configuration for the 02 brute force attack/event family.
+config/rules/03-web_injection.yaml -- Detector rule configuration for the 03 web injection attack/event family.
+config/rules/04-web_shell.yaml -- Detector rule configuration for the 04 web shell attack/event family.
+config/rules/05-dos_ddos.yaml -- Detector rule configuration for the 05 dos ddos attack/event family.
+config/rules/06-c2_beaconing.yaml -- Detector rule configuration for the 06 c2 beaconing attack/event family.
+config/rules/07-dga_dns.yaml -- Detector rule configuration for the 07 dga dns attack/event family.
+config/rules/08-lateral_movement.yaml -- Detector rule configuration for the 08 lateral movement attack/event family.
+config/rules/09-exfiltration.yaml -- Detector rule configuration for the 09 exfiltration attack/event family.
+config/rules/10-credential_theft.yaml -- Detector rule configuration for the 10 credential theft attack/event family.
+config/rules/11-ransomware.yaml -- Detector rule configuration for the 11 ransomware attack/event family.
+config/rules/12-malware_download.yaml -- Detector rule configuration for the 12 malware download attack/event family.
+config/rules/13-insider_misuse.yaml -- Detector rule configuration for the 13 insider misuse attack/event family.
+config/rules/14-cryptomining.yaml -- Detector rule configuration for the 14 cryptomining attack/event family.
+config/rules/15-phishing.yaml -- Detector rule configuration for the 15 phishing attack/event family.
+config/rules/16-valid_account_abuse.yaml -- Detector rule configuration for the 16 valid account abuse attack/event family.
+config/rules/17-cloud_api_abuse.yaml -- Detector rule configuration for the 17 cloud api abuse attack/event family.
+config/rules/18-botnet_iot.yaml -- Detector rule configuration for the 18 botnet iot attack/event family.
+config/rules/19-known_exploit.yaml -- Detector rule configuration for the 19 known exploit attack/event family.
+config/rules/20-protocol_anomaly.yaml -- Detector rule configuration for the 20 protocol anomaly attack/event family.
+config/rules/21-supply_chain.yaml -- Detector rule configuration for the 21 supply chain attack/event family.
+config/rules/22-unknown_anomaly.yaml -- Detector rule configuration for the 22 unknown anomaly attack/event family.
+config/rules/23-auth-brute-force.yaml -- Detector rule configuration for the 23 auth brute force attack/event family.
+config/rules/24-auth-password-spray.yaml -- Detector rule configuration for the 24 auth password spray attack/event family.
+config/rules/25-auth-impossible-travel.yaml -- Detector rule configuration for the 25 auth impossible travel attack/event family.
+config/rules/26-auth-off-hours.yaml -- Detector rule configuration for the 26 auth off hours attack/event family.
+config/scoring.yaml -- Configuration for rule/scoring behavior used by the detector.
+[contracts]
+
+contracts/normalized-event.schema.json -- JSON Schema for the normalized event contract shared by telemetry producers and consumers.
+[data]
+
+data/knowledge/mitre/enterprise-attack.json -- Local ATT&CK/security knowledge source used to construct the RAG index.
+data/knowledge/owasp_top_10.md -- Offline security knowledge/playbook source document for owasp top 10.
+data/knowledge/playbooks/brute-force.md -- Offline security knowledge/playbook source document for brute force.
+data/knowledge/playbooks/c2-beaconing.md -- Offline security knowledge/playbook source document for c2 beaconing.
+data/knowledge/playbooks/data-exfiltration.md -- Offline security knowledge/playbook source document for data exfiltration.
+data/knowledge/playbooks/ddos.md -- Offline security knowledge/playbook source document for ddos.
+data/knowledge/playbooks/port-scan.md -- Offline security knowledge/playbook source document for port scan.
+data/knowledge/playbooks/sql-injection.md -- Offline security knowledge/playbook source document for sql injection.
+[dec.json]
+
+dec.json -- Root-level JSON data/configuration artifact used by the project workflow.
+[docker-compose.yml]
+
+docker-compose.yml -- Container topology, profiles, service wiring, ports, credentials, and persistent volumes.
+[docs]
+
+docs/adding-a-detector.md -- How to integrate or add a detector implementation.
+docs/ARCHITECTURE_DECISIONS.md -- Recorded architecture decisions and their rationale.
+docs/backend.md -- Backend API, persistence, security, and service integration guide.
+docs/connectors.md -- Supported security-event connectors and normalization guidance.
+docs/controlled-response-adapters.md -- Response adapter modes, guardrails, simulation, and real-adapter limitations.
+docs/coverage.md -- Detection family/rule coverage and its interpretation.
+docs/DECISIONS.md -- Project design decisions and rationale.
+docs/evaluation.md -- Evaluation protocol, dataset splits, measured detector performance, and limitations.
+docs/external_validation.md -- External dataset validation procedure and recorded caveats.
+docs/investigation-agent.md -- Investigation graph, provider setup, prompts, tools, and incident workflow.
+docs/KNOWN_LIMITATIONS.md -- Known system, evaluation, and operational limitations.
+docs/model_card.md -- Intended detector use, data, evaluation, risks, and model limitations.
+docs/MULTI_TENANCY.md -- Tenant context, data isolation, and tenant-specific configuration guide.
+docs/operations.md -- Local/deployed setup, configuration, monitoring, and operations guide.
+docs/PHASE4_ACCEPTANCE_REPORT.txt -- Phase 4 acceptance evidence and evaluation report.
+docs/PHASE5_CLOSEOUT_REPORT.txt -- Phase 5 acceptance criteria, tests, and close-out evidence.
+docs/PROGRESS.md -- Development phase and completion tracking notes.
+docs/rag.md -- Knowledge ingestion, retrieval, and RAG configuration guide.
+docs/redis-keys.md -- Project documentation for redis keys.
+docs/reporting-agent.md -- Deterministic incident report generation and backend persistence workflow.
+docs/response-agent.md -- Response proposal, approval, simulated execution, adapter, and audit workflow.
+docs/RESULTS.md -- Measured benchmark and Phase 6 evidence, including scripts, outputs, and unavailable measurements.
+docs/rules.md -- Rule detector format and rule calibration notes.
+docs/scoring.md -- Detector scoring and threshold behavior explanation.
+docs/STATUS.md -- Current project implementation/status summary.
+docs/streaming.md -- Kafka telemetry, detector consumer, ordering, and delivery semantics guide.
+[frontend]
+
+frontend/.gitignore -- Frontend build, lint, or repository configuration (.gitignore).
+frontend/.oxlintrc.json -- Frontend build, lint, or repository configuration (.oxlintrc.json).
+frontend/index.html -- Vite HTML shell that hosts the React application.
+frontend/package-lock.json -- Locked frontend dependency tree for reproducible npm installs.
+frontend/package.json -- Frontend package scripts and direct JavaScript/TypeScript dependencies.
+frontend/public/favicon.svg -- Static public browser asset (favicon.svg).
+frontend/public/icons.svg -- Static public browser asset (icons.svg).
+frontend/README.md -- Frontend-specific development and build instructions.
+frontend/src/api/client.ts -- Frontend API client module for typed backend requests and responses.
+frontend/src/api/endpoints.ts -- Frontend API endpoints module for typed backend requests and responses.
+frontend/src/api/types.ts -- Frontend API types module for typed backend requests and responses.
+frontend/src/app-types.ts -- Shared TypeScript domain/UI types used across frontend modules.
+frontend/src/App.tsx -- Top-level React application shell, navigation, login state, and view routing.
+frontend/src/assets/hero.png -- Static frontend asset used by the React interface (hero.png).
+frontend/src/assets/vite.svg -- Static frontend asset used by the React interface (vite.svg).
+frontend/src/components/ui.tsx -- Reusable React UI component module: ui.
+frontend/src/hooks/useAlertStream.ts -- Reusable React hook for use alert stream behavior.
+frontend/src/main.tsx -- Vite/React browser entry point that mounts the application.
+frontend/src/styles.css -- Global application layout, color, typography, and component styles.
+frontend/src/views/Admin.tsx -- React analyst view for the admin page/feature.
+frontend/src/views/Alerts.tsx -- React analyst view for the alerts page/feature.
+frontend/src/views/Approvals.tsx -- React analyst view for the approvals page/feature.
+frontend/src/views/ExternalValidation.tsx -- React analyst view for the external validation page/feature.
+frontend/src/views/History.tsx -- React analyst view for the history page/feature.
+frontend/src/views/Incident.tsx -- React analyst view for the incident page/feature.
+frontend/src/views/Misc.tsx -- React analyst view for the misc page/feature.
+frontend/src/views/Orgs.tsx -- React analyst view for the orgs page/feature.
+frontend/src/views/Overview.tsx -- React analyst view for the overview page/feature.
+frontend/src/views/Reports.tsx -- React analyst view for the reports page/feature.
+frontend/tsconfig.app.json -- TypeScript settings for browser application source.
+frontend/tsconfig.json -- Base TypeScript compiler settings for the frontend.
+frontend/tsconfig.node.json -- TypeScript settings for Node-based Vite configuration.
+frontend/vite.config.ts -- Vite development/build configuration.
+[Makefile]
+
+Makefile -- Convenience targets for common development and verification commands.
+[models]
+
+models/binary_detector.joblib -- Serialized binary attack/benign classifier artifact.
+models/classifier.joblib -- Serialized classifier artifact retained for detector evaluation/serving.
+models/confusion_friday_binary.png -- Saved model evaluation confusion-matrix plot for confusion friday binary.
+models/confusion_friday_family.png -- Saved model evaluation confusion-matrix plot for confusion friday family.
+models/confusion_monday_binary.png -- Saved model evaluation confusion-matrix plot for confusion monday binary.
+models/confusion_thursday_binary.png -- Saved model evaluation confusion-matrix plot for confusion thursday binary.
+models/confusion_tuesday_binary.png -- Saved model evaluation confusion-matrix plot for confusion tuesday binary.
+models/confusion_wednesday_binary.png -- Saved model evaluation confusion-matrix plot for confusion wednesday binary.
+models/confusion_wednesday_family.png -- Saved model evaluation confusion-matrix plot for confusion wednesday family.
+models/detector.joblib -- Active serialized detector artifact loaded by the serving path.
+models/detector.manifest.json -- Integrity and compatibility manifest for the active detector artifact.
+models/detector_config.json -- Feature and inference settings associated with the active detector.
+models/drift_reference.json -- Reference statistics used by the detector drift monitor.
+models/flow_rules.joblib -- Serialized calibrated flow-rule detector/fallback artifact.
+models/flow_rules.manifest.json -- Integrity manifest for the active flow-rule artifact.
+models/isolation_forest.joblib -- Serialized anomaly-model artifact retained by the model workspace.
+models/metrics.json -- Saved detector evaluation metrics associated with the active model.
+models/registry.json -- Model registry metadata describing available/current detector versions.
+models/registry/index.json -- Registry index mapping version identifiers to stored model artifacts.
+models/versions/4b38d6b55a4e3eb1/detector.joblib -- Immutable versioned detector artifact/manifest/metrics for model version 4b38d6b55a4e3eb1.
+models/versions/4b38d6b55a4e3eb1/detector.manifest.json -- Immutable versioned detector artifact/manifest/metrics for model version 4b38d6b55a4e3eb1.
+models/versions/4b38d6b55a4e3eb1/flow_rules.joblib -- Immutable versioned detector artifact/manifest/metrics for model version 4b38d6b55a4e3eb1.
+models/versions/4b38d6b55a4e3eb1/flow_rules.manifest.json -- Immutable versioned detector artifact/manifest/metrics for model version 4b38d6b55a4e3eb1.
+models/versions/4b38d6b55a4e3eb1/metrics.json -- Immutable versioned detector artifact/manifest/metrics for model version 4b38d6b55a4e3eb1.
+models/versions/54efdb6a3614cc31/detector.joblib -- Immutable versioned detector artifact/manifest/metrics for model version 54efdb6a3614cc31.
+models/versions/54efdb6a3614cc31/detector.manifest.json -- Immutable versioned detector artifact/manifest/metrics for model version 54efdb6a3614cc31.
+models/versions/54efdb6a3614cc31/flow_rules.joblib -- Immutable versioned detector artifact/manifest/metrics for model version 54efdb6a3614cc31.
+models/versions/54efdb6a3614cc31/flow_rules.manifest.json -- Immutable versioned detector artifact/manifest/metrics for model version 54efdb6a3614cc31.
+[monitoring]
+
+monitoring/grafana/aegismesh-overview.json -- Grafana dashboard definition for AegisMesh operational metrics.
+monitoring/grafana/provisioning/dashboards/aegismesh.yml -- Grafana dashboard-provider provisioning configuration.
+monitoring/grafana/provisioning/datasources/prometheus.yml -- Grafana datasource provisioning configuration for Prometheus.
+monitoring/prometheus/prometheus.yml -- Prometheus scrape/monitoring configuration for AegisMesh services.
+[PROJECT_ARCHITECTURE_AND_FILE_GUIDE.txt]
+
+PROJECT_ARCHITECTURE_AND_FILE_GUIDE.txt -- This guide: specialist-agent roles, system architecture, end-to-end flow, safety boundaries, and this exhaustive file catalog.
+[prototype.html]
+
+prototype.html -- Standalone UI prototype/mockup used for visual exploration, not the production React entry point.
+[README.md]
+
+README.md -- Project overview, setup, detector evaluation notes, safety boundaries, and core API usage.
+[results]
+
+results/a1_fpr_analysis.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for a1_fpr_analysis.
+results/ablation_metrics.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for ablation_metrics.
+results/adversarial_evasion.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for adversarial_evasion.
+results/arrays/02b9d428c10db18b/Friday_lightgbm_f8b47117498e.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_lightgbm_f8b47117498e.
+results/arrays/02b9d428c10db18b/Friday_random_forest_ffc118feef89.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_random_forest_ffc118feef89.
+results/arrays/02b9d428c10db18b/Friday_to_Wednesday_random_forest_828c7f21746e.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_to_Wednesday_random_forest_828c7f21746e.
+results/arrays/02b9d428c10db18b/Monday_extra_trees_358efbb99d06.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Monday_extra_trees_358efbb99d06.
+results/arrays/02b9d428c10db18b/Monday_extra_trees_65570ffa1a50.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Monday_extra_trees_65570ffa1a50.
+results/arrays/02b9d428c10db18b/protocol_b_random_forest_785efc9bb304.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by protocol_b_random_forest_785efc9bb304.
+results/arrays/02b9d428c10db18b/Thursday_extra_trees_7a3cd4985f38.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Thursday_extra_trees_7a3cd4985f38.
+results/arrays/02b9d428c10db18b/Thursday_lightgbm_96e3c26991a0.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Thursday_lightgbm_96e3c26991a0.
+results/arrays/02b9d428c10db18b/Tuesday_extra_trees_1b02ae744297.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Tuesday_extra_trees_1b02ae744297.
+results/arrays/02b9d428c10db18b/Tuesday_lightgbm_e804b91c36fb.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Tuesday_lightgbm_e804b91c36fb.
+results/arrays/02b9d428c10db18b/Wednesday_lightgbm_2fac069fc4a5.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_lightgbm_2fac069fc4a5.
+results/arrays/02b9d428c10db18b/Wednesday_random_forest_a7da1b48b8e0.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_random_forest_a7da1b48b8e0.
+results/arrays/02b9d428c10db18b/Wednesday_to_Friday_extra_trees_db34aa5642b8.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_to_Friday_extra_trees_db34aa5642b8.
+results/arrays/23743dd615a27256/Friday_lightgbm_f8b47117498e.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_lightgbm_f8b47117498e.
+results/arrays/23743dd615a27256/Friday_random_forest_ffc118feef89.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_random_forest_ffc118feef89.
+results/arrays/23743dd615a27256/Friday_to_Wednesday_random_forest_828c7f21746e.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_to_Wednesday_random_forest_828c7f21746e.
+results/arrays/23743dd615a27256/Monday_extra_trees_358efbb99d06.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Monday_extra_trees_358efbb99d06.
+results/arrays/23743dd615a27256/Monday_extra_trees_65570ffa1a50.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Monday_extra_trees_65570ffa1a50.
+results/arrays/23743dd615a27256/protocol_b_random_forest_785efc9bb304.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by protocol_b_random_forest_785efc9bb304.
+results/arrays/23743dd615a27256/Thursday_extra_trees_7a3cd4985f38.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Thursday_extra_trees_7a3cd4985f38.
+results/arrays/23743dd615a27256/Thursday_lightgbm_96e3c26991a0.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Thursday_lightgbm_96e3c26991a0.
+results/arrays/23743dd615a27256/Tuesday_extra_trees_1b02ae744297.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Tuesday_extra_trees_1b02ae744297.
+results/arrays/23743dd615a27256/Tuesday_lightgbm_e804b91c36fb.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Tuesday_lightgbm_e804b91c36fb.
+results/arrays/23743dd615a27256/Wednesday_lightgbm_2fac069fc4a5.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_lightgbm_2fac069fc4a5.
+results/arrays/23743dd615a27256/Wednesday_random_forest_a7da1b48b8e0.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_random_forest_a7da1b48b8e0.
+results/arrays/23743dd615a27256/Wednesday_to_Friday_extra_trees_db34aa5642b8.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_to_Friday_extra_trees_db34aa5642b8.
+results/arrays/6decba39bb2a6028/Friday_lightgbm_f8b47117498e.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_lightgbm_f8b47117498e.
+results/arrays/6decba39bb2a6028/Friday_random_forest_ffc118feef89.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_random_forest_ffc118feef89.
+results/arrays/6decba39bb2a6028/Thursday_lightgbm_96e3c26991a0.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Thursday_lightgbm_96e3c26991a0.
+results/deployment_model.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for deployment_model.
+results/diagnose_a1_friday_to_wednesday.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for diagnose_a1_friday_to_wednesday.
+results/diagnose_a1_wednesday_to_friday.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for diagnose_a1_wednesday_to_friday.
+results/diagnose_Friday.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for diagnose_Friday.
+results/diagnose_Friday_benign_scores.png -- Generated detector evaluation/diagnostic plot for diagnose_Friday_benign_scores.
+results/diagnose_Monday.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for diagnose_Monday.
+results/diagnose_Monday_benign_scores.png -- Generated detector evaluation/diagnostic plot for diagnose_Monday_benign_scores.
+results/diagnose_protocol_b.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for diagnose_protocol_b.
+results/diagnose_scores/29cc54a42aea0c40/Friday_extra_trees_0fc3bef990b1.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Friday_extra_trees_0fc3bef990b1).
+results/diagnose_scores/29cc54a42aea0c40/Friday_extra_trees_5d8a5690eaf7.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Friday_extra_trees_5d8a5690eaf7).
+results/diagnose_scores/29cc54a42aea0c40/Monday_extra_trees_3285400923c7.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Monday_extra_trees_3285400923c7).
+results/diagnose_scores/29cc54a42aea0c40/Monday_random_forest_16f30ed61d62.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Monday_random_forest_16f30ed61d62).
+results/diagnose_scores/29cc54a42aea0c40/Thursday_random_forest_06fe1e95b8c6.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Thursday_random_forest_06fe1e95b8c6).
+results/diagnose_scores/29cc54a42aea0c40/Thursday_random_forest_19c40bd0feb6.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Thursday_random_forest_19c40bd0feb6).
+results/diagnose_scores/29cc54a42aea0c40/Tuesday_lightgbm_b1bad19524b8.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Tuesday_lightgbm_b1bad19524b8).
+results/diagnose_scores/29cc54a42aea0c40/Tuesday_random_forest_026332bdfcae.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Tuesday_random_forest_026332bdfcae).
+results/diagnose_scores/29cc54a42aea0c40/Wednesday_lightgbm_49d979f4af2a.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Wednesday_lightgbm_49d979f4af2a).
+results/diagnose_scores/29cc54a42aea0c40/Wednesday_random_forest_9ac3d72cf75d.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Wednesday_random_forest_9ac3d72cf75d).
+results/diagnose_summary.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for diagnose_summary.
+results/diagnose_Thursday.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for diagnose_Thursday.
+results/diagnose_Thursday_benign_scores.png -- Generated detector evaluation/diagnostic plot for diagnose_Thursday_benign_scores.
+results/diagnose_Tuesday.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for diagnose_Tuesday.
+results/diagnose_Tuesday_benign_scores.png -- Generated detector evaluation/diagnostic plot for diagnose_Tuesday_benign_scores.
+results/diagnose_Wednesday.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for diagnose_Wednesday.
+results/diagnose_Wednesday_benign_scores.png -- Generated detector evaluation/diagnostic plot for diagnose_Wednesday_benign_scores.
+results/diagnostics/benign_score_histograms.png -- Generated detector evaluation/diagnostic plot for benign_score_histograms.
+results/diagnostics/cross_day_diagnostic.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for cross_day_diagnostic.
+results/drift_baseline.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for drift_baseline.
+results/external_run/cic2018-testbuild/comparison.json -- External-dataset evaluation output/manifest/status for comparison.
+results/external_run/cic2018-testbuild/manifest.csv -- External-dataset evaluation output/manifest/status for manifest.
+results/external_run/cic2018-testbuild/manifest.json -- External-dataset evaluation output/manifest/status for manifest.
+results/external_run/cic2018-testbuild/smoke/comparison.json -- External-dataset evaluation output/manifest/status for comparison.
+results/external_run/cic2018-testbuild/smoke/manifest.csv -- External-dataset evaluation output/manifest/status for manifest.
+results/external_run/cic2018-testbuild/smoke/status.json -- External-dataset evaluation output/manifest/status for status.
+results/external_run/cic2018-testbuild/status.json -- External-dataset evaluation output/manifest/status for status.
+results/inner_oof/inner_oof_Friday.json -- Inner out-of-fold training/calibration artifact for inner_oof_Friday; supports held-out threshold selection.
+results/inner_oof/inner_oof_Friday.npz -- Inner out-of-fold training/calibration artifact for inner_oof_Friday; supports held-out threshold selection.
+results/lofo_models/006ab2149c44febfcdf9152d.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 006ab2149c44febfcdf9152d.
+results/lofo_models/01e23404fc46197c2f012add.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 01e23404fc46197c2f012add.
+results/lofo_models/04f15ac39ab41b44da095c15.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 04f15ac39ab41b44da095c15.
+results/lofo_models/0ab490f2c3827ee053aea5da.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 0ab490f2c3827ee053aea5da.
+results/lofo_models/11dd82a56843bce5100d08ee.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 11dd82a56843bce5100d08ee.
+results/lofo_models/122523916babb102e7b54bb1.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 122523916babb102e7b54bb1.
+results/lofo_models/12e3c454f1922be07c8e486c.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 12e3c454f1922be07c8e486c.
+results/lofo_models/15ce1c7be4322b1d3afc33dd.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 15ce1c7be4322b1d3afc33dd.
+results/lofo_models/15d57991a244cfaa5265187d.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 15d57991a244cfaa5265187d.
+results/lofo_models/1869d6c66e871d51d2585be9.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 1869d6c66e871d51d2585be9.
+results/lofo_models/1b44992a620e44be2d158b88.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 1b44992a620e44be2d158b88.
+results/lofo_models/1bdbca13291e2675db010bce.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 1bdbca13291e2675db010bce.
+results/lofo_models/1f980dd2e8c53c1fe0ca1910.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 1f980dd2e8c53c1fe0ca1910.
+results/lofo_models/21b694f135a9cba50c8368c7.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 21b694f135a9cba50c8368c7.
+results/lofo_models/254c5292450a2c12eda880f7.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 254c5292450a2c12eda880f7.
+results/lofo_models/280b2f05ded593753510ce33.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 280b2f05ded593753510ce33.
+results/lofo_models/29ab55361631c0754c6c9be0.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 29ab55361631c0754c6c9be0.
+results/lofo_models/29e8524236d33ee3e8d436c4.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 29e8524236d33ee3e8d436c4.
+results/lofo_models/2d8689f4be279b793fb87485.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 2d8689f4be279b793fb87485.
+results/lofo_models/2f1a91024abd5ab03646286f.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 2f1a91024abd5ab03646286f.
+results/lofo_models/306596d0347043f94e69dd0a.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 306596d0347043f94e69dd0a.
+results/lofo_models/31ac87f18dd5e7ee4b525ee4.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 31ac87f18dd5e7ee4b525ee4.
+results/lofo_models/31f0f0f8a7aec22bd6509000.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 31f0f0f8a7aec22bd6509000.
+results/lofo_models/36992f71dc4cdf0a7e0c8a5c.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 36992f71dc4cdf0a7e0c8a5c.
+results/lofo_models/3742fbed87448f1ccb90533d.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 3742fbed87448f1ccb90533d.
+results/lofo_models/3945b939aab21c9a06a562b0.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 3945b939aab21c9a06a562b0.
+results/lofo_models/3c8b2df5ea4e2e3bbaa08227.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 3c8b2df5ea4e2e3bbaa08227.
+results/lofo_models/3f8ed98ca44cae2f8f881c6b.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 3f8ed98ca44cae2f8f881c6b.
+results/lofo_models/42ae4c6cf1a2087209d0b403.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 42ae4c6cf1a2087209d0b403.
+results/lofo_models/44ce79e15c54737138428a03.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 44ce79e15c54737138428a03.
+results/lofo_models/46849edadc698a736169664f.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 46849edadc698a736169664f.
+results/lofo_models/49f4d2df55296e8e8e257d3e.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 49f4d2df55296e8e8e257d3e.
+results/lofo_models/4e532be8f3ec1f92c4690a31.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 4e532be8f3ec1f92c4690a31.
+results/lofo_models/503a2987af7c543e0e21578c.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 503a2987af7c543e0e21578c.
+results/lofo_models/508eb7b4a1c81c8e7f5b3343.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 508eb7b4a1c81c8e7f5b3343.
+results/lofo_models/5135b65e1eae778c343713cd.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 5135b65e1eae778c343713cd.
+results/lofo_models/52a0a9a805a8fdd2a5a15ab0.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 52a0a9a805a8fdd2a5a15ab0.
+results/lofo_models/5c8d70187f034cbbf2807cb4.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 5c8d70187f034cbbf2807cb4.
+results/lofo_models/5d852966bd7b2d044735a5c3.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 5d852966bd7b2d044735a5c3.
+results/lofo_models/5d98288e199fbcfc402b31cc.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 5d98288e199fbcfc402b31cc.
+results/lofo_models/5de61b51c9665e6acd07adea.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 5de61b51c9665e6acd07adea.
+results/lofo_models/5fee6f10c60d4544a43ff613.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 5fee6f10c60d4544a43ff613.
+results/lofo_models/6110df3954de275676db4237.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 6110df3954de275676db4237.
+results/lofo_models/6296d430e74ed05027a27573.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 6296d430e74ed05027a27573.
+results/lofo_models/65a6ca2e12bacffd4bc38f50.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 65a6ca2e12bacffd4bc38f50.
+results/lofo_models/6962d99d4e9d35284b23f993.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 6962d99d4e9d35284b23f993.
+results/lofo_models/6c21e17b3621fbe003ddbaa4.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 6c21e17b3621fbe003ddbaa4.
+results/lofo_models/6cc3c1b24f53a0e6e7514a4b.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 6cc3c1b24f53a0e6e7514a4b.
+results/lofo_models/6def9677be4baf7e11ee1967.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 6def9677be4baf7e11ee1967.
+results/lofo_models/6ef7e54dfa2586c2e95bb94e.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 6ef7e54dfa2586c2e95bb94e.
+results/lofo_models/6fa401cd9418a4bedd9ff24e.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 6fa401cd9418a4bedd9ff24e.
+results/lofo_models/709f63215b3fc3af5bc6a5f9.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 709f63215b3fc3af5bc6a5f9.
+results/lofo_models/71d4fb4c47a6f6067f05c7dc.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 71d4fb4c47a6f6067f05c7dc.
+results/lofo_models/7246b30228124d5222b245f5.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 7246b30228124d5222b245f5.
+results/lofo_models/72d4d7aefcf39297484ecef8.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 72d4d7aefcf39297484ecef8.
+results/lofo_models/77d410d50c07b9b603460f76.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 77d410d50c07b9b603460f76.
+results/lofo_models/79de96c93bd66e981f80844d.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 79de96c93bd66e981f80844d.
+results/lofo_models/7a28a035e49635256c27bb5b.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 7a28a035e49635256c27bb5b.
+results/lofo_models/7a82afdfc9b2d841b93f8878.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 7a82afdfc9b2d841b93f8878.
+results/lofo_models/7a95952bb3203911153fc4f9.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 7a95952bb3203911153fc4f9.
+results/lofo_models/7ce3e944886278814ed94db1.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 7ce3e944886278814ed94db1.
+results/lofo_models/7da811dd39d680b22de04f57.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 7da811dd39d680b22de04f57.
+results/lofo_models/7f1bc71dbe25672b8eb0b8db.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 7f1bc71dbe25672b8eb0b8db.
+results/lofo_models/7ffd59ea6e30431bce1983a7.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 7ffd59ea6e30431bce1983a7.
+results/lofo_models/85412f6d1e63483e1cae2700.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 85412f6d1e63483e1cae2700.
+results/lofo_models/8731c22878e4fc818076aeb5.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 8731c22878e4fc818076aeb5.
+results/lofo_models/8b41cdca73c0dd1dcc78fcc6.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 8b41cdca73c0dd1dcc78fcc6.
+results/lofo_models/8b8c980a4fcd2383afda7ec4.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 8b8c980a4fcd2383afda7ec4.
+results/lofo_models/8db8acd8c0409072b7bf373d.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 8db8acd8c0409072b7bf373d.
+results/lofo_models/908100a01390509aa4b48475.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 908100a01390509aa4b48475.
+results/lofo_models/9c01e36eaada90bacbab2e03.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 9c01e36eaada90bacbab2e03.
+results/lofo_models/a21bd1a2f371ff6be3fb2fe9.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash a21bd1a2f371ff6be3fb2fe9.
+results/lofo_models/ad1adc1e32300f750c0f45b7.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash ad1adc1e32300f750c0f45b7.
+results/lofo_models/af7eb4630f42191479f5376d.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash af7eb4630f42191479f5376d.
+results/lofo_models/b16ade899b0ef065b17de6c1.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash b16ade899b0ef065b17de6c1.
+results/lofo_models/bd377fe4bbb6ecf70ef93f51.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash bd377fe4bbb6ecf70ef93f51.
+results/lofo_models/bd6892ad664ab6507e75701d.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash bd6892ad664ab6507e75701d.
+results/lofo_models/bdfa308ac8a7b699a7865b82.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash bdfa308ac8a7b699a7865b82.
+results/lofo_models/c35f8dbf8bd7ab0a7d7adf5e.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash c35f8dbf8bd7ab0a7d7adf5e.
+results/lofo_models/c8bdd66b451532cfad4c35e8.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash c8bdd66b451532cfad4c35e8.
+results/lofo_models/cac8f1a3179f877ea27c6187.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash cac8f1a3179f877ea27c6187.
+results/lofo_models/cb1af142b44460c1acbcab50.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash cb1af142b44460c1acbcab50.
+results/lofo_models/d2acedaa17de94ff4b885c06.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash d2acedaa17de94ff4b885c06.
+results/lofo_models/d4b2ae86276d865655a35324.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash d4b2ae86276d865655a35324.
+results/lofo_models/d5c3875a9ce31c64a30230a8.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash d5c3875a9ce31c64a30230a8.
+results/lofo_models/db17acf135d0203998765d5a.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash db17acf135d0203998765d5a.
+results/lofo_models/e469f057ba384b58afce9a61.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash e469f057ba384b58afce9a61.
+results/lofo_models/e4ffde8b54d10b4d3c51ffbe.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash e4ffde8b54d10b4d3c51ffbe.
+results/lofo_models/e86eb62e5fbfad452b6e999e.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash e86eb62e5fbfad452b6e999e.
+results/lofo_models/eba305e188e8b76d0ec10806.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash eba305e188e8b76d0ec10806.
+results/lofo_models/ede309f17ddb92201084fac1.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash ede309f17ddb92201084fac1.
+results/lofo_models/f28c2c27b70112383929b219.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash f28c2c27b70112383929b219.
+results/lofo_models/f43f9e820ae2e7c7433952b3.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash f43f9e820ae2e7c7433952b3.
+results/lofo_models/f47d046de7f4738e46d922db.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash f47d046de7f4738e46d922db.
+results/lofo_models/f8c35c3ddc6a804fa1ec6f35.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash f8c35c3ddc6a804fa1ec6f35.
+results/lofo_models/f9ea73db5d0cfd57c72b9b94.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash f9ea73db5d0cfd57c72b9b94.
+results/lofo_models/fa7d71540328c625e5e36a45.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash fa7d71540328c625e5e36a45.
+results/lofo_models/fab4c9ceb4bc327fc2a8c229.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash fab4c9ceb4bc327fc2a8c229.
+results/lofo_models/fd5e38825e017be63f050247.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash fd5e38825e017be63f050247.
+results/outer_Friday.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for outer_Friday.
+results/outer_Monday.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for outer_Monday.
+results/outer_scores/outer_scores_Friday.npz -- Outer-fold held-out score artifact for outer_scores_Friday; used for cross-day evaluation.
+results/outer_scores/outer_scores_Monday.npz -- Outer-fold held-out score artifact for outer_scores_Monday; used for cross-day evaluation.
+results/outer_scores/outer_scores_Thursday.npz -- Outer-fold held-out score artifact for outer_scores_Thursday; used for cross-day evaluation.
+results/outer_scores/outer_scores_Tuesday.npz -- Outer-fold held-out score artifact for outer_scores_Tuesday; used for cross-day evaluation.
+results/outer_scores/outer_scores_Wednesday.npz -- Outer-fold held-out score artifact for outer_scores_Wednesday; used for cross-day evaluation.
+results/outer_Thursday.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for outer_Thursday.
+results/outer_Tuesday.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for outer_Tuesday.
+results/outer_Wednesday.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for outer_Wednesday.
+results/phase4_eval.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for phase4_eval.
+results/phase6_agents_mock.json -- Captured 50-incident deterministic mock-agent benchmark output, including timing and local token estimates.
+results/phase6_agents_openrouter.json -- Captured five-incident OpenRouter agent sample, including timing, recorded calls, and local token estimates.
+results/phase6_benchmark.json -- Captured Phase 6 benchmark/probe output for phase6_benchmark.
+results/phase6_stack_health_probe.json -- Captured backend and AI endpoint health failures with observed elapsed times and machine metadata.
+results/serving_benchmark.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for serving_benchmark.
+results/smoke/arrays/1f2a54d3417a8197/Friday_lightgbm_7d59f5133e19.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_lightgbm_7d59f5133e19.
+results/smoke/arrays/1f2a54d3417a8197/Friday_lightgbm_8be070c25a96.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_lightgbm_8be070c25a96.
+results/smoke/arrays/1f2a54d3417a8197/Friday_to_Wednesday_extra_trees_85c61518207d.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_to_Wednesday_extra_trees_85c61518207d.
+results/smoke/arrays/1f2a54d3417a8197/Monday_extra_trees_88cc00770f91.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Monday_extra_trees_88cc00770f91.
+results/smoke/arrays/1f2a54d3417a8197/Monday_random_forest_8f12c3c88216.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Monday_random_forest_8f12c3c88216.
+results/smoke/arrays/1f2a54d3417a8197/protocol_b_random_forest_768b51dbe5ae.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by protocol_b_random_forest_768b51dbe5ae.
+results/smoke/arrays/1f2a54d3417a8197/Thursday_extra_trees_ca74767b97e9.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Thursday_extra_trees_ca74767b97e9.
+results/smoke/arrays/1f2a54d3417a8197/Thursday_random_forest_6829cad7a24a.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Thursday_random_forest_6829cad7a24a.
+results/smoke/arrays/1f2a54d3417a8197/Tuesday_extra_trees_5781cd64faf4.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Tuesday_extra_trees_5781cd64faf4.
+results/smoke/arrays/1f2a54d3417a8197/Tuesday_random_forest_5af5772405a5.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Tuesday_random_forest_5af5772405a5.
+results/smoke/arrays/1f2a54d3417a8197/Wednesday_lightgbm_73a2107949bf.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_lightgbm_73a2107949bf.
+results/smoke/arrays/1f2a54d3417a8197/Wednesday_lightgbm_d7fb94633e70.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_lightgbm_d7fb94633e70.
+results/smoke/arrays/1f2a54d3417a8197/Wednesday_to_Friday_extra_trees_8d6305c07835.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_to_Friday_extra_trees_8d6305c07835.
+results/smoke/arrays/a333d8e8a2e90bd0/Friday_lightgbm_7d59f5133e19.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_lightgbm_7d59f5133e19.
+results/smoke/arrays/a333d8e8a2e90bd0/Friday_lightgbm_8be070c25a96.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_lightgbm_8be070c25a96.
+results/smoke/arrays/a333d8e8a2e90bd0/Friday_to_Wednesday_extra_trees_85c61518207d.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_to_Wednesday_extra_trees_85c61518207d.
+results/smoke/arrays/a333d8e8a2e90bd0/Monday_extra_trees_88cc00770f91.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Monday_extra_trees_88cc00770f91.
+results/smoke/arrays/a333d8e8a2e90bd0/Monday_random_forest_8f12c3c88216.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Monday_random_forest_8f12c3c88216.
+results/smoke/arrays/a333d8e8a2e90bd0/protocol_b_random_forest_768b51dbe5ae.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by protocol_b_random_forest_768b51dbe5ae.
+results/smoke/arrays/a333d8e8a2e90bd0/Thursday_extra_trees_ca74767b97e9.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Thursday_extra_trees_ca74767b97e9.
+results/smoke/arrays/a333d8e8a2e90bd0/Thursday_random_forest_6829cad7a24a.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Thursday_random_forest_6829cad7a24a.
+results/smoke/arrays/a333d8e8a2e90bd0/Tuesday_extra_trees_5781cd64faf4.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Tuesday_extra_trees_5781cd64faf4.
+results/smoke/arrays/a333d8e8a2e90bd0/Tuesday_random_forest_5af5772405a5.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Tuesday_random_forest_5af5772405a5.
+results/smoke/arrays/a333d8e8a2e90bd0/Wednesday_lightgbm_73a2107949bf.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_lightgbm_73a2107949bf.
+results/smoke/arrays/a333d8e8a2e90bd0/Wednesday_lightgbm_d7fb94633e70.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_lightgbm_d7fb94633e70.
+results/smoke/arrays/a333d8e8a2e90bd0/Wednesday_to_Friday_extra_trees_8d6305c07835.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_to_Friday_extra_trees_8d6305c07835.
+results/smoke/arrays/a850c380dd72201e/Friday_lightgbm_7d59f5133e19.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_lightgbm_7d59f5133e19.
+results/smoke/arrays/a850c380dd72201e/Friday_lightgbm_8be070c25a96.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_lightgbm_8be070c25a96.
+results/smoke/arrays/a850c380dd72201e/Friday_to_Wednesday_extra_trees_85c61518207d.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_to_Wednesday_extra_trees_85c61518207d.
+results/smoke/arrays/a850c380dd72201e/Monday_extra_trees_88cc00770f91.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Monday_extra_trees_88cc00770f91.
+results/smoke/arrays/a850c380dd72201e/Monday_random_forest_8f12c3c88216.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Monday_random_forest_8f12c3c88216.
+results/smoke/arrays/a850c380dd72201e/protocol_b_random_forest_768b51dbe5ae.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by protocol_b_random_forest_768b51dbe5ae.
+results/smoke/arrays/a850c380dd72201e/Thursday_extra_trees_ca74767b97e9.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Thursday_extra_trees_ca74767b97e9.
+results/smoke/arrays/a850c380dd72201e/Thursday_random_forest_6829cad7a24a.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Thursday_random_forest_6829cad7a24a.
+results/smoke/arrays/a850c380dd72201e/Tuesday_extra_trees_5781cd64faf4.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Tuesday_extra_trees_5781cd64faf4.
+results/smoke/arrays/a850c380dd72201e/Tuesday_random_forest_5af5772405a5.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Tuesday_random_forest_5af5772405a5.
+results/smoke/arrays/a850c380dd72201e/Wednesday_lightgbm_73a2107949bf.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_lightgbm_73a2107949bf.
+results/smoke/arrays/a850c380dd72201e/Wednesday_lightgbm_d7fb94633e70.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_lightgbm_d7fb94633e70.
+results/smoke/arrays/a850c380dd72201e/Wednesday_to_Friday_extra_trees_8d6305c07835.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_to_Friday_extra_trees_8d6305c07835.
+results/smoke/arrays/f5eb8ac8af6ffed2/Friday_lightgbm_7d59f5133e19.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_lightgbm_7d59f5133e19.
+results/smoke/arrays/f5eb8ac8af6ffed2/Friday_lightgbm_8be070c25a96.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_lightgbm_8be070c25a96.
+results/smoke/arrays/f5eb8ac8af6ffed2/Friday_to_Wednesday_extra_trees_85c61518207d.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Friday_to_Wednesday_extra_trees_85c61518207d.
+results/smoke/arrays/f5eb8ac8af6ffed2/Monday_extra_trees_88cc00770f91.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Monday_extra_trees_88cc00770f91.
+results/smoke/arrays/f5eb8ac8af6ffed2/Monday_random_forest_8f12c3c88216.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Monday_random_forest_8f12c3c88216.
+results/smoke/arrays/f5eb8ac8af6ffed2/protocol_b_random_forest_768b51dbe5ae.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by protocol_b_random_forest_768b51dbe5ae.
+results/smoke/arrays/f5eb8ac8af6ffed2/Thursday_extra_trees_ca74767b97e9.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Thursday_extra_trees_ca74767b97e9.
+results/smoke/arrays/f5eb8ac8af6ffed2/Thursday_random_forest_6829cad7a24a.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Thursday_random_forest_6829cad7a24a.
+results/smoke/arrays/f5eb8ac8af6ffed2/Tuesday_extra_trees_5781cd64faf4.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Tuesday_extra_trees_5781cd64faf4.
+results/smoke/arrays/f5eb8ac8af6ffed2/Tuesday_random_forest_5af5772405a5.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Tuesday_random_forest_5af5772405a5.
+results/smoke/arrays/f5eb8ac8af6ffed2/Wednesday_lightgbm_73a2107949bf.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_lightgbm_73a2107949bf.
+results/smoke/arrays/f5eb8ac8af6ffed2/Wednesday_lightgbm_d7fb94633e70.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_lightgbm_d7fb94633e70.
+results/smoke/arrays/f5eb8ac8af6ffed2/Wednesday_to_Friday_extra_trees_8d6305c07835.npz -- Compressed numeric model/evaluation array cache for the day/model/run identified by Wednesday_to_Friday_extra_trees_8d6305c07835.
+results/smoke/cache/4aceb490b3810d408b6b/Friday/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00000).
+results/smoke/cache/4aceb490b3810d408b6b/Friday/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00001).
+results/smoke/cache/4aceb490b3810d408b6b/Friday/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00002).
+results/smoke/cache/4aceb490b3810d408b6b/Friday/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00003).
+results/smoke/cache/4aceb490b3810d408b6b/Friday/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00004).
+results/smoke/cache/4aceb490b3810d408b6b/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00000).
+results/smoke/cache/4aceb490b3810d408b6b/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00001).
+results/smoke/cache/4aceb490b3810d408b6b/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00002).
+results/smoke/cache/4aceb490b3810d408b6b/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00003).
+results/smoke/cache/4aceb490b3810d408b6b/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00004).
+results/smoke/cache/4aceb490b3810d408b6b/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00005.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00005).
+results/smoke/cache/4aceb490b3810d408b6b/Friday/Friday-WorkingHours-Morning.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Morning.pcap_ISCX_00000).
+results/smoke/cache/4aceb490b3810d408b6b/Friday/Friday-WorkingHours-Morning.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Morning.pcap_ISCX_00001).
+results/smoke/cache/4aceb490b3810d408b6b/Friday/Friday-WorkingHours-Morning.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Morning.pcap_ISCX_00002).
+results/smoke/cache/4aceb490b3810d408b6b/Friday/Friday-WorkingHours-Morning.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Morning.pcap_ISCX_00003).
+results/smoke/cache/4aceb490b3810d408b6b/manifest.json -- Manifest describing the cached smoke-evaluation inputs, artifacts, and run identity.
+results/smoke/cache/4aceb490b3810d408b6b/Monday/Monday-WorkingHours.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00000).
+results/smoke/cache/4aceb490b3810d408b6b/Monday/Monday-WorkingHours.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00001).
+results/smoke/cache/4aceb490b3810d408b6b/Monday/Monday-WorkingHours.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00002).
+results/smoke/cache/4aceb490b3810d408b6b/Monday/Monday-WorkingHours.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00003).
+results/smoke/cache/4aceb490b3810d408b6b/Monday/Monday-WorkingHours.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00004).
+results/smoke/cache/4aceb490b3810d408b6b/Monday/Monday-WorkingHours.pcap_ISCX_00005.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00005).
+results/smoke/cache/4aceb490b3810d408b6b/Monday/Monday-WorkingHours.pcap_ISCX_00006.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00006).
+results/smoke/cache/4aceb490b3810d408b6b/Monday/Monday-WorkingHours.pcap_ISCX_00007.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00007).
+results/smoke/cache/4aceb490b3810d408b6b/Monday/Monday-WorkingHours.pcap_ISCX_00008.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00008).
+results/smoke/cache/4aceb490b3810d408b6b/Monday/Monday-WorkingHours.pcap_ISCX_00009.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00009).
+results/smoke/cache/4aceb490b3810d408b6b/Monday/Monday-WorkingHours.pcap_ISCX_00010.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00010).
+results/smoke/cache/4aceb490b3810d408b6b/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00000).
+results/smoke/cache/4aceb490b3810d408b6b/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00001).
+results/smoke/cache/4aceb490b3810d408b6b/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00002).
+results/smoke/cache/4aceb490b3810d408b6b/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00003).
+results/smoke/cache/4aceb490b3810d408b6b/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00004).
+results/smoke/cache/4aceb490b3810d408b6b/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00005.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00005).
+results/smoke/cache/4aceb490b3810d408b6b/Thursday/Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00000).
+results/smoke/cache/4aceb490b3810d408b6b/Thursday/Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00001).
+results/smoke/cache/4aceb490b3810d408b6b/Thursday/Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00002).
+results/smoke/cache/4aceb490b3810d408b6b/Thursday/Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00003).
+results/smoke/cache/4aceb490b3810d408b6b/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00000).
+results/smoke/cache/4aceb490b3810d408b6b/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00001).
+results/smoke/cache/4aceb490b3810d408b6b/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00002).
+results/smoke/cache/4aceb490b3810d408b6b/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00003).
+results/smoke/cache/4aceb490b3810d408b6b/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00004).
+results/smoke/cache/4aceb490b3810d408b6b/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00005.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00005).
+results/smoke/cache/4aceb490b3810d408b6b/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00006.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00006).
+results/smoke/cache/4aceb490b3810d408b6b/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00007.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00007).
+results/smoke/cache/4aceb490b3810d408b6b/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00008.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00008).
+results/smoke/cache/4aceb490b3810d408b6b/Wednesday/Wednesday-workingHours.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00000).
+results/smoke/cache/4aceb490b3810d408b6b/Wednesday/Wednesday-workingHours.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00001).
+results/smoke/cache/4aceb490b3810d408b6b/Wednesday/Wednesday-workingHours.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00002).
+results/smoke/cache/4aceb490b3810d408b6b/Wednesday/Wednesday-workingHours.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00003).
+results/smoke/cache/4aceb490b3810d408b6b/Wednesday/Wednesday-workingHours.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00004).
+results/smoke/cache/4aceb490b3810d408b6b/Wednesday/Wednesday-workingHours.pcap_ISCX_00005.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00005).
+results/smoke/cache/4aceb490b3810d408b6b/Wednesday/Wednesday-workingHours.pcap_ISCX_00006.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00006).
+results/smoke/cache/4aceb490b3810d408b6b/Wednesday/Wednesday-workingHours.pcap_ISCX_00007.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00007).
+results/smoke/cache/4aceb490b3810d408b6b/Wednesday/Wednesday-workingHours.pcap_ISCX_00008.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00008).
+results/smoke/cache/4aceb490b3810d408b6b/Wednesday/Wednesday-workingHours.pcap_ISCX_00009.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00009).
+results/smoke/cache/4aceb490b3810d408b6b/Wednesday/Wednesday-workingHours.pcap_ISCX_00010.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00010).
+results/smoke/cache/4aceb490b3810d408b6b/Wednesday/Wednesday-workingHours.pcap_ISCX_00011.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00011).
+results/smoke/cache/4aceb490b3810d408b6b/Wednesday/Wednesday-workingHours.pcap_ISCX_00012.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00012).
+results/smoke/cache/4aceb490b3810d408b6b/Wednesday/Wednesday-workingHours.pcap_ISCX_00013.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00013).
+results/smoke/cache/81497d5bf32e862c6c57/Friday/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00000).
+results/smoke/cache/81497d5bf32e862c6c57/Friday/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00001).
+results/smoke/cache/81497d5bf32e862c6c57/Friday/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00002).
+results/smoke/cache/81497d5bf32e862c6c57/Friday/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00003).
+results/smoke/cache/81497d5bf32e862c6c57/Friday/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00004).
+results/smoke/cache/81497d5bf32e862c6c57/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00000).
+results/smoke/cache/81497d5bf32e862c6c57/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00001).
+results/smoke/cache/81497d5bf32e862c6c57/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00002).
+results/smoke/cache/81497d5bf32e862c6c57/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00003).
+results/smoke/cache/81497d5bf32e862c6c57/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00004).
+results/smoke/cache/81497d5bf32e862c6c57/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00005.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00005).
+results/smoke/cache/81497d5bf32e862c6c57/Friday/Friday-WorkingHours-Morning.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Morning.pcap_ISCX_00000).
+results/smoke/cache/81497d5bf32e862c6c57/Friday/Friday-WorkingHours-Morning.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Morning.pcap_ISCX_00001).
+results/smoke/cache/81497d5bf32e862c6c57/Friday/Friday-WorkingHours-Morning.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Morning.pcap_ISCX_00002).
+results/smoke/cache/81497d5bf32e862c6c57/Friday/Friday-WorkingHours-Morning.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Morning.pcap_ISCX_00003).
+results/smoke/cache/81497d5bf32e862c6c57/manifest.json -- Manifest describing the cached smoke-evaluation inputs, artifacts, and run identity.
+results/smoke/cache/81497d5bf32e862c6c57/Monday/Monday-WorkingHours.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00000).
+results/smoke/cache/81497d5bf32e862c6c57/Monday/Monday-WorkingHours.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00001).
+results/smoke/cache/81497d5bf32e862c6c57/Monday/Monday-WorkingHours.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00002).
+results/smoke/cache/81497d5bf32e862c6c57/Monday/Monday-WorkingHours.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00003).
+results/smoke/cache/81497d5bf32e862c6c57/Monday/Monday-WorkingHours.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00004).
+results/smoke/cache/81497d5bf32e862c6c57/Monday/Monday-WorkingHours.pcap_ISCX_00005.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00005).
+results/smoke/cache/81497d5bf32e862c6c57/Monday/Monday-WorkingHours.pcap_ISCX_00006.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00006).
+results/smoke/cache/81497d5bf32e862c6c57/Monday/Monday-WorkingHours.pcap_ISCX_00007.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00007).
+results/smoke/cache/81497d5bf32e862c6c57/Monday/Monday-WorkingHours.pcap_ISCX_00008.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00008).
+results/smoke/cache/81497d5bf32e862c6c57/Monday/Monday-WorkingHours.pcap_ISCX_00009.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00009).
+results/smoke/cache/81497d5bf32e862c6c57/Monday/Monday-WorkingHours.pcap_ISCX_00010.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00010).
+results/smoke/cache/81497d5bf32e862c6c57/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00000).
+results/smoke/cache/81497d5bf32e862c6c57/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00001).
+results/smoke/cache/81497d5bf32e862c6c57/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00002).
+results/smoke/cache/81497d5bf32e862c6c57/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00003).
+results/smoke/cache/81497d5bf32e862c6c57/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00004).
+results/smoke/cache/81497d5bf32e862c6c57/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00005.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00005).
+results/smoke/cache/81497d5bf32e862c6c57/Thursday/Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00000).
+results/smoke/cache/81497d5bf32e862c6c57/Thursday/Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00001).
+results/smoke/cache/81497d5bf32e862c6c57/Thursday/Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00002).
+results/smoke/cache/81497d5bf32e862c6c57/Thursday/Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00003).
+results/smoke/cache/81497d5bf32e862c6c57/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00000).
+results/smoke/cache/81497d5bf32e862c6c57/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00001).
+results/smoke/cache/81497d5bf32e862c6c57/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00002).
+results/smoke/cache/81497d5bf32e862c6c57/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00003).
+results/smoke/cache/81497d5bf32e862c6c57/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00004).
+results/smoke/cache/81497d5bf32e862c6c57/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00005.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00005).
+results/smoke/cache/81497d5bf32e862c6c57/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00006.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00006).
+results/smoke/cache/81497d5bf32e862c6c57/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00007.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00007).
+results/smoke/cache/81497d5bf32e862c6c57/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00008.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00008).
+results/smoke/cache/81497d5bf32e862c6c57/Wednesday/Wednesday-workingHours.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00000).
+results/smoke/cache/81497d5bf32e862c6c57/Wednesday/Wednesday-workingHours.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00001).
+results/smoke/cache/81497d5bf32e862c6c57/Wednesday/Wednesday-workingHours.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00002).
+results/smoke/cache/81497d5bf32e862c6c57/Wednesday/Wednesday-workingHours.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00003).
+results/smoke/cache/81497d5bf32e862c6c57/Wednesday/Wednesday-workingHours.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00004).
+results/smoke/cache/81497d5bf32e862c6c57/Wednesday/Wednesday-workingHours.pcap_ISCX_00005.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00005).
+results/smoke/cache/81497d5bf32e862c6c57/Wednesday/Wednesday-workingHours.pcap_ISCX_00006.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00006).
+results/smoke/cache/81497d5bf32e862c6c57/Wednesday/Wednesday-workingHours.pcap_ISCX_00007.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00007).
+results/smoke/cache/81497d5bf32e862c6c57/Wednesday/Wednesday-workingHours.pcap_ISCX_00008.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00008).
+results/smoke/cache/81497d5bf32e862c6c57/Wednesday/Wednesday-workingHours.pcap_ISCX_00009.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00009).
+results/smoke/cache/81497d5bf32e862c6c57/Wednesday/Wednesday-workingHours.pcap_ISCX_00010.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00010).
+results/smoke/cache/81497d5bf32e862c6c57/Wednesday/Wednesday-workingHours.pcap_ISCX_00011.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00011).
+results/smoke/cache/81497d5bf32e862c6c57/Wednesday/Wednesday-workingHours.pcap_ISCX_00012.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00012).
+results/smoke/cache/81497d5bf32e862c6c57/Wednesday/Wednesday-workingHours.pcap_ISCX_00013.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00013).
+results/smoke/cache/d66120b19e1abd74a276/Friday/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00000).
+results/smoke/cache/d66120b19e1abd74a276/Friday/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00001).
+results/smoke/cache/d66120b19e1abd74a276/Friday/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00002).
+results/smoke/cache/d66120b19e1abd74a276/Friday/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00003).
+results/smoke/cache/d66120b19e1abd74a276/Friday/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-DDos.pcap_ISCX_00004).
+results/smoke/cache/d66120b19e1abd74a276/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00000).
+results/smoke/cache/d66120b19e1abd74a276/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00001).
+results/smoke/cache/d66120b19e1abd74a276/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00002).
+results/smoke/cache/d66120b19e1abd74a276/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00003).
+results/smoke/cache/d66120b19e1abd74a276/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00004).
+results/smoke/cache/d66120b19e1abd74a276/Friday/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00005.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX_00005).
+results/smoke/cache/d66120b19e1abd74a276/Friday/Friday-WorkingHours-Morning.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Morning.pcap_ISCX_00000).
+results/smoke/cache/d66120b19e1abd74a276/Friday/Friday-WorkingHours-Morning.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Morning.pcap_ISCX_00001).
+results/smoke/cache/d66120b19e1abd74a276/Friday/Friday-WorkingHours-Morning.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Morning.pcap_ISCX_00002).
+results/smoke/cache/d66120b19e1abd74a276/Friday/Friday-WorkingHours-Morning.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Friday-WorkingHours-Morning.pcap_ISCX_00003).
+results/smoke/cache/d66120b19e1abd74a276/manifest.json -- Manifest describing the cached smoke-evaluation inputs, artifacts, and run identity.
+results/smoke/cache/d66120b19e1abd74a276/Monday/Monday-WorkingHours.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00000).
+results/smoke/cache/d66120b19e1abd74a276/Monday/Monday-WorkingHours.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00001).
+results/smoke/cache/d66120b19e1abd74a276/Monday/Monday-WorkingHours.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00002).
+results/smoke/cache/d66120b19e1abd74a276/Monday/Monday-WorkingHours.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00003).
+results/smoke/cache/d66120b19e1abd74a276/Monday/Monday-WorkingHours.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00004).
+results/smoke/cache/d66120b19e1abd74a276/Monday/Monday-WorkingHours.pcap_ISCX_00005.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00005).
+results/smoke/cache/d66120b19e1abd74a276/Monday/Monday-WorkingHours.pcap_ISCX_00006.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00006).
+results/smoke/cache/d66120b19e1abd74a276/Monday/Monday-WorkingHours.pcap_ISCX_00007.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00007).
+results/smoke/cache/d66120b19e1abd74a276/Monday/Monday-WorkingHours.pcap_ISCX_00008.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00008).
+results/smoke/cache/d66120b19e1abd74a276/Monday/Monday-WorkingHours.pcap_ISCX_00009.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00009).
+results/smoke/cache/d66120b19e1abd74a276/Monday/Monday-WorkingHours.pcap_ISCX_00010.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Monday-WorkingHours.pcap_ISCX_00010).
+results/smoke/cache/d66120b19e1abd74a276/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00000).
+results/smoke/cache/d66120b19e1abd74a276/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00001).
+results/smoke/cache/d66120b19e1abd74a276/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00002).
+results/smoke/cache/d66120b19e1abd74a276/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00003).
+results/smoke/cache/d66120b19e1abd74a276/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00004).
+results/smoke/cache/d66120b19e1abd74a276/Thursday/Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00005.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX_00005).
+results/smoke/cache/d66120b19e1abd74a276/Thursday/Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00000).
+results/smoke/cache/d66120b19e1abd74a276/Thursday/Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00001).
+results/smoke/cache/d66120b19e1abd74a276/Thursday/Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00002).
+results/smoke/cache/d66120b19e1abd74a276/Thursday/Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX_00003).
+results/smoke/cache/d66120b19e1abd74a276/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00000).
+results/smoke/cache/d66120b19e1abd74a276/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00001).
+results/smoke/cache/d66120b19e1abd74a276/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00002).
+results/smoke/cache/d66120b19e1abd74a276/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00003).
+results/smoke/cache/d66120b19e1abd74a276/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00004).
+results/smoke/cache/d66120b19e1abd74a276/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00005.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00005).
+results/smoke/cache/d66120b19e1abd74a276/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00006.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00006).
+results/smoke/cache/d66120b19e1abd74a276/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00007.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00007).
+results/smoke/cache/d66120b19e1abd74a276/Tuesday/Tuesday-WorkingHours.pcap_ISCX_00008.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Tuesday-WorkingHours.pcap_ISCX_00008).
+results/smoke/cache/d66120b19e1abd74a276/Wednesday/Wednesday-workingHours.pcap_ISCX_00000.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00000).
+results/smoke/cache/d66120b19e1abd74a276/Wednesday/Wednesday-workingHours.pcap_ISCX_00001.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00001).
+results/smoke/cache/d66120b19e1abd74a276/Wednesday/Wednesday-workingHours.pcap_ISCX_00002.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00002).
+results/smoke/cache/d66120b19e1abd74a276/Wednesday/Wednesday-workingHours.pcap_ISCX_00003.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00003).
+results/smoke/cache/d66120b19e1abd74a276/Wednesday/Wednesday-workingHours.pcap_ISCX_00004.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00004).
+results/smoke/cache/d66120b19e1abd74a276/Wednesday/Wednesday-workingHours.pcap_ISCX_00005.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00005).
+results/smoke/cache/d66120b19e1abd74a276/Wednesday/Wednesday-workingHours.pcap_ISCX_00006.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00006).
+results/smoke/cache/d66120b19e1abd74a276/Wednesday/Wednesday-workingHours.pcap_ISCX_00007.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00007).
+results/smoke/cache/d66120b19e1abd74a276/Wednesday/Wednesday-workingHours.pcap_ISCX_00008.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00008).
+results/smoke/cache/d66120b19e1abd74a276/Wednesday/Wednesday-workingHours.pcap_ISCX_00009.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00009).
+results/smoke/cache/d66120b19e1abd74a276/Wednesday/Wednesday-workingHours.pcap_ISCX_00010.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00010).
+results/smoke/cache/d66120b19e1abd74a276/Wednesday/Wednesday-workingHours.pcap_ISCX_00011.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00011).
+results/smoke/cache/d66120b19e1abd74a276/Wednesday/Wednesday-workingHours.pcap_ISCX_00012.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00012).
+results/smoke/cache/d66120b19e1abd74a276/Wednesday/Wednesday-workingHours.pcap_ISCX_00013.npz -- Compressed numeric score/feature checkpoint from the detector smoke evaluation (Wednesday-workingHours.pcap_ISCX_00013).
+results/smoke/confusion/confusion_friday_binary.png -- Rendered confusion-matrix or diagnostic plot from the detector smoke evaluation.
+results/smoke/confusion/confusion_friday_family.png -- Rendered confusion-matrix or diagnostic plot from the detector smoke evaluation.
+results/smoke/confusion/confusion_monday_binary.png -- Rendered confusion-matrix or diagnostic plot from the detector smoke evaluation.
+results/smoke/confusion/confusion_thursday_binary.png -- Rendered confusion-matrix or diagnostic plot from the detector smoke evaluation.
+results/smoke/confusion/confusion_tuesday_binary.png -- Rendered confusion-matrix or diagnostic plot from the detector smoke evaluation.
+results/smoke/confusion/confusion_wednesday_binary.png -- Rendered confusion-matrix or diagnostic plot from the detector smoke evaluation.
+results/smoke/confusion/confusion_wednesday_family.png -- Rendered confusion-matrix or diagnostic plot from the detector smoke evaluation.
+results/smoke/deployment_model.json -- Detector deployment-artifact description emitted by the smoke evaluation.
+results/smoke/diagnose_a1_friday_to_wednesday.json -- Smoke-run score/threshold diagnostic output for diagnose_a1_friday_to_wednesday.
+results/smoke/diagnose_a1_wednesday_to_friday.json -- Smoke-run score/threshold diagnostic output for diagnose_a1_wednesday_to_friday.
+results/smoke/diagnose_Friday.json -- Smoke-run score/threshold diagnostic output for diagnose_Friday.
+results/smoke/diagnose_Friday_benign_scores.png -- Rendered confusion-matrix or diagnostic plot from the detector smoke evaluation.
+results/smoke/diagnose_Monday.json -- Smoke-run score/threshold diagnostic output for diagnose_Monday.
+results/smoke/diagnose_Monday_benign_scores.png -- Rendered confusion-matrix or diagnostic plot from the detector smoke evaluation.
+results/smoke/diagnose_protocol_b.json -- Smoke-run score/threshold diagnostic output for diagnose_protocol_b.
+results/smoke/diagnose_scores/325ab3ed6c4b2978/Friday_lightgbm_ebbc84c600ba.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Friday_lightgbm_ebbc84c600ba).
+results/smoke/diagnose_scores/325ab3ed6c4b2978/Friday_lightgbm_fdf3a0fc878c.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Friday_lightgbm_fdf3a0fc878c).
+results/smoke/diagnose_scores/325ab3ed6c4b2978/Monday_extra_trees_bb6122da4f37.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Monday_extra_trees_bb6122da4f37).
+results/smoke/diagnose_scores/325ab3ed6c4b2978/Monday_random_forest_0e7c0c37d5e7.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Monday_random_forest_0e7c0c37d5e7).
+results/smoke/diagnose_scores/325ab3ed6c4b2978/Thursday_lightgbm_210761664321.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Thursday_lightgbm_210761664321).
+results/smoke/diagnose_scores/325ab3ed6c4b2978/Thursday_random_forest_fc9129d12691.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Thursday_random_forest_fc9129d12691).
+results/smoke/diagnose_scores/325ab3ed6c4b2978/Tuesday_lightgbm_6db828ed1752.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Tuesday_lightgbm_6db828ed1752).
+results/smoke/diagnose_scores/325ab3ed6c4b2978/Tuesday_random_forest_8d2a9db3307f.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Tuesday_random_forest_8d2a9db3307f).
+results/smoke/diagnose_scores/325ab3ed6c4b2978/Wednesday_extra_trees_fb83ac399b13.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Wednesday_extra_trees_fb83ac399b13).
+results/smoke/diagnose_scores/325ab3ed6c4b2978/Wednesday_lightgbm_ef9dc7ed11bb.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Wednesday_lightgbm_ef9dc7ed11bb).
+results/smoke/diagnose_scores/4429d6a737a7d480/Friday_lightgbm_7d59f5133e19.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Friday_lightgbm_7d59f5133e19).
+results/smoke/diagnose_scores/4429d6a737a7d480/Friday_lightgbm_8be070c25a96.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Friday_lightgbm_8be070c25a96).
+results/smoke/diagnose_scores/4429d6a737a7d480/Friday_to_Wednesday_extra_trees_85c61518207d.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Friday_to_Wednesday_extra_trees_85c61518207d).
+results/smoke/diagnose_scores/4429d6a737a7d480/Monday_extra_trees_88cc00770f91.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Monday_extra_trees_88cc00770f91).
+results/smoke/diagnose_scores/4429d6a737a7d480/Monday_random_forest_8f12c3c88216.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Monday_random_forest_8f12c3c88216).
+results/smoke/diagnose_scores/4429d6a737a7d480/protocol_b_random_forest_768b51dbe5ae.npz -- Saved prediction-score array for threshold/cross-day diagnosis (protocol_b_random_forest_768b51dbe5ae).
+results/smoke/diagnose_scores/4429d6a737a7d480/Thursday_extra_trees_ca74767b97e9.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Thursday_extra_trees_ca74767b97e9).
+results/smoke/diagnose_scores/4429d6a737a7d480/Thursday_random_forest_6829cad7a24a.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Thursday_random_forest_6829cad7a24a).
+results/smoke/diagnose_scores/4429d6a737a7d480/Tuesday_extra_trees_5781cd64faf4.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Tuesday_extra_trees_5781cd64faf4).
+results/smoke/diagnose_scores/4429d6a737a7d480/Tuesday_random_forest_5af5772405a5.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Tuesday_random_forest_5af5772405a5).
+results/smoke/diagnose_scores/4429d6a737a7d480/Wednesday_lightgbm_73a2107949bf.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Wednesday_lightgbm_73a2107949bf).
+results/smoke/diagnose_scores/4429d6a737a7d480/Wednesday_lightgbm_d7fb94633e70.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Wednesday_lightgbm_d7fb94633e70).
+results/smoke/diagnose_scores/4429d6a737a7d480/Wednesday_to_Friday_extra_trees_8d6305c07835.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Wednesday_to_Friday_extra_trees_8d6305c07835).
+results/smoke/diagnose_scores/c0b3e4c4e3c8bd7c/Friday_lightgbm_ebbc84c600ba.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Friday_lightgbm_ebbc84c600ba).
+results/smoke/diagnose_scores/c0b3e4c4e3c8bd7c/Friday_lightgbm_fdf3a0fc878c.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Friday_lightgbm_fdf3a0fc878c).
+results/smoke/diagnose_scores/c0b3e4c4e3c8bd7c/Monday_extra_trees_bb6122da4f37.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Monday_extra_trees_bb6122da4f37).
+results/smoke/diagnose_scores/c0b3e4c4e3c8bd7c/Monday_random_forest_0e7c0c37d5e7.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Monday_random_forest_0e7c0c37d5e7).
+results/smoke/diagnose_scores/c0b3e4c4e3c8bd7c/Thursday_lightgbm_210761664321.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Thursday_lightgbm_210761664321).
+results/smoke/diagnose_scores/c0b3e4c4e3c8bd7c/Thursday_random_forest_fc9129d12691.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Thursday_random_forest_fc9129d12691).
+results/smoke/diagnose_scores/c0b3e4c4e3c8bd7c/Tuesday_lightgbm_6db828ed1752.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Tuesday_lightgbm_6db828ed1752).
+results/smoke/diagnose_scores/c0b3e4c4e3c8bd7c/Tuesday_random_forest_8d2a9db3307f.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Tuesday_random_forest_8d2a9db3307f).
+results/smoke/diagnose_scores/c0b3e4c4e3c8bd7c/Wednesday_extra_trees_fb83ac399b13.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Wednesday_extra_trees_fb83ac399b13).
+results/smoke/diagnose_scores/c0b3e4c4e3c8bd7c/Wednesday_lightgbm_ef9dc7ed11bb.npz -- Saved prediction-score array for threshold/cross-day diagnosis (Wednesday_lightgbm_ef9dc7ed11bb).
+results/smoke/diagnose_summary.json -- Smoke-run score/threshold diagnostic output for diagnose_summary.
+results/smoke/diagnose_Thursday.json -- Smoke-run score/threshold diagnostic output for diagnose_Thursday.
+results/smoke/diagnose_Thursday_benign_scores.png -- Rendered confusion-matrix or diagnostic plot from the detector smoke evaluation.
+results/smoke/diagnose_Tuesday.json -- Smoke-run score/threshold diagnostic output for diagnose_Tuesday.
+results/smoke/diagnose_Tuesday_benign_scores.png -- Rendered confusion-matrix or diagnostic plot from the detector smoke evaluation.
+results/smoke/diagnose_Wednesday.json -- Smoke-run score/threshold diagnostic output for diagnose_Wednesday.
+results/smoke/diagnose_Wednesday_benign_scores.png -- Rendered confusion-matrix or diagnostic plot from the detector smoke evaluation.
+results/smoke/lofo_models/05f7a892f3410f728c9aed5d.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 05f7a892f3410f728c9aed5d.
+results/smoke/lofo_models/0c08003e9851ed794d8de311.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 0c08003e9851ed794d8de311.
+results/smoke/lofo_models/0c2285622f0707e284698d39.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 0c2285622f0707e284698d39.
+results/smoke/lofo_models/0e8d97ef10d2529466747777.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 0e8d97ef10d2529466747777.
+results/smoke/lofo_models/121e57612c6fc4fe2ced9961.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 121e57612c6fc4fe2ced9961.
+results/smoke/lofo_models/170697f8e2ef51e552a4ce1e.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 170697f8e2ef51e552a4ce1e.
+results/smoke/lofo_models/1b927b2166acd4693b5bff93.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 1b927b2166acd4693b5bff93.
+results/smoke/lofo_models/27f4cf6414c4dd09130550f8.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 27f4cf6414c4dd09130550f8.
+results/smoke/lofo_models/298171e4df7ddf1bd869e241.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 298171e4df7ddf1bd869e241.
+results/smoke/lofo_models/2a475060a9ba79a27cb12fcf.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 2a475060a9ba79a27cb12fcf.
+results/smoke/lofo_models/312877941145d9ef42dbe9ec.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 312877941145d9ef42dbe9ec.
+results/smoke/lofo_models/3293c11da55aaac8620e2702.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 3293c11da55aaac8620e2702.
+results/smoke/lofo_models/33124ffebf676c0a3a4637fa.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 33124ffebf676c0a3a4637fa.
+results/smoke/lofo_models/3690aa22ade6414ecd1574b7.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 3690aa22ade6414ecd1574b7.
+results/smoke/lofo_models/3c7f01f19d6cb42fc1dc9688.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 3c7f01f19d6cb42fc1dc9688.
+results/smoke/lofo_models/3df67915faffb975bac7b636.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 3df67915faffb975bac7b636.
+results/smoke/lofo_models/46433a7858930bb7b37ef860.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 46433a7858930bb7b37ef860.
+results/smoke/lofo_models/4776e2d041e47e804306ee94.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 4776e2d041e47e804306ee94.
+results/smoke/lofo_models/4a68de7a73241cb15f051564.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 4a68de7a73241cb15f051564.
+results/smoke/lofo_models/4a7e3bc682a7386e73ec8522.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 4a7e3bc682a7386e73ec8522.
+results/smoke/lofo_models/4ad3a27577261530b4150621.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 4ad3a27577261530b4150621.
+results/smoke/lofo_models/4ae96994fb74b689159d0271.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 4ae96994fb74b689159d0271.
+results/smoke/lofo_models/4c88d5b0f5a478b9c45a6d0e.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 4c88d5b0f5a478b9c45a6d0e.
+results/smoke/lofo_models/4cc40e657144377b5588da3b.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 4cc40e657144377b5588da3b.
+results/smoke/lofo_models/4f8fc1312c010f970a9ff816.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 4f8fc1312c010f970a9ff816.
+results/smoke/lofo_models/50f237c2174f1e8c618b53ba.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 50f237c2174f1e8c618b53ba.
+results/smoke/lofo_models/5a3d0a2851f1f42abc65119d.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 5a3d0a2851f1f42abc65119d.
+results/smoke/lofo_models/5c5bc1bd399879fc417aa978.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 5c5bc1bd399879fc417aa978.
+results/smoke/lofo_models/5df42fa9b9d3f33954d73b12.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 5df42fa9b9d3f33954d73b12.
+results/smoke/lofo_models/5f7f3483748c28eea558f6c0.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 5f7f3483748c28eea558f6c0.
+results/smoke/lofo_models/62245fd5c589287f908b770e.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 62245fd5c589287f908b770e.
+results/smoke/lofo_models/67e99ad3a655c65ff3fd0e02.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 67e99ad3a655c65ff3fd0e02.
+results/smoke/lofo_models/68ba9632fbe962cab83bb72d.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 68ba9632fbe962cab83bb72d.
+results/smoke/lofo_models/6bfb82b6e7e78aef1c4a4155.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 6bfb82b6e7e78aef1c4a4155.
+results/smoke/lofo_models/6e3b564a8a04fe990740d92b.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 6e3b564a8a04fe990740d92b.
+results/smoke/lofo_models/6e6884db11effde63a52b7d7.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 6e6884db11effde63a52b7d7.
+results/smoke/lofo_models/6ed8196c9ccf8dee9af8c24e.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 6ed8196c9ccf8dee9af8c24e.
+results/smoke/lofo_models/73a7b1d36e953f1bf6567482.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 73a7b1d36e953f1bf6567482.
+results/smoke/lofo_models/77cd8baf4bfd965550634c88.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 77cd8baf4bfd965550634c88.
+results/smoke/lofo_models/808df5805d712f78f4d30fa4.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 808df5805d712f78f4d30fa4.
+results/smoke/lofo_models/8408d1c0106ecdb7751e8e00.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 8408d1c0106ecdb7751e8e00.
+results/smoke/lofo_models/851a8634fc91307d33c5c4a2.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 851a8634fc91307d33c5c4a2.
+results/smoke/lofo_models/86a9013cd5ac1e2927ccdf48.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 86a9013cd5ac1e2927ccdf48.
+results/smoke/lofo_models/891764acf5a620ea2d5060b8.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 891764acf5a620ea2d5060b8.
+results/smoke/lofo_models/896dac8610095831a0f3d4f1.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 896dac8610095831a0f3d4f1.
+results/smoke/lofo_models/8d000963b71e70a86dc08e1d.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 8d000963b71e70a86dc08e1d.
+results/smoke/lofo_models/93b84c775c7d801eae88533c.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 93b84c775c7d801eae88533c.
+results/smoke/lofo_models/9463a2e739433bcb4524dca2.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 9463a2e739433bcb4524dca2.
+results/smoke/lofo_models/946653edc2bf82fd15b966d0.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 946653edc2bf82fd15b966d0.
+results/smoke/lofo_models/9b74806df1c7859ec818ff72.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 9b74806df1c7859ec818ff72.
+results/smoke/lofo_models/9c8ecc041fa6f88405517b57.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 9c8ecc041fa6f88405517b57.
+results/smoke/lofo_models/9df11b3ae02161ca9b06ceaa.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 9df11b3ae02161ca9b06ceaa.
+results/smoke/lofo_models/ac636c931d5b7fbabed3c061.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash ac636c931d5b7fbabed3c061.
+results/smoke/lofo_models/b1186e7957d0e86838a55c7a.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash b1186e7957d0e86838a55c7a.
+results/smoke/lofo_models/b862bb5ee34a81b0fac28848.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash b862bb5ee34a81b0fac28848.
+results/smoke/lofo_models/bc628f67f6ad25e609a16e4f.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash bc628f67f6ad25e609a16e4f.
+results/smoke/lofo_models/bcd094e1bc0a87d8ea11c60b.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash bcd094e1bc0a87d8ea11c60b.
+results/smoke/lofo_models/bd6a269e3471fb634b78f082.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash bd6a269e3471fb634b78f082.
+results/smoke/lofo_models/bfc2a90b470f7c0dd7247e10.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash bfc2a90b470f7c0dd7247e10.
+results/smoke/lofo_models/c0690ac40d84acd83b6a313b.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash c0690ac40d84acd83b6a313b.
+results/smoke/lofo_models/c07dd0da03c7913451368286.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash c07dd0da03c7913451368286.
+results/smoke/lofo_models/c3491dfee131ae3a4c2e2091.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash c3491dfee131ae3a4c2e2091.
+results/smoke/lofo_models/c3dd640a1ff7aa50df4fa35a.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash c3dd640a1ff7aa50df4fa35a.
+results/smoke/lofo_models/c51dc514d704c20e1e505a08.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash c51dc514d704c20e1e505a08.
+results/smoke/lofo_models/c7523438378e0b7f013a4a38.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash c7523438378e0b7f013a4a38.
+results/smoke/lofo_models/cbbd4ee335cc6e4102e9f9cb.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash cbbd4ee335cc6e4102e9f9cb.
+results/smoke/lofo_models/cc4c6e043ccdfae94f07a05c.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash cc4c6e043ccdfae94f07a05c.
+results/smoke/lofo_models/d774b30561301e9a08621bf8.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash d774b30561301e9a08621bf8.
+results/smoke/lofo_models/d808580ecdc8393005a90f4e.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash d808580ecdc8393005a90f4e.
+results/smoke/lofo_models/d8f0c39dff4dcef27845135c.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash d8f0c39dff4dcef27845135c.
+results/smoke/lofo_models/d96eb743e17e80e40edc2136.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash d96eb743e17e80e40edc2136.
+results/smoke/lofo_models/e24cecabaf678d9a46c3f46e.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash e24cecabaf678d9a46c3f46e.
+results/smoke/lofo_models/e71a4b106f0e793f63d70436.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash e71a4b106f0e793f63d70436.
+results/smoke/lofo_models/e88ccf1b5f92e38b87450cba.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash e88ccf1b5f92e38b87450cba.
+results/smoke/lofo_models/e8a2073ca8825026765bf947.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash e8a2073ca8825026765bf947.
+results/smoke/lofo_models/ebdd18942a34420583adc35e.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash ebdd18942a34420583adc35e.
+results/smoke/lofo_models/f17c6ddb01fa661b9519aa11.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash f17c6ddb01fa661b9519aa11.
+results/smoke/lofo_models/f55842c62648aa296593894a.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash f55842c62648aa296593894a.
+results/smoke/lofo_models/faa2c145c446615a9ea170dc.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash faa2c145c446615a9ea170dc.
+results/smoke/lofo_models/fd3833a3ebc7370f6a4ba0ea.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash fd3833a3ebc7370f6a4ba0ea.
+results/smoke/outer_Friday.json -- Metrics, run-state, or cache metadata from the detector smoke evaluation (outer_Friday).
+results/smoke/outer_Monday.json -- Metrics, run-state, or cache metadata from the detector smoke evaluation (outer_Monday).
+results/smoke/outer_scores/outer_scores_Friday.npz -- Outer-fold held-out score artifact for outer_scores_Friday; used for cross-day evaluation.
+results/smoke/outer_scores/outer_scores_Monday.npz -- Outer-fold held-out score artifact for outer_scores_Monday; used for cross-day evaluation.
+results/smoke/outer_scores/outer_scores_Thursday.npz -- Outer-fold held-out score artifact for outer_scores_Thursday; used for cross-day evaluation.
+results/smoke/outer_scores/outer_scores_Tuesday.npz -- Outer-fold held-out score artifact for outer_scores_Tuesday; used for cross-day evaluation.
+results/smoke/outer_scores/outer_scores_Wednesday.npz -- Outer-fold held-out score artifact for outer_scores_Wednesday; used for cross-day evaluation.
+results/smoke/outer_Thursday.json -- Metrics, run-state, or cache metadata from the detector smoke evaluation (outer_Thursday).
+results/smoke/outer_Tuesday.json -- Metrics, run-state, or cache metadata from the detector smoke evaluation (outer_Tuesday).
+results/smoke/outer_Wednesday.json -- Metrics, run-state, or cache metadata from the detector smoke evaluation (outer_Wednesday).
+results/smoke/smoke_metrics.json -- Metrics, run-state, or cache metadata from the detector smoke evaluation (smoke_metrics).
+results/smoke/smoke_models/detector.joblib -- Serialized model checkpoint from the detector smoke evaluation (detector).
+results/smoke/smoke_models/detector.manifest.json -- Metrics, run-state, or cache metadata from the detector smoke evaluation (detector.manifest).
+results/smoke/smoke_models/flow_rules.joblib -- Serialized model checkpoint from the detector smoke evaluation (flow_rules).
+results/smoke/smoke_models/flow_rules.manifest.json -- Metrics, run-state, or cache metadata from the detector smoke evaluation (flow_rules.manifest).
+results/threshold_sweep.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for threshold_sweep.
+results/threshold_sweep_groupcap_eq_fpr.json -- Structured evaluation metrics, diagnostic, manifest, or run-state output for threshold_sweep_groupcap_eq_fpr.
+results/verification_report.md -- Detector experiment output or checkpoint for verification_report.
+results/window_ablation/full/Friday.json -- Saved result for the window-feature ablation experiment (Friday).
+results/window_ablation/full/Monday.json -- Saved result for the window-feature ablation experiment (Monday).
+results/window_ablation/full/Thursday.json -- Saved result for the window-feature ablation experiment (Thursday).
+results/window_ablation/full/Tuesday.json -- Saved result for the window-feature ablation experiment (Tuesday).
+results/window_ablation/full/Wednesday.json -- Saved result for the window-feature ablation experiment (Wednesday).
+results/window_ablation/lofo_models/006ab2149c44febfcdf9152d.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 006ab2149c44febfcdf9152d.
+results/window_ablation/lofo_models/04f15ac39ab41b44da095c15.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 04f15ac39ab41b44da095c15.
+results/window_ablation/lofo_models/0ab490f2c3827ee053aea5da.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 0ab490f2c3827ee053aea5da.
+results/window_ablation/lofo_models/21b694f135a9cba50c8368c7.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 21b694f135a9cba50c8368c7.
+results/window_ablation/lofo_models/29ab55361631c0754c6c9be0.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 29ab55361631c0754c6c9be0.
+results/window_ablation/lofo_models/31ac87f18dd5e7ee4b525ee4.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 31ac87f18dd5e7ee4b525ee4.
+results/window_ablation/lofo_models/5de61b51c9665e6acd07adea.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 5de61b51c9665e6acd07adea.
+results/window_ablation/lofo_models/6962d99d4e9d35284b23f993.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 6962d99d4e9d35284b23f993.
+results/window_ablation/lofo_models/709f63215b3fc3af5bc6a5f9.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 709f63215b3fc3af5bc6a5f9.
+results/window_ablation/lofo_models/7a28a035e49635256c27bb5b.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 7a28a035e49635256c27bb5b.
+results/window_ablation/lofo_models/8731c22878e4fc818076aeb5.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash 8731c22878e4fc818076aeb5.
+results/window_ablation/lofo_models/a21bd1a2f371ff6be3fb2fe9.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash a21bd1a2f371ff6be3fb2fe9.
+results/window_ablation/lofo_models/e469f057ba384b58afce9a61.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash e469f057ba384b58afce9a61.
+results/window_ablation/lofo_models/e4ffde8b54d10b4d3c51ffbe.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash e4ffde8b54d10b4d3c51ffbe.
+results/window_ablation/lofo_models/f9ea73db5d0cfd57c72b9b94.joblib -- Serialized leave-one-family-out evaluation model cache, keyed by run hash f9ea73db5d0cfd57c72b9b94.
+results/window_ablation/none/Friday.json -- Saved result for the window-feature ablation experiment (Friday).
+results/window_ablation/none/Monday.json -- Saved result for the window-feature ablation experiment (Monday).
+results/window_ablation/none/Thursday.json -- Saved result for the window-feature ablation experiment (Thursday).
+results/window_ablation/none/Tuesday.json -- Saved result for the window-feature ablation experiment (Tuesday).
+results/window_ablation/none/Wednesday.json -- Saved result for the window-feature ablation experiment (Wednesday).
+results/window_ablation/ratios_only/Friday.json -- Saved result for the window-feature ablation experiment (Friday).
+results/window_ablation/ratios_only/Monday.json -- Saved result for the window-feature ablation experiment (Monday).
+results/window_ablation/ratios_only/Thursday.json -- Saved result for the window-feature ablation experiment (Thursday).
+results/window_ablation/ratios_only/Tuesday.json -- Saved result for the window-feature ablation experiment (Tuesday).
+results/window_ablation/ratios_only/Wednesday.json -- Saved result for the window-feature ablation experiment (Wednesday).
+results/window_ablation/scores/full_Friday.npz -- Saved result for the window-feature ablation experiment (full_Friday).
+results/window_ablation/scores/full_Monday.npz -- Saved result for the window-feature ablation experiment (full_Monday).
+results/window_ablation/scores/full_Thursday.npz -- Saved result for the window-feature ablation experiment (full_Thursday).
+results/window_ablation/summary.json -- Saved result for the window-feature ablation experiment (summary).
+[ruff.toml]
+
+ruff.toml -- Python Ruff lint/format configuration.
+[scripts]
+
+scripts/a1_fpr_analysis.py -- Command-line research, replay, training, evaluation, or verification utility for a1 fpr analysis.
+scripts/adversarial_evasion.py -- Command-line research, replay, training, evaluation, or verification utility for adversarial evasion.
+scripts/benchmark_serving.py -- Offline detector-serving benchmark for single-event and batch latency/throughput.
+scripts/bootstrap_content.py -- Command-line research, replay, training, evaluation, or verification utility for bootstrap content.
+scripts/build_drift_reference.py -- Command-line research, replay, training, evaluation, or verification utility for build drift reference.
+scripts/build_eval_set.py -- Command-line research, replay, training, evaluation, or verification utility for build eval set.
+scripts/calculate_alert_rates.py -- Command-line research, replay, training, evaluation, or verification utility for calculate alert rates.
+scripts/compare_external.py -- Command-line research, replay, training, evaluation, or verification utility for compare external.
+scripts/compute_ablation_metrics.py -- Command-line research, replay, training, evaluation, or verification utility for compute ablation metrics.
+scripts/connector_e2e.py -- Command-line research, replay, training, evaluation, or verification utility for connector e2e.
+scripts/demo_attack.py -- Command-line research, replay, training, evaluation, or verification utility for demo attack.
+scripts/diagnose_cross_day.py -- Command-line research, replay, training, evaluation, or verification utility for diagnose cross day.
+scripts/download_data.py -- Command-line research, replay, training, evaluation, or verification utility for download data.
+scripts/evaluate_detection.py -- Command-line research, replay, training, evaluation, or verification utility for evaluate detection.
+scripts/evaluate_external_cic2018.py -- Command-line research, replay, training, evaluation, or verification utility for evaluate external cic2018.
+scripts/fetch_cic2018.py -- Command-line research, replay, training, evaluation, or verification utility for fetch cic2018.
+scripts/inner_oof_scores.py -- Command-line research, replay, training, evaluation, or verification utility for inner oof scores.
+scripts/model_registry.py -- Command-line research, replay, training, evaluation, or verification utility for model registry.
+scripts/open_set_metrics.py -- Command-line research, replay, training, evaluation, or verification utility for open set metrics.
+scripts/phase2_analysis.py -- Command-line research, replay, training, evaluation, or verification utility for phase2 analysis.
+scripts/phase6-benchmark-requirements.txt -- Pinned tokenizer dependency for repeatable benchmark token estimates.
+scripts/phase6_agent_benchmark.py -- Rerunnable mock/OpenRouter investigation benchmark with per-agent latency and local token estimates.
+scripts/phase6_benchmark.py -- HTTP health/metrics availability and latency probe with timestamp and machine metadata.
+scripts/phase6_consumer_benchmark.py -- Rerunnable benchmark harness for the production Kafka DetectionConsumer path.
+scripts/phase6_measurement_utils.py -- Shared benchmark helpers for machine metadata, dotenv loading, and latency summaries.
+scripts/phase6_pipeline_latency.py -- Guarded live probe for flow-publication, alert, and API incident-visible latency.
+scripts/render_eval.py -- Command-line research, replay, training, evaluation, or verification utility for render eval.
+scripts/replay_external.py -- Command-line research, replay, training, evaluation, or verification utility for replay external.
+scripts/run_inprocess_eval.py -- Command-line research, replay, training, evaluation, or verification utility for run inprocess eval.
+scripts/run_local.ps1 -- Windows PowerShell operational helper for run local.
+scripts/shadow_compare.py -- Command-line research, replay, training, evaluation, or verification utility for shadow compare.
+scripts/stop_local.ps1 -- Windows PowerShell operational helper for stop local.
+scripts/threshold_policies.py -- Command-line research, replay, training, evaluation, or verification utility for threshold policies.
+scripts/threshold_sweep.py -- Command-line research, replay, training, evaluation, or verification utility for threshold sweep.
+scripts/train_cic2018_baseonly.py -- Command-line research, replay, training, evaluation, or verification utility for train cic2018 baseonly.
+scripts/train_detector.py -- Command-line research, replay, training, evaluation, or verification utility for train detector.
+scripts/tuesday_audit.py -- Command-line research, replay, training, evaluation, or verification utility for tuesday audit.
+scripts/validate_window_ablation.py -- Command-line research, replay, training, evaluation, or verification utility for validate window ablation.
+scripts/verify.py -- Command-line research, replay, training, evaluation, or verification utility for verify.
+scripts/verify_ablation.py -- Command-line research, replay, training, evaluation, or verification utility for verify ablation.
