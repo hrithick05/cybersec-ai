@@ -630,6 +630,6 @@ Start-ManagedService 'frontend' $node.Source @(
 Write-Host ''
 Write-Host 'AegisMesh local demo is running (no Docker).'
 Write-Host 'Dashboard: http://127.0.0.1:5173'
-Write-Host 'Login: admin / test-secret-password (unless overridden in environment)'
+Write-Host 'Login credentials are read from the ADMIN_USERNAME/ADMIN_PASSWORD and ANALYST_USERNAME/ANALYST_PASSWORD environment variables.'
 Write-Host "Logs: $LogDir"
 Write-Host "Managed PIDs: $PidFile"

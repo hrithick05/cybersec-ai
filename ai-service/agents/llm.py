@@ -582,6 +582,18 @@ def generate_json(
     if not math.isfinite(request_timeout) or request_timeout <= 0:
         raise ValueError("timeout must be positive")
 
+    provider_name = getattr(active_provider, "provider_name", type(active_provider).__name__)
+    model_name = getattr(active_provider, "model", "unknown")
+    prompt_size = len(prompt)
+    prompt_tokens_est = prompt_size // 4  # rough estimate
+    
+    logger.info(
+        "LLM call attempt: provider=%s model=%s prompt_size=%d chars (est %d tokens) "
+        "timeout=%s retries=%d schema=%s",
+        provider_name, model_name, prompt_size, prompt_tokens_est,
+        request_timeout, retries, schema.__name__
+    )
+
     schema_prompt = (
         f"{prompt}\n\nRequired JSON schema:\n"
         f"{json.dumps(schema.model_json_schema(), ensure_ascii=True)}"
@@ -589,6 +601,7 @@ def generate_json(
     request_prompt = schema_prompt
     last_error: ValidationError | None = None
     for attempt in range(retries + 1):
+        attempt_start = time.monotonic()
         try:
             raw = active_provider.generate(
                 request_prompt,
@@ -596,7 +609,45 @@ def generate_json(
                 system_prompt=system_prompt,
                 timeout=request_timeout,
             )
+            latency_ms = round((time.monotonic() - attempt_start) * 1000, 1)
+            is_json = False
+            try:
+                json.loads(raw)
+                is_json = True
+            except:
+                pass
+            logger.info(
+                "LLM response: provider=%s model=%s attempt=%d latency_ms=%d "
+                "status_code=200 is_valid_json=%s response_preview='%s'",
+                provider_name, model_name, attempt + 1, latency_ms,
+                is_json, raw[:300] if len(raw) > 300 else raw
+            )
+        except (httpx.HTTPStatusError) as ex:
+            latency_ms = round((time.monotonic() - attempt_start) * 1000, 1)
+            logger.warning(
+                "LLM HTTP error: provider=%s model=%s attempt=%d latency_ms=%d "
+                "status_code=%s detail='%s'",
+                provider_name, model_name, attempt + 1, latency_ms,
+                ex.response.status_code, _http_error_detail(ex.response)
+            )
+            if attempt == retries:
+                raise LLMProviderUnavailable(
+                    f"LLM provider request failed after {retries + 1} attempts: "
+                    f"{type(ex).__name__}: {ex}"
+                ) from ex
+            backoff = float(os.getenv("LLM_RETRY_BACKOFF_SECONDS", "0.25"))
+            if not math.isfinite(backoff) or backoff < 0:
+                raise ValueError("LLM_RETRY_BACKOFF_SECONDS must be non-negative")
+            time.sleep(min(backoff * (2 ** attempt), 2.0))
+            continue
         except (httpx.HTTPError, TimeoutError, OSError) as ex:
+            latency_ms = round((time.monotonic() - attempt_start) * 1000, 1)
+            logger.warning(
+                "LLM network error: provider=%s model=%s attempt=%d latency_ms=%d "
+                "error_type=%s error='%s'",
+                provider_name, model_name, attempt + 1, latency_ms,
+                type(ex).__name__, str(ex)[:300]
+            )
             if attempt == retries:
                 raise LLMProviderUnavailable(
                     f"LLM provider request failed after {retries + 1} attempts: "
@@ -608,9 +659,22 @@ def generate_json(
             time.sleep(min(backoff * (2 ** attempt), 2.0))
             continue
         try:
-            return schema.model_validate_json(raw)
+            parsed = schema.model_validate_json(raw)
+            logger.info(
+                "LLM validation success: provider=%s model=%s attempts=%d "
+                "schema=%s",
+                provider_name, model_name, attempt + 1, schema.__name__
+            )
+            return parsed
         except ValidationError as ex:
             last_error = ex
+            logger.warning(
+                "LLM validation failed: provider=%s model=%s attempt=%d schema=%s "
+                "error_count=%d first_error='%s' response_preview='%s'",
+                provider_name, model_name, attempt + 1, schema.__name__,
+                len(ex.errors()), str(ex.errors[0]) if ex.errors else "unknown",
+                raw[:300] if len(raw) > 300 else raw
+            )
             if attempt == retries:
                 break
             request_prompt = (
@@ -618,6 +682,12 @@ def generate_json(
                 "Return only a corrected JSON object matching the requested schema. "
                 f"Validation errors: {ex.errors(include_input=False)}"
             )
+    logger.error(
+        "LLM validation exhausted: provider=%s model=%s total_attempts=%d "
+        "schema=%s final_error='%s'",
+        provider_name, model_name, retries + 1, schema.__name__,
+        str(last_error)[:300] if last_error else "unknown"
+    )
     raise LLMResponseInvalid(
         f"LLM response did not satisfy {schema.__name__} after {retries + 1} attempts"
     ) from last_error

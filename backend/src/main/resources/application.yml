@@ -5,6 +5,8 @@ spring:
     url: ${MYSQL_URL:jdbc:mysql://localhost:3306/aegismesh?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
     username: ${MYSQL_USER:aegismesh}
     password: ${MYSQL_PASSWORD:}
+  flyway:
+    locations: classpath:db/migration/mysql
   jpa:
     hibernate:
       ddl-auto: ${JPA_DDL_AUTO:update}
@@ -22,6 +24,13 @@ spring:
       auto-offset-reset: ${KAFKA_AUTO_OFFSET_RESET:earliest}
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    properties:
+      # PLAINTEXT for local Compose; set KAFKA_SECURITY_PROTOCOL=SASL_SSL plus
+      # KAFKA_SASL_JAAS_CONFIG for managed brokers (Confluent/Redpanda Cloud).
+      security.protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
+      sasl.mechanism: ${KAFKA_SASL_MECHANISM:PLAIN}
+      sasl.jaas.config: ${KAFKA_SASL_JAAS_CONFIG:}
+      ssl.endpoint.identification.algorithm: ${KAFKA_SSL_ENDPOINT_IDENTIFICATION:https}
 
 server:
   port: ${SERVER_PORT:${BACKEND_PORT:8080}}

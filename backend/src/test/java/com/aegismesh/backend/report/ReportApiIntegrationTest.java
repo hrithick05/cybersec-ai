@@ -153,4 +153,23 @@ class ReportApiIntegrationTest {
                 .andExpect(status().isConflict());
         assertThat(reportRepository.count()).isZero();
     }
+
+    @Test
+    void storesReportsLongerThanTinyTextLimit() throws Exception {
+        String executiveSummary = "A".repeat(1_000);
+        String reportJson = REPORT_JSON.replace(
+                "Incident INC-0001 reached ACTIONED.",
+                executiveSummary);
+        String request = """
+                {"incidentId":%d,"report":%s}
+                """.formatted(incidentId, reportJson);
+
+        mockMvc.perform(post("/api/reports")
+                        .header("X-Service-Token", "test-investigation-token-0123456789")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.report.executiveSummary")
+                        .value(executiveSummary));
+    }
 }

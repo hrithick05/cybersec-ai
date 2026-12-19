@@ -3,8 +3,7 @@ spring:
     url: jdbc:h2:mem:aegismesh_test;MODE=MySQL;DB_CLOSE_DELAY=-1
     driver-class-name: org.h2.Driver
     username: sa
-    password:
-  test-only-password-placeholder
+    password: ""
     hibernate:
       ddl-auto: create-drop
   flyway:
@@ -18,7 +17,7 @@ app:
     validate-startup: false
   auth:
     password: test-only-password-placeholder
-    service-token: test-only-service-token-placeholder-0123456789
+    service-token: test-investigation-token-0123456789
     analyst-username: analyst
     analyst-password: test-only-analyst-password-placeholder
     login-rate-limit: 1000

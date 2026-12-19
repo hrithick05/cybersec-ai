@@ -47,3 +47,4 @@ results/*/cache/
 
 # AI-service runtime state (checkpoints, connector DLQ)
 ai-service/data/
+.replay_staging/

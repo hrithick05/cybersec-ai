@@ -112,6 +112,8 @@ def row_to_event(
     *,
     capture_file: str = "",
     row_index: int = 0,
+    demo_label: str | None = None,
+    event_id: str | None = None,
 ) -> NetworkEvent | None:
     """Convert one CSV row dict into a validated NetworkEvent.
 
@@ -151,7 +153,7 @@ def row_to_event(
     )
 
     return NetworkEvent(
-        event_id=str(uuid.uuid4()),
+        event_id=event_id or str(uuid.uuid4()),
         timestamp=timestamp,
         src_ip=src_ip,
         dst_ip=dst_ip,
@@ -160,7 +162,63 @@ def row_to_event(
         protocol=protocol_value,
         features=features,
         capture_file=capture_file,
+        demo_label=demo_label,
     )
+
+
+_GROUND_TRUTH_FIELDS = {
+    "label",
+    "original_label",
+    "raw_label",
+    "family",
+    "mapped_family",
+    "label_quality_risk",
+    "ground_truth",
+    "is_attack",
+    "attack",
+    "target",
+    "class",
+    "class_label",
+}
+
+
+def iter_event_jsonl(
+    events_path: Path,
+    *,
+    max_events: int | None = None,
+    stop_event: threading.Event | None = None,
+) -> Iterator[NetworkEvent]:
+    """Read prepared events without allowing ground-truth labels into Kafka."""
+    stop = stop_event or threading.Event()
+    produced = 0
+    with events_path.open(encoding="utf-8") as event_file:
+        for line_number, line in enumerate(event_file, start=1):
+            if stop.is_set():
+                return
+            if not line.strip():
+                continue
+            payload = json.loads(line)
+            if not isinstance(payload, dict):
+                raise TypeError(
+                    f"Event JSONL line {line_number} must be an object"
+                )
+            keys = {_normalize_name(key) for key in payload}
+            feature_keys = {
+                _normalize_name(key)
+                for key in (payload.get("features") or {})
+            }
+            forbidden = {
+                _normalize_name(key) for key in _GROUND_TRUTH_FIELDS
+            }
+            if keys & forbidden or feature_keys & forbidden:
+                raise ValueError(
+                    f"Ground-truth fields are forbidden in event JSONL "
+                    f"(line {line_number})"
+                )
+            yield NetworkEvent.model_validate(payload)
+            produced += 1
+            if max_events is not None and produced >= max_events:
+                return
 
 
 def iter_csv_events(
@@ -168,6 +226,7 @@ def iter_csv_events(
     *,
     chunk_size: int = 10_000,
     attack_ratio: float | None = None,
+    demo_label: str | None = None,
 ) -> Iterator[NetworkEvent]:
     """Yield validated events from one CICIDS CSV, preserving row order.
 
@@ -338,6 +397,7 @@ def iter_csv_events(
                 record,
                 capture_file=csv_path.name,
                 row_index=absolute_index + index,
+                demo_label=demo_label,
             )
             if event is not None:
                 yield event
@@ -460,6 +520,7 @@ def iter_dataset_events(
     patterns: list[str] | None = None,
     chunk_size: int = 10_000,
     attack_ratio: float | None = None,
+    demo_label: str | None = None,
     loop: bool = False,
     max_events: int | None = None,
     stop_event: threading.Event | None = None,
@@ -481,7 +542,10 @@ def iter_dataset_events(
                 return
             logger.info("Reading capture %s", path.name)
             for event in iter_csv_events(
-                path, chunk_size=chunk_size, attack_ratio=attack_ratio
+                path,
+                chunk_size=chunk_size,
+                attack_ratio=attack_ratio,
+                demo_label=demo_label,
             ):
                 if stop.is_set():
                     return
@@ -492,6 +556,34 @@ def iter_dataset_events(
         if not loop:
             return
         logger.info("Looping dataset from the first capture")
+
+
+def kafka_client_options() -> dict[str, Any]:
+    """Extra kafka-python client kwargs from the environment.
+
+    Returns an empty dict for the default PLAINTEXT setup (local Compose).
+    For managed brokers (Confluent/Redpanda Cloud) set
+    ``KAFKA_SECURITY_PROTOCOL=SASL_SSL``, ``KAFKA_SASL_MECHANISM=PLAIN``,
+    ``KAFKA_SASL_USERNAME``/``KAFKA_SASL_PASSWORD``, and optionally
+    ``KAFKA_SSL_CHECK_HOSTNAME=false``.
+    """
+    protocol = (
+        os.getenv("KAFKA_SECURITY_PROTOCOL", "PLAINTEXT").strip().upper()
+        or "PLAINTEXT"
+    )
+    if protocol == "PLAINTEXT":
+        return {}
+    options: dict[str, Any] = {
+        "security_protocol": protocol,
+        "sasl_mechanism": os.getenv("KAFKA_SASL_MECHANISM", "PLAIN"),
+        "sasl_plain_username": os.getenv("KAFKA_SASL_USERNAME", ""),
+        "sasl_plain_password": os.getenv("KAFKA_SASL_PASSWORD", ""),
+    }
+    if "SSL" in protocol:
+        options["ssl_check_hostname"] = os.getenv(
+            "KAFKA_SSL_CHECK_HOSTNAME", "true"
+        ).strip().lower() in {"1", "true", "yes", "on"}
+    return options
 
 
 def kafka_producer_client(bootstrap: str, **kwargs: Any) -> Any:
@@ -507,6 +599,7 @@ def kafka_producer_client(bootstrap: str, **kwargs: Any) -> Any:
         "key_serializer": lambda key: key,
         "value_serializer": lambda value: value,
     }
+    options.update(kafka_client_options())
     options.update(kwargs)
     return KafkaProducer(**options)
 
@@ -547,11 +640,24 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--loop", action="store_true")
     parser.add_argument("--max-events", type=int, default=None)
+    parser.add_argument(
+        "--events-jsonl",
+        type=Path,
+        default=None,
+        help="Send prepared NetworkEvent JSONL without reading labels",
+    )
+    parser.add_argument(
+        "--demo-label",
+        default=None,
+        help="Optional provenance label attached to each emitted event",
+    )
     parser.add_argument("--stats-interval", type=float, default=10.0)
     parser.add_argument("--flush-every", type=int, default=500)
     parser.add_argument("--files", nargs="*", default=None,
                         help="Optional glob patterns relative to --data-dir")
     args = parser.parse_args(argv)
+    if args.events_jsonl is not None and args.files:
+        parser.error("--events-jsonl cannot be combined with --files")
 
     logging.basicConfig(
         level=logging.INFO,
@@ -578,15 +684,23 @@ def main(argv: list[str] | None = None) -> int:
     _install_signal_handlers(producer)
 
     try:
-        events = iter_dataset_events(
-            args.data_dir,
-            patterns=args.files,
-            chunk_size=args.chunk_size,
-            attack_ratio=args.attack_ratio,
-            loop=args.loop,
-            max_events=args.max_events,
-            stop_event=stop_event,
-        )
+        if args.events_jsonl is not None:
+            events = iter_event_jsonl(
+                args.events_jsonl,
+                max_events=args.max_events,
+                stop_event=stop_event,
+            )
+        else:
+            events = iter_dataset_events(
+                args.data_dir,
+                patterns=args.files,
+                chunk_size=args.chunk_size,
+                attack_ratio=args.attack_ratio,
+                demo_label=args.demo_label,
+                loop=args.loop,
+                max_events=args.max_events,
+                stop_event=stop_event,
+            )
         stats = producer.produce(events)
     except FileNotFoundError as exc:
         logger.error("%s", exc)

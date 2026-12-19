@@ -52,7 +52,7 @@ function investigationFailureMessage(error: string | null): {
   }
   return {
     title: 'Investigation could not complete',
-    message: 'The provider failure was recorded. No response action was generated; see the technical details before retrying.',
+    message: 'The investigation failure was recorded. No response action was generated; see the technical details before retrying.',
   };
 }
 
@@ -665,10 +665,31 @@ function IncidentDetail({ ctx, incidentId }: { ctx: AppCtx; incidentId: number }
             ) : !incident.analysisPending ? (
               <div className="sub">
                 {incident.status === 'INVESTIGATING'
-                  ? 'Investigation is in progress. This view refreshes automatically.'
+                  ? 'No investigation result is saved. The incident status alone does not confirm that analysis is still running.'
                   : incident.status === 'OPEN'
                     ? 'Waiting for an investigation worker. This view refreshes automatically.'
                     : 'No investigation analysis is recorded for this incident.'}
+                {incident.status === 'INVESTIGATING' && ctx.role !== 'VIEWER' && (
+                  <div>
+                    <button
+                      className="btn"
+                      disabled={retryBusy || retryRemainingSeconds > 0}
+                      onClick={retryAnalysis}
+                      style={{ marginTop: 8 }}
+                    >
+                      {retryBusy
+                        ? 'Retrying…'
+                        : retryRemainingSeconds > 0
+                          ? `Retry available in ${formatRetryCountdown(retryRemainingSeconds)}`
+                          : 'Retry investigation'}
+                    </button>
+                    {retryErr && (
+                      <div role="alert" style={{ color: '#FF2D55', fontSize: 12, marginTop: 8 }}>
+                        {retryErr}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             ) : null}
           </Glass>

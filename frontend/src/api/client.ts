@@ -3,6 +3,7 @@ const USER_KEY = 'aegismesh_user';
 const ROLE_KEY = 'aegismesh_role';
 const TENANT_KEY = 'aegismesh_tenant';
 const TENANT_NAME_KEY = 'aegismesh_tenant_name';
+export const SESSION_EXPIRED_EVENT = 'aegismesh:session-expired';
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -46,6 +47,14 @@ export function clearSession() {
   localStorage.removeItem(TENANT_NAME_KEY);
 }
 
+function expireSession() {
+  const hadSession = Boolean(getToken());
+  clearSession();
+  if (hadSession) {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
+}
+
 export class ApiError extends Error {
   status: number;
   retryAfterSeconds: number | null;
@@ -67,7 +76,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   if (res.status === 401 && !path.startsWith('/api/auth')) {
-    clearSession();
+    expireSession();
     throw new ApiError(401, 'Session expired');
   }
   if (!res.ok) {
@@ -96,7 +105,7 @@ export async function apiBlob(path: string): Promise<Blob> {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (res.status === 401) {
-    clearSession();
+    expireSession();
     throw new ApiError(401, 'Session expired');
   }
   if (!res.ok) {

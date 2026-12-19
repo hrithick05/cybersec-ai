@@ -8,6 +8,7 @@ import {
   getToken,
   getUser,
   login as apiLogin,
+  SESSION_EXPIRED_EVENT,
 } from './api/client';
 import {
   createIncident,
@@ -493,6 +494,21 @@ export default function App() {
   const [decideTarget, setDecideTarget] = useState<ActionItem | null>(null);
   const [toast, setToast] = useState<{ msg: string; n: number } | null>(null);
   const freshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const expireSession = () => {
+      setUser(null);
+      setRole(null);
+      setTenant('default');
+      setTenantName('default');
+      setView('overview');
+      setSelAlertId(null);
+      setSelIncidentId(null);
+      setDecideTarget(null);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, expireSession);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, expireSession);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast({ msg, n: Date.now() });

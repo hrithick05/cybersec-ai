@@ -29,6 +29,7 @@ export interface AlertQuery {
   severity?: Severity;
   attackType?: string;
   srcIp?: string;
+  origin?: 'model' | 'synthetic';
   page?: number;
   size?: number;
   sort?: string;
@@ -40,6 +41,7 @@ export function fetchAlerts(q: AlertQuery = {}): Promise<Page<Alert>> {
   if (q.severity) params.set('severity', q.severity);
   if (q.attackType) params.set('attackType', q.attackType);
   if (q.srcIp) params.set('srcIp', q.srcIp);
+  if (q.origin) params.set('origin', q.origin);
   params.set('page', String(q.page ?? 0));
   params.set('size', String(q.size ?? 100));
   params.set('sort', q.sort ?? 'createdAt,desc');

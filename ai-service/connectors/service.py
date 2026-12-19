@@ -306,6 +306,7 @@ class ConnectorConsumer:
 
     def kafka_consumer(self) -> Any:
         from kafka import KafkaConsumer
+        from streaming.producer import kafka_client_options
 
         return KafkaConsumer(
             *self.topics,
@@ -314,6 +315,7 @@ class ConnectorConsumer:
             enable_auto_commit=False,
             auto_offset_reset=self.auto_offset_reset,
             value_deserializer=lambda raw: raw,
+            **kafka_client_options(),
         )
 
     def kafka_alert_producer(self) -> Any:

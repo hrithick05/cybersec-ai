@@ -4,17 +4,18 @@ import com.aegismesh.backend.incident.Incident;
 import com.aegismesh.backend.tenant.TenantContext;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import org.hibernate.annotations.TenantId;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Lob;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.TenantId;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(
@@ -37,8 +38,8 @@ public class IncidentReport {
     @JoinColumn(name = "incident_id", nullable = false)
     private Incident incident;
 
-    @Lob
-    @Column(name = "report_json", nullable = false)
+    @JdbcTypeCode(SqlTypes.LONGVARCHAR)
+    @Column(name = "report_json", nullable = false, columnDefinition = "LONGTEXT")
     private String reportJson;
 
     @Column(name = "created_at", nullable = false)

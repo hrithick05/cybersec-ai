@@ -97,7 +97,9 @@ class DetectionConsumer:
         self.batch_size = int(batch_size)
         self._stop_event = stop_event or threading.Event()
         self._stats = {
+            "received": 0,
             "processed": 0,
+            "scored": 0,
             "alerts": 0,
             "benign": 0,
             "malformed": 0,
@@ -115,6 +117,13 @@ class DetectionConsumer:
         self.status_interval_seconds = float(status_interval_seconds)
         self.status_path = status_path
         self._state = "idle"
+
+    def _stats_snapshot(self) -> dict[str, int]:
+        stats = dict(self._stats)
+        model = getattr(self.detector, "detector", None)
+        dlq = getattr(model, "dlq", None)
+        stats["dlq_count"] = int(getattr(dlq, "count", 0))
+        return stats
 
     @property
     def state(self) -> str:
@@ -136,7 +145,7 @@ class DetectionConsumer:
             self.status_path.write_text(json.dumps({
                 "pid": os.getpid(),
                 "state": self._state,
-                "stats": dict(self._stats),
+                "stats": self._stats_snapshot(),
                 "updated_at": time.strftime(
                     "%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             }), encoding="utf-8")
@@ -223,6 +232,7 @@ class DetectionConsumer:
         if not values:
             return []
 
+        self._stats["received"] += len(values)
         outcomes: list[dict[str, Any] | None] = [None] * len(values)
         decoded: list[tuple[int, NetworkEvent, float]] = []
         for index, value in enumerate(values):
@@ -314,6 +324,7 @@ class DetectionConsumer:
                 "reason": result.get("reason"),
             }
 
+        self._stats["scored"] += 1
         if not self._is_suspicious(result):
             self._stats["benign"] += 1
             self._log_eval(event.event_id, "benign", result, started)
@@ -398,6 +409,7 @@ class DetectionConsumer:
 
     def kafka_consumer(self) -> Any:
         from kafka import KafkaConsumer
+        from streaming.producer import kafka_client_options
 
         return KafkaConsumer(
             self.topic,
@@ -407,6 +419,7 @@ class DetectionConsumer:
             auto_offset_reset=self.auto_offset_reset,
             value_deserializer=lambda raw: raw,
             key_deserializer=lambda raw: raw,
+            **kafka_client_options(),
         )
 
     def kafka_alert_producer(self) -> Any:
@@ -468,7 +481,7 @@ class DetectionConsumer:
                     consumer.close()
                 except Exception:
                     logger.debug("Consumer close failed", exc_info=True)
-            return dict(self._stats)
+            return self._stats_snapshot()
 
         owns_producer = self.alert_producer is None
         heartbeat_stop = threading.Event()
@@ -521,7 +534,7 @@ class DetectionConsumer:
         elapsed = now - self._last_stats
         if elapsed < self.stats_interval_seconds:
             return
-        current = dict(self._stats)
+        current = self._stats_snapshot()
         logger.info(
             json.dumps({
                 "event": "consumer_throughput",
@@ -625,7 +638,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         stats = consumer.run()
     except KeyboardInterrupt:
-        stats = dict(consumer._stats)
+        stats = consumer._stats_snapshot()
     finally:
         consumer.close()
     logger.info("Consumer finished: %s", json.dumps(stats))

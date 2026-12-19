@@ -144,11 +144,21 @@ public class IncidentController {
                     .body(ApiError.of(404, "Not Found", "Incident not found: " + id,
                             "/api/incidents/" + id + "/analysis/retry"));
         }
-        if (incident.getStatus() != IncidentStatus.OPEN || !incident.isAnalysisPending()) {
+        boolean stuckInvestigation = incident.getStatus() == IncidentStatus.INVESTIGATING
+                && !incident.isAnalysisPending()
+                && (incident.getAnalysis() == null || incident.getAnalysis().isBlank());
+        if (!stuckInvestigation
+                && (incident.getStatus() != IncidentStatus.OPEN || !incident.isAnalysisPending())) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(ApiError.of(409, "Conflict",
-                            "Only OPEN incidents with analysis pending can be retried",
+                            "Only pending OPEN incidents or INVESTIGATING incidents without saved analysis can be retried",
                             "/api/incidents/" + id + "/analysis/retry"));
+        }
+        if (stuckInvestigation) {
+            incidentService.updateStatus(id, IncidentStatus.OPEN);
+            incidentService.updateAnalysisPending(
+                    id, true, "Previous investigation did not save analysis; retry requested");
+            incident = incidentService.findById(id).orElseThrow();
         }
         long providerCooldown = retryRateLimiter.providerCooldownRemainingSeconds(
                 incident.getAnalysisError(), incident.getUpdatedAt());

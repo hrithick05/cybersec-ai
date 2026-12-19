@@ -26,6 +26,8 @@ import com.aegismesh.backend.alert.Severity;
 import com.aegismesh.backend.alert.kafka.DetectionAlertMessage;
 import com.aegismesh.backend.incident.IncidentRepository;
 import com.aegismesh.backend.incident.IncidentService;
+import com.aegismesh.backend.incident.IncidentStatus;
+import com.aegismesh.backend.incident.InvestigationDispatcher;
 import com.aegismesh.backend.incident.BulkRetryRateLimiter;
 import com.aegismesh.backend.incident.RedisIncidentState;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -78,6 +80,9 @@ class AlertApiIntegrationTest {
     private BulkRetryRateLimiter bulkRetryRateLimiter;
 
     @MockBean
+    private InvestigationDispatcher investigationDispatcher;
+
+    @MockBean
     private KafkaTemplate<String, String> kafkaTemplate;
 
     private String token;
@@ -98,7 +103,7 @@ class AlertApiIntegrationTest {
                 .thenReturn(CompletableFuture.<SendResult<String, String>>completedFuture(null));
         MvcResult login = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"admin\",\"password\":\"test-secret-password\"}"))
+                        .content("{\"username\":\"admin\",\"password\":\"test-only-password-placeholder\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode body = objectMapper.readTree(login.getResponse().getContentAsString());
@@ -177,6 +182,36 @@ class AlertApiIntegrationTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("Not Found"));
+    }
+
+    @Test
+    void originFilterSeparatesSyntheticAndModelAlerts() throws Exception {
+        seedAlert("model-origin");
+        alertService.ingest(new DetectionAlertMessage(
+                "synthetic-demo", "evt-synthetic-demo",
+                Instant.parse("2026-12-04T14:43:43Z"),
+                "10.0.0.3", "10.0.0.4", "SyntheticDemo", 0.99,
+                "demo-simulated"));
+        alertService.ingest(new DetectionAlertMessage(
+                "synthetic-validation", "evt-synthetic-validation",
+                Instant.parse("2026-12-04T14:43:43Z"),
+                "10.0.0.5", "10.0.0.6", "SyntheticValidation", 0.99,
+                "docker-validation-synthetic"));
+
+        mockMvc.perform(get("/api/alerts?origin=synthetic")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+
+        mockMvc.perform(get("/api/alerts?origin=model")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].modelVersion").value("v1"));
+
+        mockMvc.perform(get("/api/alerts?origin=unknown")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -383,6 +418,29 @@ class AlertApiIntegrationTest {
                 .andExpect(header().string("Retry-After", "900"));
 
         verify(bulkRetryRateLimiter, org.mockito.Mockito.never()).reserveSingle();
+    }
+
+    @Test
+    void manualRetryRecoversInvestigationStuckWithoutSavedAnalysis() throws Exception {
+        seedAlert("retry-stuck-investigation-1");
+        var incident = incidentRepository.findAll().get(0);
+        incidentService.updateStatus(incident.getId(), IncidentStatus.INVESTIGATING);
+        when(bulkRetryRateLimiter.providerCooldownRemainingSeconds(
+                anyString(), any(Instant.class))).thenReturn(0L);
+        when(investigationDispatcher.retry(incident.getId()))
+                .thenReturn(objectMapper.readTree("{\"retried\":true}"));
+
+        mockMvc.perform(post("/api/incidents/" + incident.getId() + "/analysis/retry")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.retried").value(true));
+
+        var retriedIncident = incidentRepository.findById(incident.getId()).orElseThrow();
+        assertThat(retriedIncident.getStatus()).isEqualTo(IncidentStatus.OPEN);
+        assertThat(retriedIncident.isAnalysisPending()).isTrue();
+        assertThat(retriedIncident.getAnalysisError())
+                .isEqualTo("Previous investigation did not save analysis; retry requested");
+        verify(investigationDispatcher).retry(incident.getId());
     }
 
     @Test

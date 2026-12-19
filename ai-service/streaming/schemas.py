@@ -9,9 +9,10 @@ consumers.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class NetworkEvent(BaseModel):
@@ -27,6 +28,14 @@ class NetworkEvent(BaseModel):
     dst_port: int | None = None
     protocol: str | int | None = None
     features: dict[str, float] = Field(default_factory=dict)
+    demo_label: str | None = None
+
+    @field_validator("protocol", mode="before")
+    @classmethod
+    def normalize_integral_protocol_float(cls, value: Any) -> Any:
+        if isinstance(value, float) and math.isfinite(value) and value.is_integer():
+            return int(value)
+        return value
 
 
 class DetectionAlert(BaseModel):

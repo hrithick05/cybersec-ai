@@ -17,8 +17,64 @@ Copy-Item .env.example .env
 # Replace all replace-with values; generate JWT_SECRET and
 # INVESTIGATION_SERVICE_TOKEN independently with:
 # python -c "import secrets; print(secrets.token_urlsafe(48))"
-docker compose --profile demo up --build
+docker compose --profile demo up --build -d
 ```
+
+The `demo` profile name selects the application services (frontend, backend,
+AI service, and their dependencies); it does not load demo data. Open
+`http://localhost:5173` for the web UI, `http://localhost:8080` for the backend
+API, or `http://localhost:8000` for the AI service. Add `--profile full` to
+also run Prometheus and Grafana.
+
+For a repeatable full-stack restart, run:
+
+```powershell
+.\scripts\restart_stack.ps1
+```
+
+The script stops AegisMesh-managed local processes and all Compose services,
+preserves Docker volumes, rebuilds the `full` profile, and waits for every
+service and the live LLM/investigation consumer to become ready. It does not
+start the `replay` profile, so it cannot replay events unexpectedly.
+
+For a deterministic, stratified 10,000-event CICIDS2017 Docker replay across
+Tuesday–Friday attack captures, prepare the ground-truth manifest first:
+
+```powershell
+$runId = "cicids2017-demo-$(Get-Date -Format yyyyMMdd-HHmmss)"
+python scripts/replay_cicids2017_demo.py prepare --run-id $runId
+docker compose --profile replay run --no-deps -T --name "aegismesh-$runId-producer" demo-producer
+```
+
+The preparation step writes `results/external_run/<runId>/manifest.json`
+before the producer starts. It stratifies benign, DoS, PortScan, brute-force,
+and web-attack rows; retains real source/destination IPs and original
+timestamps; and sorts the selected events chronologically. The producer
+receives only prepared `NetworkEvent` JSONL, never the manifest or its
+ground-truth labels. The event metadata, manifest, and External Validation
+view carry the exact warning `demo: not evidence of performance`. After the
+producer exits, join the run's manifest with
+`/app/data/state/detector_eval.jsonl` and run the finalizer to write
+`comparison.json`; it records per-label detected/missed counts, recall, and
+false-alarm metrics at both operating thresholds. Skipped events are reported
+separately and excluded from scored confusion-matrix denominators. The page
+lets analysts switch thresholds and inspect the confusion matrix, false alarms,
+and first 20 alerts.
+These are training data diagnostics, not performance evidence. The backend
+mounts `results/` read-only at `/results`. Copy the detector log after the
+producer finishes, then run the finalizer with the producer summary,
+detector-counter deltas, and DLQ count from that replay:
+
+```powershell
+$evalLog = "results/external_run/$runId/detector_eval.jsonl"
+docker cp cybersec-ai-detector-1:/app/data/state/detector_eval.jsonl $evalLog
+python scripts/replay_cicids2017_demo.py finalize --run-id $runId `
+  --eval-log $evalLog --producer-sent <sent> --producer-failed <failed> `
+  --detector-received <received_delta> --dlq-count <dlq_delta>
+```
+
+Replace the bracketed values with the observed counters; do not assume all
+events were sent or scored.
 
 ## Local live-data demo (Windows, no Docker)
 
@@ -58,10 +114,8 @@ service container mounts `models/` and `config/` read-only so detector
 metadata and ATT&CK rule coverage are available without training inside the
 container.
 
-The replay producer streams CICIDS flows to Kafka at 20 events/second, uses a
-deterministic 30% attack-label sample without publishing labels, and preserves
-capture order. For a detector-free fallback scenario, run
-`python scripts/demo_attack.py` while Kafka is available.
+For a detector-free fallback scenario, run `python scripts/demo_attack.py`
+while Kafka is available.
 
 Train on supplied CICIDS CSV files:
 

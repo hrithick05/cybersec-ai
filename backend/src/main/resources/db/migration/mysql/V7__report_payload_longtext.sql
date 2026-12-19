@@ -1,0 +1,2 @@
+ALTER TABLE reports
+    MODIFY COLUMN report_json LONGTEXT NOT NULL;

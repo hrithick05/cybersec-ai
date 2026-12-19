@@ -2,7 +2,29 @@ services:
   kafka:
     image: apache/kafka:4.0.0
     ports: ["9092:9092"]
-    profiles: ["core", "demo", "full"]
+    expose: ["29092"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes: ["kafka-data:/var/lib/kafka/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    profiles: ["core", "demo", "full", "replay"]
   mysql:
     image: mysql:8.4
     environment:
@@ -10,16 +32,31 @@ services:
       MYSQL_USER: aegismesh
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set a strong MYSQL_PASSWORD}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set a strong MYSQL_ROOT_PASSWORD}
-    ports: ["3306:3306"]
+    ports: ["${MYSQL_PORT:-3307}:3306"]
     volumes: ["mysql-data:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
     profiles: ["core", "demo", "full"]
   redis:
     image: redis:7-alpine
     ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
     profiles: ["core", "demo", "full"]
   qdrant:
     image: qdrant/qdrant:v1.12.6
     ports: ["6333:6333"]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/6333"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
     profiles: ["core", "demo", "full"]
   grafana:
     image: grafana/grafana:11.4.0
@@ -39,13 +76,16 @@ services:
     profiles: ["full"]
   backend:
     build: ./backend
+    volumes:
+      - ./results:/results:ro
     environment:
       MYSQL_URL: jdbc:mysql://mysql:3306/aegismesh?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       MYSQL_USER: aegismesh
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set a strong MYSQL_PASSWORD}
+      JPA_DDL_AUTO: validate
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       KAFKA_ACTION_PROPOSED_TOPIC: actions.proposed
       KAFKA_ACTION_DECIDED_TOPIC: actions.decided
       AI_SERVICE_URL: http://ai-service:8000
@@ -63,10 +103,23 @@ services:
       KAFKA_RETRY_BACKOFF_MS: ${KAFKA_RETRY_BACKOFF_MS:-1000}
       KAFKA_RETRY_ATTEMPTS: ${KAFKA_RETRY_ATTEMPTS:-3}
     ports: ["${BACKEND_PORT:-8080}:8080"]
-    depends_on: [mysql, redis, kafka]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
     profiles: ["demo", "full"]
   ai-service:
     build: ./ai-service
+    image: aegismesh-ai:local
     environment:
       LLM_PROVIDER: ${LLM_PROVIDER:-mock}
       LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-30}
@@ -104,19 +157,100 @@ services:
       INVESTIGATION_KAFKA_ENABLED: "true"
       AI_KAFKA_RETRY_ATTEMPTS: ${AI_KAFKA_RETRY_ATTEMPTS:-3}
       AI_KAFKA_RETRY_BACKOFF_SECONDS: ${AI_KAFKA_RETRY_BACKOFF_SECONDS:-1}
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       KAFKA_INCIDENT_TOPIC: incidents.created
       KAFKA_ACTION_PROPOSED_TOPIC: actions.proposed
+      DETECTOR_STATUS_PATH: /app/data/state/detection_consumer.json
       LANGGRAPH_CHECKPOINT_DB: /app/data/state/investigations.sqlite3
-      PROTECTED_ASSETS_PATH: /app/agents/protected_assets.yaml
+      PROTECTED_ASSETS_PATH: /config/protected_assets.yaml
     ports: ["${AI_SERVICE_PORT:-8000}:8000"]
     volumes:
       - ./models:/models:ro
       - ./config:/config:ro
       - ./data/knowledge:/app/data/knowledge:ro
       - ai-state:/app/data/state
-    depends_on: [redis, qdrant, kafka, backend]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+    depends_on:
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    profiles: ["demo", "full"]
+  detector:
+    build: ./ai-service
+    image: aegismesh-ai:local
+    command:
+      - python
+      - -m
+      - streaming.detector_service
+      - --bootstrap
+      - kafka:29092
+      - --batch-size
+      - "64"
+      - --eval-log
+      - /app/data/state/detector_eval.jsonl
+    environment:
+      KAFKA_BOOTSTRAP: kafka:29092
+      DETECTOR_STATUS_PATH: /app/data/state/detection_consumer.json
+    volumes:
+      - ./models:/models:ro
+      - ./config:/config:ro
+      - ai-state:/app/data/state
+    healthcheck:
+      test: ["CMD", "python", "-c", "import datetime,json,pathlib; p=pathlib.Path('/app/data/state/detection_consumer.json'); d=json.loads(p.read_text()); t=datetime.datetime.strptime(d['updated_at'],'%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=datetime.timezone.utc); assert d['state'] in ('polling','reconnecting') and (datetime.datetime.now(datetime.timezone.utc)-t).total_seconds()<60"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    depends_on:
+      kafka:
+        condition: service_healthy
+    profiles: ["demo", "full", "replay"]
+  demo-producer:
+    image: aegismesh-ai:local
+    command:
+      - python
+      - -m
+      - streaming.producer
+      - --bootstrap
+      - kafka:29092
+      - --events-jsonl
+      - /replay/events.jsonl
+    volumes:
+      - ./.replay_staging/events-portscan-5min.jsonl:/replay/events.jsonl:ro
+    depends_on:
+      kafka:
+        condition: service_healthy
+      detector:
+        condition: service_healthy
+    profiles: ["replay"]
+  frontend:
+    build: ./frontend
+    ports: ["${FRONTEND_PORT:-5173}:80"]
+    environment:
+      PORT: "80"
+      BACKEND_UPSTREAM: http://backend:8080
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    depends_on:
+      backend:
+        condition: service_healthy
     profiles: ["demo", "full"]
 volumes:
+  kafka-data:
   mysql-data:
+    name: ${MYSQL_DATA_VOLUME:-cybersec-ai_mysql-data}
   ai-state:

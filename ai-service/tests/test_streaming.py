@@ -138,6 +138,17 @@ def test_network_event_schema_accepts_valid_payload():
     assert event.features["Flow Duration"] == 120000.0
 
 
+@pytest.mark.parametrize(("protocol", "expected"), [(0.0, 0), (6.0, 6), (17.0, 17)])
+def test_network_event_normalizes_integer_valued_float_protocol(protocol, expected):
+    event = NetworkEvent.model_validate(_valid_event_payload(protocol=protocol))
+    assert event.protocol == expected
+
+
+def test_network_event_rejects_non_integer_float_protocol():
+    with pytest.raises(ValidationError):
+        NetworkEvent.model_validate(_valid_event_payload(protocol=6.5))
+
+
 def test_network_event_schema_rejects_missing_required_fields():
     payload = _valid_event_payload()
     del payload["src_ip"]
@@ -207,6 +218,20 @@ def test_row_to_event_uses_real_ips_and_strips_label():
     assert "Label" not in event.features
     assert "Source IP" not in event.features
     assert event.features["Flow Duration"] == 120000.0
+
+
+def test_row_to_event_keeps_demo_label_out_of_detector_input():
+    columns = [c.strip() for c in CSV_HEADER.split(",")]
+    row = dict(zip(columns, CSV_ROW_BENIGN.split(",")))
+    event = row_to_event(
+        row,
+        capture_file="test.csv",
+        row_index=0,
+        demo_label="demo: not evidence of performance",
+    )
+    assert event is not None
+    assert event.demo_label == "demo: not evidence of performance"
+    assert "demo_label" not in event_to_detector_input(event)
 
 
 def test_row_to_event_synthetic_ip_when_missing():
@@ -311,6 +336,8 @@ def test_consumer_benign_event_no_alert():
     outcome = consumer.handle_value(json.dumps(_valid_event_payload()))
     assert outcome["status"] == "benign"
     assert alerts.sent == []
+    assert consumer._stats["received"] == 1
+    assert consumer._stats["scored"] == 1
 
 
 def test_consumer_attack_event_publishes_alert():
@@ -565,6 +592,8 @@ def test_consumer_unavailable_result_is_skipped_not_alerted():
     outcome = consumer.handle_value(json.dumps(_valid_event_payload()))
     assert outcome["status"] == "skipped"
     assert alerts.sent == []
+    assert consumer._stats["scored"] == 0
+    assert consumer._stats_snapshot()["dlq_count"] == 0
 
 
 def test_consumer_run_reconnects_after_broker_failure():

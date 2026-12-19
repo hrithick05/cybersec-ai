@@ -7,6 +7,7 @@ from typing import Any
 
 def publish_action_proposal(event: dict[str, Any]) -> None:
     from kafka import KafkaProducer
+    from streaming.producer import kafka_client_options
 
     bootstrap = os.getenv(
         "KAFKA_BOOTSTRAP_SERVERS",
@@ -19,6 +20,7 @@ def publish_action_proposal(event: dict[str, Any]) -> None:
         value_serializer=lambda value: json.dumps(value).encode("utf-8"),
         request_timeout_ms=10_000,
         max_block_ms=10_000,
+        **kafka_client_options(),
     )
     try:
         proposal_id = event.get("proposalId")

@@ -1,0 +1,25 @@
+# Render deployment image.
+#
+# Build context MUST be the repository root (see render.yaml) so the runtime
+# model artifacts, protected-assets config, and RAG knowledge files can be
+# baked into the image — Render free-tier web services have no persistent
+# volumes, and the default paths (/models, /config) are absolute.
+FROM python:3.12-slim
+WORKDIR /app
+COPY ai-service/requirements.txt ./requirements.txt
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu "torch==2.15.0+cpu"
+RUN pip install --no-cache-dir -r requirements.txt
+COPY ai-service/ ./
+# Runtime artifacts expected at absolute paths by detector/api code.
+COPY models/detector.joblib models/detector.manifest.json \
+     models/flow_rules.joblib models/flow_rules.manifest.json \
+     models/drift_reference.json models/metrics.json \
+     /models/
+COPY config/ /config/
+COPY data/knowledge /app/data/knowledge
+EXPOSE 8000
+# RUN_EMBEDDED_DETECTOR=true runs the network.events -> alerts.detected
+# consumer inside this container (Render free tier has no worker services).
+CMD ["sh", "-c", "if [ \"${RUN_EMBEDDED_DETECTOR:-false}\" = \"true\" ]; then python -m streaming.detector_service --bootstrap \"${KAFKA_BOOTSTRAP:-localhost:9092}\" --batch-size 64 --eval-log /app/data/state/detector_eval.jsonl & fi; exec python -m uvicorn api.main:app --host 0.0.0.0 --port \"${PORT:-8000}\""]

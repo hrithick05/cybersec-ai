@@ -42,6 +42,7 @@ public class AlertController {
             @RequestParam(required = false) String attackType,
             @RequestParam(required = false) String srcIp,
             @RequestParam(required = false) String eventIdPrefix,
+            @RequestParam(required = false) String origin,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "createdAt,desc") String sort
@@ -52,7 +53,7 @@ public class AlertController {
         try {
             Sort sorting = parseSort(sort);
             Page<Alert> result = alertService.search(
-                    status, severity, attackType, srcIp, eventIdPrefix,
+                    status, severity, attackType, srcIp, eventIdPrefix, origin,
                     PageRequest.of(page, size, sorting));
             return ResponseEntity.ok(result.map(AlertResponse::from));
         } catch (IllegalArgumentException ex) {

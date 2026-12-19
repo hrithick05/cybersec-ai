@@ -124,14 +124,35 @@ class InvestigationRunner:
                     "agent_trace": partial_trace,
                     "retryable": True,
                 })
-            except Exception:
+            except Exception as ex:
+                partial_trace = getattr(ex, "agent_trace", [])
+                if isinstance(partial_trace, list) and partial_trace:
+                    try:
+                        self.backend.save_agent_trace(incident_id, partial_trace)
+                    except Exception:
+                        logger.exception(
+                            "Could not save partial agent trace for incident %s",
+                            incident_id,
+                        )
+                error_detail = f"{type(ex).__name__}: {ex}"[:512]
                 try:
-                    self.backend.update_status(incident_id, previous_status)
+                    self.backend.update_status(incident_id, "OPEN")
+                    self.backend.set_analysis_pending(
+                        incident_id, True, error_detail
+                    )
                 except Exception:
                     logger.exception(
-                        "Could not restore incident %s status after investigation failure",
+                        "Could not mark incident %s analysis as pending after failure",
                         incident_id,
                     )
+                    raise
+                logger.exception(
+                    "Investigation failed; incident remains retryable",
+                    extra={
+                        "incident_id": incident_id,
+                        "error_type": type(ex).__name__,
+                    },
+                )
                 raise
 
     def resume(

@@ -1,0 +1,2 @@
+ALTER TABLE reports
+    ALTER COLUMN report_json SET DATA TYPE LONGVARCHAR;

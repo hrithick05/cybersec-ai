@@ -138,7 +138,9 @@ class IncidentInvestigationConsumer:
     def run(self, stop_event: threading.Event) -> None:
         from kafka import KafkaConsumer, KafkaProducer, TopicPartition
         from kafka.errors import KafkaError
+        from streaming.producer import kafka_client_options
 
+        client_options = kafka_client_options()
         while not stop_event.is_set():
             consumer = None
             producer = None
@@ -151,8 +153,12 @@ class IncidentInvestigationConsumer:
                     auto_offset_reset="earliest",
                     value_deserializer=lambda raw: raw,
                     max_poll_records=1,
+                    **client_options,
                 )
-                producer = KafkaProducer(bootstrap_servers=self.bootstrap)
+                producer = KafkaProducer(
+                    bootstrap_servers=self.bootstrap,
+                    **client_options,
+                )
                 while not stop_event.is_set():
                     records = consumer.poll(timeout_ms=1_000, max_records=1)
                     for batch in records.values():

@@ -278,6 +278,32 @@ def test_provider_failure_marks_incident_pending_and_retry_recovers(monkeypatch)
     assert provider.attempts > 3
 
 
+def test_unexpected_investigation_failure_leaves_incident_retryable():
+    backend = FakeBackend()
+    save_analysis = backend.save_analysis
+    fail_once = True
+
+    def fail_analysis_once(incident_id, result):
+        nonlocal fail_once
+        if fail_once:
+            fail_once = False
+            raise RuntimeError("temporary backend persistence failure")
+        return save_analysis(incident_id, result)
+
+    backend.save_analysis = fail_analysis_once
+    runner = _runner(backend, MockProvider(_responses()))
+
+    with pytest.raises(RuntimeError, match="temporary backend persistence failure"):
+        runner.run(42)
+
+    assert backend.statuses == ["INVESTIGATING", "OPEN"]
+    assert backend.analysis_pending is True
+
+    retried = runner.run(42)
+    assert retried["approval_required"] is True
+    assert backend.analysis_pending is False
+
+
 def test_generate_json_retries_provider_auth_failure(monkeypatch):
     import httpx
 

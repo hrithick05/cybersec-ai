@@ -17,7 +17,7 @@ interface EvalEvent {
   original_label: string;
   mapped_family: string;
   label_quality_risk: boolean;
-  score: number;
+  score: number | null;
   decision_high_precision: boolean | null;
   decision_high_recall: boolean | null;
   predicted_family: string | null;
@@ -31,6 +31,8 @@ interface EvalEvent {
 }
 
 interface Comparison {
+  demo_only?: boolean;
+  demo_label?: string;
   mode?: string;
   mode_note?: string;
   sampling_note?: string;
@@ -72,6 +74,10 @@ interface Comparison {
     seen_family_unknown_routing_rate?: number | null;
     unseen_family_unknown_routing_rate?: number | null;
     unseen_family_support?: number;
+    alert_predictions_by_true_family?: Record<string, {
+      alerts: number;
+      predicted_family_counts: Record<string, number>;
+    }>;
     seen?: Record<string, { support: number; recall_high_precision: number; family_agreement_share?: number | null; unknown_anomaly_share?: number }>;
     unseen?: Record<string, { support: number; recall_high_precision: number; family_agreement_share?: number | null; unknown_anomaly_share?: number }>;
   };
@@ -127,7 +133,7 @@ export default function ExternalValidation({ ctx }: { ctx: AppCtx }) {
     try {
       const list = await fetchEvalRuns();
       setRuns(list);
-      setRunId((cur) => cur || (list[0]?.run_id ?? ''));
+      setRunId((cur) => cur || (list[list.length - 1]?.run_id ?? ''));
       setError('');
     } catch (ex) {
       setError(ex instanceof Error ? ex.message : 'Failed to load runs');
@@ -159,6 +165,14 @@ export default function ExternalValidation({ ctx }: { ctx: AppCtx }) {
 
   const comparison = (detail?.comparison ?? null) as Comparison | null;
   const events = useMemo(() => comparison?.events ?? [], [comparison]);
+  const firstAlertEvents = useMemo(
+    () => events.filter((event) => event.decision_high_precision === true).slice(0, 20),
+    [events],
+  );
+  const demoLabel = typeof detail?.manifest?.demo_label === 'string'
+    ? detail.manifest.demo_label
+    : comparison?.demo_label;
+  const demoOnly = comparison?.demo_only === true;
   const replayRunning =
     detail?.status?.state === 'running' ||
     (detail?.status as { finished?: boolean } | null)?.finished === false;
@@ -257,11 +271,17 @@ export default function ExternalValidation({ ctx }: { ctx: AppCtx }) {
     <div>
       <h1>External Validation</h1>
       <div className="sub">
-        CSE-CIC-IDS-2018 slice replayed live through the application; predictions
-        compared against ground-truth labels. Ground truth is only visible here.
+        Live flow replays compared against ground-truth labels. Ground truth is
+        only visible here, never in detector events.
       </div>
 
       {error && <div className="glass" style={{ marginTop: 12, color: '#FF2D55' }}>{error}</div>}
+      {demoLabel && (
+        <div className="glass" style={{ marginTop: 12, padding: '10px 14px', borderLeft: '3px solid #F59E0B' }}>
+          <strong>{demoLabel}</strong>
+          <span className="sub"> · labeled training-data replay; not a performance evaluation.</span>
+        </div>
+      )}
 
       {loading && !runs.length ? (
         <div className="empty" style={{ marginTop: 24 }}>Loading evaluation runs…</div>
@@ -321,13 +341,15 @@ export default function ExternalValidation({ ctx }: { ctx: AppCtx }) {
                   <div className="sub">{missedCount} missed attacks · {falseAlarmCount} false alarms</div>
                 </Glass>
                 <Glass className="kpi">
-                  <h2>Pass rule</h2>
+                  <h2>{demoOnly ? 'Performance interpretation' : 'Pass rule'}</h2>
                   <div className="num" style={{ color: gate?.result === 'PASS' ? '#34D399' : '#FF2D55', fontSize: 26 }}>
-                    {gate?.result ?? '—'}
+                    {demoOnly ? 'DEMO ONLY' : gate?.result ?? '—'}
                   </div>
                   <div className="sub">
-                    recall@1%FPR {pct(gate?.mean_recall_at_1pct_fpr)} mean /{' '}
-                    {pct(gate?.worst_file_recall_at_1pct_fpr)} worst · FPR {pct(gate?.max_benign_fpr_high_precision)}
+                    {demoOnly
+                      ? 'Counts describe this labeled replay only; do not infer performance.'
+                      : <>recall@1%FPR {pct(gate?.mean_recall_at_1pct_fpr)} mean /{' '}
+                        {pct(gate?.worst_file_recall_at_1pct_fpr)} worst · FPR {pct(gate?.max_benign_fpr_high_precision)}</>}
                   </div>
                 </Glass>
                 <Glass className="kpi">
@@ -343,11 +365,20 @@ export default function ExternalValidation({ ctx }: { ctx: AppCtx }) {
               </div>
 
               <div className="glass" style={{ marginTop: 12, padding: '10px 14px' }}>
-                <div className="sub" style={{ marginBottom: 8 }}>
-                  Pass rule (pre-registered, unchanged): mean recall@1%FPR ≥ 70%,
-                  worst-file ≥ 50%, benign FPR@high_precision ≤ 5% on every eligible file.
-                </div>
-                <div className="sub" style={{ fontSize: 11 }}>{gate?.rule}</div>
+                {demoOnly ? (
+                  <div className="sub">
+                    This stratified CICIDS2017 sample is training data. Its
+                    per-label counts and confusion matrix are diagnostic only.
+                  </div>
+                ) : (
+                  <>
+                    <div className="sub" style={{ marginBottom: 8 }}>
+                      Pass rule (pre-registered, unchanged): mean recall@1%FPR ≥ 70%,
+                      worst-file ≥ 50%, benign FPR@high_precision ≤ 5% on every eligible file.
+                    </div>
+                    <div className="sub" style={{ fontSize: 11 }}>{gate?.rule}</div>
+                  </>
+                )}
               </div>
 
               <div className="row2" style={{ marginTop: 12 }}>
@@ -380,7 +411,7 @@ export default function ExternalValidation({ ctx }: { ctx: AppCtx }) {
                   <div style={{ maxHeight: 300, overflow: 'auto', marginTop: 8 }}>
                     <table>
                       <thead>
-                        <tr><th>Label</th><th>Support</th><th>Detected</th><th>Recall (95% CI)</th><th>Risk</th></tr>
+                        <tr><th>Label</th><th>Support</th><th>Detected</th><th>Missed</th><th>Recall (95% CI)</th><th>Risk</th></tr>
                       </thead>
                       <tbody>
                         {perLabel.map((r) => (
@@ -388,6 +419,7 @@ export default function ExternalValidation({ ctx }: { ctx: AppCtx }) {
                             <td className="mono">{r.label}</td>
                             <td>{r.support}</td>
                             <td>{r.detected}</td>
+                            <td>{r.support - r.detected}</td>
                             <td>{pct(r.recall)} <span className="sub">{r.ci}</span></td>
                             <td>{r.risk ? <span className="pill off">risk</span> : '—'}</td>
                           </tr>
@@ -401,16 +433,31 @@ export default function ExternalValidation({ ctx }: { ctx: AppCtx }) {
               <div className="row2" style={{ marginTop: 12 }}>
                 <Glass>
                   <h2>Family agreement & unknown routing</h2>
-                  <table style={{ marginTop: 8 }}>
-                    <tbody>
-                      <tr><td>Seen-family UNKNOWN_ANOMALY rate</td><td>{pct(comparison.family_results?.seen_family_unknown_routing_rate)}</td></tr>
-                      <tr><td>Unseen-family UNKNOWN_ANOMALY rate</td><td>{pct(comparison.family_results?.unseen_family_unknown_routing_rate)}</td></tr>
-                      <tr><td>Unseen-family attack support</td><td>{comparison.family_results?.unseen_family_support ?? 0}</td></tr>
-                      <tr><td>Replay throughput</td><td>{num(comparison.application_metrics?.events_per_second)} ev/s</td></tr>
-                      <tr><td>Detector p95 processing</td><td>{num(comparison.application_metrics?.processing_time_ms?.p95)} ms</td></tr>
-                      <tr><td>Model version</td><td className="mono">{comparison.model?.model_version ?? '—'}</td></tr>
-                    </tbody>
-                  </table>
+                  {comparison.family_results?.alert_predictions_by_true_family ? (
+                    <table style={{ marginTop: 8 }}>
+                      <thead><tr><th>True family</th><th>Alerts</th><th>Predicted families</th></tr></thead>
+                      <tbody>
+                        {Object.entries(comparison.family_results.alert_predictions_by_true_family).map(([family, result]) => (
+                          <tr key={family}>
+                            <td>{family}</td>
+                            <td>{result.alerts}</td>
+                            <td className="mono">{Object.entries(result.predicted_family_counts).map(([prediction, count]) => `${prediction}: ${count}`).join(' · ')}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <table style={{ marginTop: 8 }}>
+                      <tbody>
+                        <tr><td>Seen-family UNKNOWN_ANOMALY rate</td><td>{pct(comparison.family_results?.seen_family_unknown_routing_rate)}</td></tr>
+                        <tr><td>Unseen-family UNKNOWN_ANOMALY rate</td><td>{pct(comparison.family_results?.unseen_family_unknown_routing_rate)}</td></tr>
+                        <tr><td>Unseen-family attack support</td><td>{comparison.family_results?.unseen_family_support ?? 0}</td></tr>
+                        <tr><td>Replay throughput</td><td>{num(comparison.application_metrics?.events_per_second)} ev/s</td></tr>
+                        <tr><td>Detector p95 processing</td><td>{num(comparison.application_metrics?.processing_time_ms?.p95)} ms</td></tr>
+                        <tr><td>Model version</td><td className="mono">{comparison.model?.model_version ?? '—'}</td></tr>
+                      </tbody>
+                    </table>
+                  )}
                 </Glass>
                 <Glass>
                   <h2>Reconciliation</h2>
@@ -425,6 +472,31 @@ export default function ExternalValidation({ ctx }: { ctx: AppCtx }) {
                   </table>
                 </Glass>
               </div>
+
+              <Glass style={{ marginTop: 12 }}>
+                <h2>First 20 detector alerts · true label vs predicted family</h2>
+                <div className="sub">Model family output is shown verbatim; mismatches are not rewritten to match the ground truth.</div>
+                {firstAlertEvents.length ? (
+                  <div style={{ maxHeight: 360, overflow: 'auto', marginTop: 8 }}>
+                    <table>
+                      <thead>
+                        <tr><th>Event</th><th>True label</th><th>True family</th><th>Predicted family</th><th>Probability</th></tr>
+                      </thead>
+                      <tbody>
+                        {firstAlertEvents.map((event) => (
+                          <tr key={event.event_id}>
+                            <td className="mono" style={{ fontSize: 11 }}>{event.event_id}</td>
+                            <td className="mono">{event.original_label}</td>
+                            <td>{event.mapped_family}</td>
+                            <td className="mono">{event.predicted_family ?? '—'}</td>
+                            <td>{num(event.score, 4)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : <div className="empty">No high-precision detector alerts in this run.</div>}
+              </Glass>
 
               <Glass style={{ marginTop: 12 }}>
                 <h2>

@@ -7,6 +7,7 @@ import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -21,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class AlertService {
 
     private static final Logger log = LoggerFactory.getLogger(AlertService.class);
+    private static final Set<String> SYNTHETIC_MODEL_TAGS = Set.of(
+            "demo-simulated", "docker-validation-synthetic");
 
     private final AlertRepository repository;
     private final ApplicationEventPublisher events;
@@ -142,6 +145,7 @@ public class AlertService {
             String attackType,
             String srcIp,
             String eventIdPrefix,
+            String origin,
             Pageable pageable
     ) {
         Specification<Alert> spec = (root, query, cb) -> cb.conjunction();
@@ -166,6 +170,20 @@ public class AlertService {
         if (eventIdPrefix != null && !eventIdPrefix.isBlank()) {
             spec = spec.and((root, query, cb) -> cb.like(
                     root.get("eventId"), eventIdPrefix + "%"));
+        }
+        if (origin != null && !origin.isBlank()) {
+            String normalizedOrigin = origin.trim().toLowerCase();
+            if ("synthetic".equals(normalizedOrigin)) {
+                spec = spec.and((root, query, cb) ->
+                        root.get("modelVersion").in(SYNTHETIC_MODEL_TAGS));
+            } else if ("model".equals(normalizedOrigin)) {
+                spec = spec.and((root, query, cb) -> cb.and(
+                        cb.isNotNull(root.get("modelVersion")),
+                        cb.not(root.get("modelVersion").in(SYNTHETIC_MODEL_TAGS))));
+            } else {
+                throw new IllegalArgumentException(
+                        "origin must be 'model' or 'synthetic'");
+            }
         }
         return repository.findAll(spec, pageable);
     }
